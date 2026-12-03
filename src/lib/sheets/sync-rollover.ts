@@ -26,9 +26,13 @@ export async function syncSheetRollover(
     const ledger = await (db as unknown as SupabaseClient<WorkflowDatabase>).from("funds").select("sheet_ledger").eq("id", replenishment.data.fund_id).single();
     if (ledger.error) throw new Error("Could not read the fund.");
     if (!ledger.data.sheet_ledger) return;
-    const workbook = await db.from("sheet_workbooks").select("id").eq("custodian_id", replenishment.data.requested_by)
-      .eq("fund_id", replenishment.data.fund_id).eq("enabled", true).maybeSingle();
-    const book = targetForBook(workbook.data?.id ?? "buying").book;
+    // The workbook enabled for the fund, whoever prepared the replenishment (the preparer's own first when the fund has
+    // more than one). Falling back to the Buying sheet here would mark another fund's replenishment in the wrong place.
+    const workbooks = await db.from("sheet_workbooks").select("id, custodian_id").eq("fund_id", replenishment.data.fund_id).eq("enabled", true).order("name");
+    if (workbooks.error) throw new Error("Could not read the workbooks.");
+    const workbook = (workbooks.data ?? []).find((row) => row.custodian_id === replenishment.data.requested_by) ?? workbooks.data?.[0];
+    if (!workbook) throw new Error("No workbook is switched on for this fund. Assign one in the workbook settings.");
+    const book = targetForBook(workbook.id).book;
     const queued = await (db as unknown as SupabaseClient<WorkflowDatabase>).rpc("queue_grokbot_replenishment", {
       p_id: replenishmentId,
       p_operation: id,

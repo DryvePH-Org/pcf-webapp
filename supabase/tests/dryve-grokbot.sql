@@ -18,7 +18,7 @@ insert into fund_custodians(fund_id,custodian_id) values
 do $$
 declare op1 uuid:=gen_random_uuid(); op2 uuid:=gen_random_uuid(); op3 uuid:=gen_random_uuid(); op4 uuid:=gen_random_uuid();
  refused boolean; n int; claimed uuid; tok uuid; rid uuid:=gen_random_uuid(); req uuid; voucher uuid; liq uuid;
- job jsonb; title text;
+ job jsonb; title text; rid2 uuid:=gen_random_uuid(); op5 uuid:=gen_random_uuid();
 begin
  -- 1. The allowlist and the seeded DRYVE workbook.
  assert (select count(*) from grokbot_targets())=3,'three allowed sheets';
@@ -99,6 +99,23 @@ begin
  select target_name into title from sheet_rollovers where replenishment_id=rid;
  assert title='DRYVE PCF - NOV TO DEC 2026','the rollover names the DRYVE tab, found '||coalesce(title,'null');
  assert (select target_sheet_id from sheet_rollovers where replenishment_id=rid)=1251133408,'and its tab id';
+
+ -- 7b. A replenishment prepared by an administrator (not the workbook's custodian) is still marked in the fund's workbook
+ -- (it used to be refused, and the marker never reached the sheet).
+ perform set_config('request.jwt.claim.sub','96000000-0000-4000-8000-000000000004',true);
+ insert into replenishments(id,fund_id,request_no,status,total,requested_by)
+   values(rid2,'96000000-0000-4000-8000-000000000010','RPL-DG-2','draft',500,'96000000-0000-4000-8000-000000000004');
+ update replenishments set status='approved',reviewed_by='96000000-0000-4000-8000-000000000002',reviewed_at=now(),
+   approver_id='96000000-0000-4000-8000-000000000003',approver_approved_at=now() where id=rid2;
+ assert (select book_id from sheet_rollovers where replenishment_id=rid2)='dryve','the rollover is tied to the fund workbook, though an administrator prepared it';
+ perform queue_grokbot_replenishment(rid2,op5,repeat('9',64),'dryve');
+ select o.payload into job from grokbot_operations o where o.id=op5;
+ assert job->>'custodian_name'='Dryve Custodian','the marker names the workbook custodian, found '||coalesce(job->>'custodian_name','null');
+ assert job->'target'->>'sheet_title'='DRYVE PCF - NOV TO DEC 2026','and targets the fund sheet';
+ refused:=false;
+ begin perform queue_grokbot_replenishment(rid2,gen_random_uuid(),repeat('8',64),'buying'); exception when others then refused:=true; end;
+ assert refused or (select count(*) from grokbot_operations where replenishment_id=rid2)=1,'another fund workbook is still refused';
+ perform set_config('request.jwt.claim.sub','96000000-0000-4000-8000-000000000001',true);
 
  -- 8. The Company chosen in the custodian's review is saved.
  req:=create_budget_request('96000000-0000-4000-8000-000000000010','Dryve Custodian',1500,'Dryve supplies');
