@@ -524,10 +524,21 @@ Use **Retry pending file cleanup** if a prior removal was interrupted.
    entries. Entries may split or combine receipt amounts, but their sum must match
    the requester total. Enter the supplier, TIN or NON VAT, exact CE/NCE workbook
    tag, transaction or liquidation date, plate, and optional invoice number.
-5. **Read supplier and TIN** (also done by itself when a receipt photo is attached) fills in
+5. The review is one card per expense, with the numbers up top and a bar showing
+   **how many entries are ready**. An entry turns green ("Ready") when it can be saved; until
+   then it says what is missing ("To do: tag, your check"). Entries that are not ready are
+   open, ready ones fold up (click the heading to open or close any entry).
+   In each entry: **Add receipt photo** (or leave it empty if there is no receipt), then the
+   **Supplier**, the **TIN or NON VAT**, and the **tag** (and the **company** where the sheet has
+   one). **N/A** sits inside the supplier and TIN fields. Everything else, the description, amount,
+   date, plate and receipt number, is under **More details**, already filled in from the request.
+   Tick the check box at the bottom of the entry once you compared it with the physical receipt.
+   **Read supplier and TIN** (also done by itself when a photo is attached) fills in
    only the **supplier and TIN** from the picture. It never changes the amount, the date, the
    tag, the plate or the receipt number, so a misread picture cannot change what was spent.
-   Check the two fields, confirm each physical receipt, then save the review. The Google Sheets preview is available after this step.
+   **Extract all receipts** (top of the card) reads every attached photo in one go. The photos are read **one at a time with a short pause between them**, so the reading service is never overloaded. A bar shows where it is ("Reading receipt 2 of 5") and every entry shows its own state. If the service asks for a pause, the screen counts it down and goes on by itself. Press **Stop** to end it after the receipt being read. It fills in **only the supplier and TIN that are still empty**: anything you typed, the amount and the date are never changed. Keep the page open while it runs.
+   **Shortcuts** (folded, under the bar) holds **one plate for all entries** and **Mark every empty field N/A**.
+   The bar at the bottom stays in view with the reviewed total and **Save receipt review**. The Google Sheets preview is available after saving.
    Confirming approval queues the reviewed receipt entries for the assigned
    workbook. Input VAT remains excluded.
 

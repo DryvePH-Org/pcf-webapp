@@ -140,6 +140,8 @@ test.describe("a custodian files the liquidation for an employee (desktop)", () 
     await expect(page.getByText("Submitted to the custodian")).toBeVisible();
     await page.reload({ waitUntil: "networkidle" });
 
+    // the shortcuts (one plate for all entries, N/A for empty fields) sit in a folded box
+    await page.getByText("Shortcuts: one plate for all entries").click();
     const review = page.locator("#review-plate");
     await expect(review).toBeVisible();
     // every empty field becomes N/A in one tap, and what is typed is kept

@@ -100,6 +100,16 @@ export function validateReceiptExtraction(
   return { suggestion, warnings: [...new Set(warnings)] };
 }
 
+// Groq asked us to slow down: the caller can wait this many seconds and try again.
+export class RateLimitedError extends Error {
+  constructor(public readonly seconds: number) {
+    super(`Receipt reading is at its per-minute limit. Wait about ${seconds} seconds and try again.`);
+    this.name = "RateLimitedError";
+  }
+}
+
+const groqBase = () => process.env.GROQ_API_BASE || "https://api.groq.com";
+
 export async function extractPhilippineReceipt(
   file: Blob,
   allowedTags: string[],
@@ -111,7 +121,7 @@ export async function extractPhilippineReceipt(
     );
   let response: Response;
   for (let attempt = 0; attempt < 3; attempt++) {
-    response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    response = await fetch(`${groqBase()}/openai/v1/chat/completions`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${key}`,
@@ -174,10 +184,7 @@ export async function extractPhilippineReceipt(
     break;
   }
   if (!response!.ok) {
-    if (response!.status === 429)
-      throw new Error(
-        `Receipt reading is at its per-minute limit. Wait about ${Math.max(5, Math.ceil(retryAfterSeconds(response!)))} seconds and press Extract again.`,
-      );
+    if (response!.status === 429) throw new RateLimitedError(Math.max(5, Math.ceil(retryAfterSeconds(response!))));
     throw new Error(
       "Receipt extraction is unavailable. Try again or enter the details manually.",
     );

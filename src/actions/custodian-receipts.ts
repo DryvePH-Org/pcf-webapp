@@ -1,7 +1,7 @@
 "use server";
 
 import { mayReviewOwner } from "@/lib/self-approval";
-import { extractPhilippineReceipt, supplierAndTinOnly } from "@/lib/receipt-extraction";
+import { extractPhilippineReceipt, RateLimitedError, supplierAndTinOnly } from "@/lib/receipt-extraction";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -87,6 +87,7 @@ export async function extractCustodianReceipt(id: string, path: string) {
     return {
       ok: false as const,
       error: "Extraction limit reached. Wait a minute before trying again.",
+      retryAfter: 60,
     };
   const [download, tags] = await Promise.all([
     db.storage.from("liquidation-receipts").download(path),
@@ -107,6 +108,8 @@ export async function extractCustodianReceipt(id: string, path: string) {
     const extracted = await extractPhilippineReceipt(file, tags.data ?? []);
     return { ok: true as const, ...supplierAndTinOnly(extracted) };
   } catch (error) {
+    if (error instanceof RateLimitedError)
+      return { ok: false as const, error: error.message, retryAfter: error.seconds };
     return {
       ok: false as const,
       error:
