@@ -1,4 +1,5 @@
 "use server";
+import { copyLiquidationReceipts } from "@/lib/receipt-drive";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -86,6 +87,7 @@ export async function approveLiquidationWithoutSheet(id: string): Promise<Action
   const db = (await createClient()) as unknown as SupabaseClient<WorkflowDatabase>;
   const { error } = await db.rpc("approve_liquidation_without_sheet", { p_id: id });
   if (error) return { ok: false, error: safeDbMessage(error) };
+  queueNotification("drive:liquidation", () => copyLiquidationReceipts(id).then(() => undefined));
   queueNotification("liquidation.reviewed", () => notifyLiquidation(id, "liquidation.reviewed", user.id));
   refresh(); return { ok: true };
 }

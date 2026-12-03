@@ -1,4 +1,13 @@
-# Google Drive voucher photo copies
+# Google Drive copies of receipts
+
+**Receipt backup (administrators).** Once the Google sign-in below is set up, **Administration > Receipt backup** has one
+button, **Copy all receipts to Google Drive**. It copies every receipt picture of every filed liquidation into the Drive
+folder **Petty Cash Receipts / fund / year-month / voucher number** (file names like `B-0041-entry2-1a2b3c4d.jpg`),
+a few liquidations at a time with a progress bar. A receipt already in Drive is skipped, so the button can be pressed
+again at any time. From then on the receipts of each liquidation are copied by themselves when it is approved. Share
+the **Petty Cash Receipts** folder from Drive with whoever needs to see it.
+
+## Voucher photo copies (older feature)
 
 ## Google sign-in with a key file
 

@@ -3,9 +3,11 @@
 // the app can only see files and folders it created itself) and files uploads
 // under "Petty Cash Vouchers / <fund> / <year-month>".
 
-const TOKEN_URL = "https://oauth2.googleapis.com/token";
-const FILES_URL = "https://www.googleapis.com/drive/v3/files";
-const UPLOAD_URL = "https://www.googleapis.com/upload/drive/v3/files";
+// The addresses can be pointed at a stand-in in tests; in use they are Google's.
+const TOKEN_URL = () => process.env.GOOGLE_TOKEN_URL || "https://oauth2.googleapis.com/token";
+const API_BASE = () => process.env.GOOGLE_API_BASE || "https://www.googleapis.com";
+const FILES_URL = () => `${API_BASE()}/drive/v3/files`;
+const UPLOAD_URL = () => `${API_BASE()}/upload/drive/v3/files`;
 const FOLDER_MIME = "application/vnd.google-apps.folder";
 const ROOT_FOLDER = "Petty Cash Vouchers";
 
@@ -33,7 +35,7 @@ async function accessToken() {
   if (cachedToken && cachedToken.expiresAt > Date.now() + 60_000) {
     return cachedToken.value;
   }
-  const response = await fetch(TOKEN_URL, {
+  const response = await fetch(TOKEN_URL(), {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -89,7 +91,7 @@ async function findOrCreateFolder(token: string, name: string, parentId: string 
     parentId ? `'${parentId}' in parents` : "'root' in parents",
   ].join(" and ");
   const search = await driveFetch(
-    `${FILES_URL}?${new URLSearchParams({ q, fields: "files(id)", pageSize: "1" })}`,
+    `${FILES_URL()}?${new URLSearchParams({ q, fields: "files(id)", pageSize: "1" })}`,
     token,
   );
   if (!search.ok) throw new Error(`Drive folder lookup failed (${search.status})`);
@@ -99,7 +101,7 @@ async function findOrCreateFolder(token: string, name: string, parentId: string 
     return found.id;
   }
 
-  const created = await driveFetch(`${FILES_URL}?fields=id`, token, {
+  const created = await driveFetch(`${FILES_URL()}?fields=id`, token, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -115,18 +117,30 @@ async function findOrCreateFolder(token: string, name: string, parentId: string 
 }
 
 type UploadInput = {
+  // the top folder; vouchers use the default
+  root?: string;
+  // leave a file of the same name in the same folder alone (a second run copies nothing twice)
+  skipIfExists?: boolean;
   folders: string[];
   fileName: string;
   mimeType: string;
   bytes: ArrayBuffer;
 };
 
-export async function uploadToDrive(input: UploadInput): Promise<{ id: string; url: string }> {
+export async function uploadToDrive(input: UploadInput): Promise<{ id: string; url: string; existed?: boolean }> {
   const token = await accessToken();
 
   let parent: string | null = null;
-  for (const name of [ROOT_FOLDER, ...input.folders.map(driveSafeName)]) {
+  for (const name of [input.root ?? ROOT_FOLDER, ...input.folders.map(driveSafeName)]) {
     parent = await findOrCreateFolder(token, name, parent);
+  }
+
+  if (input.skipIfExists && parent) {
+    const q = [`name = '${queryString(driveSafeName(input.fileName))}'`, "trashed = false", `'${parent}' in parents`].join(" and ");
+    const search = await driveFetch(`${FILES_URL()}?${new URLSearchParams({ q, fields: "files(id,webViewLink)", pageSize: "1" })}`, token);
+    if (!search.ok) throw new Error(`Drive file lookup failed (${search.status})`);
+    const found = ((await search.json()) as { files?: { id: string; webViewLink?: string }[] }).files?.[0];
+    if (found) return { id: found.id, url: found.webViewLink ?? `https://drive.google.com/file/d/${found.id}/view`, existed: true };
   }
 
   const boundary = `pcf-${crypto.randomUUID()}`;
@@ -146,7 +160,7 @@ export async function uploadToDrive(input: UploadInput): Promise<{ id: string; u
   body.set(tail, head.length + input.bytes.byteLength);
 
   const response = await driveFetch(
-    `${UPLOAD_URL}?uploadType=multipart&fields=id,webViewLink`,
+    `${UPLOAD_URL()}?uploadType=multipart&fields=id,webViewLink`,
     token,
     {
       method: "POST",

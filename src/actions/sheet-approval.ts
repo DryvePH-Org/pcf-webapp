@@ -1,5 +1,7 @@
 "use server";
 import { sheetCase } from "@/lib/sheet-case";
+import { copyLiquidationReceipts } from "@/lib/receipt-drive";
+import { queueNotification } from "@/lib/notifications/deliver";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
@@ -400,6 +402,7 @@ export async function confirmSheetApproval(previewId: string) {
       ...(p.data.requests as Record<string, Json>),
       custodian_approved_at: approved.data.reviewed_at,
     });
+    queueNotification("drive:liquidation", () => copyLiquidationReceipts(p.data.liquidation_id).then(() => undefined));
     await queueGrokbotOperation({
       id: event.operation_id,
       kind: "liquidation_approved",

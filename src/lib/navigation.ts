@@ -3,6 +3,7 @@ import {
   HandCoins,
   ClipboardCheck,
   ClipboardList,
+  CloudUpload,
   Landmark,
   LayoutDashboard,
   ReceiptText,
@@ -60,6 +61,7 @@ const ADMINISTRATION: NavItem[] = [
   { href: "/admin/sheets", label: "Google Sheets", icon: Table2 },
   { href: "/admin/notifications", label: "Notifications", icon: Bell },
   { href: "/admin/telegram", label: "Telegram", icon: Send },
+  { href: "/admin/receipt-backup", label: "Receipt backup", icon: CloudUpload },
   { href: "/admin/data", label: "Data deletion", icon: Trash2 },
 ];
 

@@ -497,6 +497,13 @@ You can do everything above, plus set the system up.
   Financial records and audit history are retained.
 
 
+### Receipt backup
+
+**Administration > Receipt backup** copies every receipt picture to a Google Drive folder you can share (see
+`docs/GOOGLE_DRIVE.md` for the one-time Google setup). Press **Copy all receipts to Google Drive**; it shows its
+progress and can be pressed again at any time without making duplicates. New receipts are copied by themselves when
+a liquidation is approved.
+
 ### Data deletion center
 
 Open **Administration → Data deletion**. Choose a deletion type and optional
