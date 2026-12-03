@@ -44,6 +44,12 @@ export async function requireUser(pathname: string): Promise<CurrentUser> {
   return user;
 }
 
+// Administrators and accounting may ask Grokbot to read a sheet now.
+export async function getSheetReaderUser(): Promise<CurrentUser | null> {
+  const user = await getCurrentUser();
+  return user && (user.role === "admin" || user.role === "accounting") ? user : null;
+}
+
 export async function getAdminUser(): Promise<CurrentUser | null> {
   const user = await getCurrentUser();
   return user?.role === "admin" ? user : null;

@@ -398,8 +398,13 @@ Open the liquidation. An administrator sees **Administrator correction** with **
 ## When accounting changes something in the Google Sheet
 
 Grokbot reads the sheet back after every approved liquidation, and an
-administrator can ask for a read at any time (**Read the sheet now** on the
-workbook's settings card). Whatever it reads is always kept; a problem in the
+administrator or accounting can ask for a read at any time (**Read the sheet now**
+on the workbook card of the Accounting page, and on the workbook's settings card).
+Each workbook card shows when the sheet was last read. After two days without a
+read it turns amber ("Read 5 days ago. Edits made by hand in the sheet since then
+are not in the app yet"), and the **Accounting** menu entry shows an amber number,
+because a hand edit (a changed tag, for example) only reaches the app when the sheet
+is next read. Press **Read the sheet now**, and the app takes the change in a few minutes. Whatever it reads is always kept; a problem in the
 sheet is shown as a warning on the workbook, never a reason to lose the read.
 The app then compares the sheet with its own records by voucher number, amount
 and particulars. A tag changed by hand in the sheet (for example NCE - MEALS

@@ -5,6 +5,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { getCurrentUser } from "@/lib/auth";
 import { loadSheetQueue } from "@/lib/grokbot/queue-data";
+import { readAge } from "@/lib/sheets/read-age";
+import { isBookOpen } from "@/lib/sheets/open-books";
 import { canAccessRoute, canPerform } from "@/lib/permissions";
 import { settlementBadgeCount } from "@/lib/settlements-due";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -108,16 +110,24 @@ export const loadNavIndicators = cache(async (): Promise<NavIndicators> => {
     loadSheetQueue(user).then((queue) => queue.rows.filter((row) => row.state === "attention").length + queue.checks.length),
   );
   if (isAdmin || user.role === "accounting") {
+    const admin = createAdminClient();
+    const typed = admin as unknown as SupabaseClient<WorkflowDatabase>;
     add(
       "/accounting",
-      count(
-        (createAdminClient() as unknown as SupabaseClient<WorkflowDatabase>)
-          .from("sheet_edit_log")
-          .select("id", head)
-          .in("kind", ["number_unknown", "missing_in_sheet", "amount_differs"])
-          .eq("applied", false)
-          .is("resolved_at", null),
-      ),
+      Promise.all([
+        count(
+          typed
+            .from("sheet_edit_log")
+            .select("id", head)
+            .in("kind", ["number_unknown", "missing_in_sheet", "amount_differs"])
+            .eq("applied", false)
+            .is("resolved_at", null),
+        ),
+        // a sheet that has not been read for days: hand edits since then are not in the app yet
+        Promise.resolve(admin.from("sheet_workbooks").select("id, last_synced_at").eq("enabled", true)).then(
+          (books) => (books.data ?? []).filter((book) => isBookOpen(book.id) && readAge(book.last_synced_at).stale).length,
+        ),
+      ]).then(([flags, stale]) => flags + stale),
     );
   }
 

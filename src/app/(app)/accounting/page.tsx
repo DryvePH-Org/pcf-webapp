@@ -39,7 +39,7 @@ export default async function AccountingPage({
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  await requireUser("/accounting");
+  const viewer = await requireUser("/accounting");
   const params = await searchParams;
   const db = await createClient();
   const [normalized, workbooks, profiles, databaseFunds] = await Promise.all([
@@ -523,7 +523,7 @@ export default async function AccountingPage({
       </section>
       <section id="workbooks" className="scroll-mt-20">
         <PhoneCollapse anchor="workbooks" title="Workbook balances" hint="Ledger balance and cash on hand of each workbook">
-          <WorkbookOverview books={scopedBooks} people={people} report={report} />
+          <WorkbookOverview books={scopedBooks} people={people} report={report} canRead={viewer.role === "admin" || viewer.role === "accounting"} />
         </PhoneCollapse>
       </section>
       {pending.data.length ? (

@@ -7,7 +7,7 @@ import { readSheetNow } from "@/actions/sheet-read";
 import { Button } from "@/components/ui/button";
 import { usePending } from "@/lib/use-single-flight";
 
-// Administrators only. The answer arrives from Grokbot a little later; changes show on the Accounting page.
+// Administrators and accounting. The answer arrives from Grokbot a little later; changes show on the Accounting page.
 export function ReadSheetButton({ book }: { book: string }) {
   const [pending, setPending, isBusy] = usePending();
   const [asked, setAsked] = useState(false);

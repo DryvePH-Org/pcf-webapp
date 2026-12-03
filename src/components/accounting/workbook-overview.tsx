@@ -1,4 +1,7 @@
 import { isBookOpen } from "@/lib/sheets/open-books";
+import { isGrokbotBook } from "@/lib/grokbot/targets";
+import { ReadSheetButton } from "@/components/sheets/read-sheet-button";
+import { readAge } from "@/lib/sheets/read-age";
 import Link from "next/link";
 import { MoneyText } from "@/components/shared/money-text";
 import { ResponsiveList } from "@/components/shared/responsive-list";
@@ -11,10 +14,13 @@ export function WorkbookOverview({
   books,
   people,
   report,
+  canRead = false,
 }: {
   books: Workbook[];
   people: Map<string, string>;
   report: AccountingReport;
+  // administrators and accounting may ask Grokbot to read a sheet now
+  canRead?: boolean;
 }) {
   const rows = books.map((book) => {
     const tab = (book.catalog as unknown as SheetTab[]).find(
@@ -47,6 +53,21 @@ export function WorkbookOverview({
       return <Badge variant="destructive">Check subtotal</Badge>;
     if (!row.ledger) return <Badge variant="outline">Not read yet</Badge>;
     return <Badge variant="secondary">Snapshot available</Badge>;
+  };
+  // When the app last read the sheet. After a quiet stretch it turns amber: hand edits in the sheet since then are not in
+  // the app yet, and "Read the sheet now" brings them in.
+  const readLine = (row: (typeof rows)[number]) => {
+    if (!isBookOpen(row.book.id) || !row.book.enabled) return null;
+    const age = readAge(row.book.last_synced_at);
+    return (
+      <div className="space-y-2">
+        <p className={age.stale ? "text-xs font-medium text-amber-700 dark:text-amber-400" : "text-xs text-muted-foreground"}>
+          {age.label}
+          {age.stale ? ". Edits made by hand in the sheet since then are not in the app yet." : ""}
+        </p>
+        {canRead && isGrokbotBook(row.book.id) ? <ReadSheetButton book={row.book.id} /> : null}
+      </div>
+    );
   };
   const source = (row: (typeof rows)[number]) =>
     !isBookOpen(row.book.id) ? (
@@ -109,6 +130,7 @@ export function WorkbookOverview({
                     ? formatDateTime(row.book.last_synced_at)
                     : "Not imported yet"}
                 </p>
+                {readLine(row)}
               </div>
             ),
           },
@@ -182,6 +204,7 @@ export function WorkbookOverview({
                     : "Not imported yet"}
                 </span>
               </div>
+              {readLine(row)}
             </CardContent>
           </Card>
         )}
