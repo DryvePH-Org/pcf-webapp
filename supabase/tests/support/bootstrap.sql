@@ -6,3 +6,7 @@ create function auth.role() returns text language sql stable as $$ select curren
 create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
 create table storage.objects(id uuid default gen_random_uuid(),bucket_id text,name text,owner uuid,owner_id text,metadata jsonb,created_at timestamptz default now());
 create function storage.foldername(text) returns text[] language sql immutable as $$ select string_to_array($1,'/') $$;
+-- Match Supabase's storage access for the authenticated receipt fixtures.
+grant usage on schema storage to authenticated;
+grant select, insert on storage.objects to authenticated;
+alter table storage.objects enable row level security;

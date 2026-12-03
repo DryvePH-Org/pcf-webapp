@@ -52,36 +52,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Verify deletion against isolated PostgreSQL
+      - name: Verify financial workflows against isolated PostgreSQL
         env:
           PGPASSWORD: isolated-test-only
         run: |
           set -euo pipefail
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/tests/support/bootstrap.sql
+          run_sql() { psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f "$1" > /dev/null; }
+          run_sql supabase/tests/support/bootstrap.sql
           for migration in supabase/migrations/*.sql; do
-            psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f "$migration" > /dev/null
+            run_sql "$migration"
+            # These two suites exercise APIs that subsequent migrations retire.
+            case "$migration" in
+              *_phase22_budget_requests.sql) run_sql supabase/tests/budget-requests.sql ;;
+              *_phase24_liquidated_replenishment.sql) run_sql supabase/tests/liquidation-settlement.sql ;;
+            esac
           done
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/tests/data-deletion.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/tests/workflow-forms.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/tests/accounting-dashboard.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/tests/grokbot-delivery.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/tests/security-fixes.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/tests/cancel-unused-advance.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/tests/request-approver-stage.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/tests/reimbursement-approver-rule.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/tests/approver-fund-scope.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/tests/request-approval-guard.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/tests/liquidation-draft-department.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/tests/sheet-edits.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/tests/cash-handover-record.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/tests/extra-receipt-pictures.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/tests/database-only-fund.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/tests/accounting-from-database.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/tests/telegram-gateway.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/tests/file-liquidation-for.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/tests/remove-user.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/tests/fund-voucher-numbers.sql
-          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/tests/admin-reopen-liquidation.sql
+          for suite in supabase/tests/*.sql; do
+            case "$suite" in
+              */budget-requests.sql|*/liquidation-settlement.sql) continue ;;
+            esac
+            echo "Testing $suite"
+            run_sql "$suite"
+          done
 
   deploy:
     needs: [check, deletion-database]
