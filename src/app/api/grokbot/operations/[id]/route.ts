@@ -53,7 +53,8 @@ export async function GET(
   const part = new URL(request.url).searchParams.get("part");
   if (part === "routine") {
     const routine = await readFile(
-      join(process.cwd(), targetOf(auth.operation).routine),
+      // The three allowed routine files are explicitly included in next.config.ts.
+      join(/* turbopackIgnore: true */ process.cwd(), targetOf(auth.operation).routine),
       "utf8",
     );
     return new Response(routine, {
