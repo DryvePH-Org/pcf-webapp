@@ -366,6 +366,7 @@ and when). Vouchers and replenishment forms can be printed.
 
 **Sheet queue** (in the menu) shows every approved liquidation and replenishment on its way to the Google Sheet, for your funds. An administrator sees all funds.
 
+- Everything the bot writes into the sheet as text (names, particulars, suppliers, plates, receipt numbers) is in **capital letters**, whatever was typed in the app. This applies to liquidations approved from now on. Rows already in the sheet are not changed.
 - **Waiting** has a number: your place in line. The bots take **one job at a time, oldest first**, across every fund, so a busy day never overloads them.
 - **Sending** means a bot has the job. It usually takes a few minutes.
 - **Written** means the bot wrote it and reported back to the app. A second label under it says whether the app has read the sheet yet.

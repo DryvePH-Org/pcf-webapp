@@ -1,5 +1,5 @@
 "use server";
-import { plateCase, sentenceCase, titleCase } from "@/lib/proper-case";
+import { sheetCase } from "@/lib/sheet-case";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
@@ -199,13 +199,16 @@ export async function previewSheetApproval(id: string) {
           company: receipt.company || (w.data.id === "dryve" ? "DRYVE" : "MAD"),
         }))
       : legacyExpenses;
-    // People type "gas for van" or "JUAN DELA CRUZ": the sheet gets tidy capitals (the app keeps what was typed).
+    // The sheet gets everything in capitals, whatever was typed (the app keeps what was typed). The expense tag is left
+    // as it is: it must match the sheet's own list.
     const expenses: ExpenseForSheet[] = typedExpenses.map((expense) => ({
       ...expense,
-      particulars: sentenceCase(expense.particulars),
-      supplier: titleCase(expense.supplier),
-      person: titleCase(expense.person),
-      plate: plateCase(expense.plate),
+      particulars: sheetCase(expense.particulars),
+      supplier: sheetCase(expense.supplier),
+      person: sheetCase(expense.person),
+      plate: sheetCase(expense.plate),
+      receipt_number: sheetCase(expense.receipt_number),
+      tin: sheetCase(expense.tin),
     }));
     if (
       newFlow &&
@@ -245,8 +248,8 @@ export async function previewSheetApproval(id: string) {
       liquidation_id: id,
       voucher_id: l.data.voucher_id,
       voucher_number: voucherNumber,
-      requester_name: titleCase(l.data.employee_name),
-      department: titleCase(l.data.department),
+      requester_name: sheetCase(l.data.employee_name),
+      department: sheetCase(l.data.department),
       filing_date: l.data.filing_date,
       custodian_approved_at: l.data.reviewed_at ?? new Date().toISOString(),
       custodian_id: user.id,
