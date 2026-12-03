@@ -499,7 +499,9 @@ You can do everything above, plus set the system up.
 
 ### Receipt backup
 
-**Administration > Receipt backup** copies every receipt picture to a Google Drive folder you can share (see
+**Administration > Receipt backup** has a **Download all receipts (ZIP)** button: no Google setup, every receipt
+picture in one ZIP sorted by fund, month and voucher number. Unzip it, drag the folder into Google Drive, and share it.
+It also copies every receipt picture to a Google Drive folder you can share (see
 `docs/GOOGLE_DRIVE.md` for the one-time Google setup). Press **Copy all receipts to Google Drive**; it shows its
 progress and can be pressed again at any time without making duplicates. New receipts are copied by themselves when
 a liquidation is approved.
