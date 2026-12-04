@@ -60,8 +60,9 @@ begin
  req:=telegram_create_budget_request(r,fund,500,'Gasolina');
  assert (select requester_id from budget_requests where id=req)=r and (select requester_name from budget_requests where id=req)='Maria Santos','it is made by the linked person';
  assert (select status from budget_requests where id=req)='submitted','it waits for the custodian like any request';
- begin perform telegram_create_budget_request(r,fund,1500,'Too much'); msg:=null; exception when others then msg:=sqlerrm; end;
- assert msg like '%at most%','the per-transaction limit applies: '||coalesce(msg,'(accepted)');
+ -- above the per-transaction limit it is accepted too (phase 71): the approver clears it after the custodian
+ req:=telegram_create_budget_request(r,fund,1500,'Bigger');
+ assert (select status from budget_requests where id=req)='submitted','a request above the limit is accepted';
  begin perform telegram_create_budget_request(gone,fund,100,'No'); msg:=null; exception when others then msg:=sqlerrm; end;
  assert msg like '%not active%','an inactive account cannot make one';
  begin perform telegram_create_budget_request(r,gen_random_uuid(),100,'Nowhere'); msg:=null; exception when others then msg:=sqlerrm; end;

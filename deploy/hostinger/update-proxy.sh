@@ -5,7 +5,7 @@
 set -eu
 cd /opt/pcf
 config=/opt/inventory-flow/deploy/Caddyfile
-caddy() { docker exec inventory-flow-caddy-1 caddy "$@" --config /etc/caddy/Caddyfile --adapter caddyfile; }
+caddy() { docker exec edge-caddy-1 caddy "$@" --config /etc/caddy/Caddyfile --adapter caddyfile; }
 
 grep -q '^# BEGIN pcf$' "$config" || { echo 'No PCF block found; use enable-proxy.sh' >&2; exit 1; }
 grep -q '^# END pcf$' "$config" || { echo 'PCF block has no end marker; inspect by hand' >&2; exit 1; }

@@ -11,12 +11,12 @@ fi
 # Stop if another deployment changed the proxy since our backup.
 cmp -s "$config" Caddyfile.before-pcf
 cat Caddyfile.fragment >> "$config"
-if ! docker exec inventory-flow-caddy-1 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile; then
+if ! docker exec edge-caddy-1 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile; then
   cat Caddyfile.before-pcf > "$config"
   exit 1
 fi
-if ! docker exec inventory-flow-caddy-1 caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile; then
+if ! docker exec edge-caddy-1 caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile; then
   cat Caddyfile.before-pcf > "$config"
-  docker exec inventory-flow-caddy-1 caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+  docker exec edge-caddy-1 caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
   exit 1
 fi

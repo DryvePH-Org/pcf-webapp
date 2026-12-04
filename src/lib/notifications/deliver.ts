@@ -31,6 +31,7 @@ export type NotificationEvent =
   | "budget.needs_approver"
   | "budget.cancelled"
   | "budget.voucher_created"
+  | "budget.edited"
   | "voucher.submitted"
   | "voucher.pre_approved"
   | "voucher.returned"

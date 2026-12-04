@@ -87,7 +87,8 @@ export function VoucherForm({
   const selectedFund = funds.find((fund) => fund.id === fundId);
   const needsApproval =
     !request?.approver_cleared &&
-    total >= (parseMoney(selectedFund?.approval_threshold ?? "") ?? Infinity);
+    // phase 71: only above the fund's per-transaction limit does the approver come first
+    total > (parseMoney(selectedFund?.per_txn_limit ?? "") ?? Infinity);
   useEffect(() => {
     let active = true;
     if (fundId && !edit)

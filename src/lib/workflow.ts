@@ -23,6 +23,10 @@ type Table<Row> = {
 };
 type WorkflowFunctions = {
       approver_acts_in: { Args: { p_fund: string }; Returns: boolean };
+      telegram_decide_request: { Args: { p_user: string; p_id: string; p_approve: boolean; p_note: string | null }; Returns: undefined };
+      telegram_review_voucher: { Args: { p_user: string; p_id: string; p_approve: boolean; p_reason: string | null }; Returns: undefined };
+      edit_budget_request: { Args: { p_id: string; p_amount: number; p_purpose: string; p_fund: string; p_note: string | null }; Returns: undefined };
+      approve_and_release_request: { Args: { p_id: string; p_note: string | null }; Returns: string | null };
       telegram_decide_replenishment: { Args: { p_user: string; p_id: string; p_approve: boolean; p_note: string | null }; Returns: undefined };
       approve_request_as_approver: { Args: { p_id: string; p_approve: boolean; p_note: string | null }; Returns: undefined };
       voucher_needs_pre_approval: { Args: { p_voucher: string }; Returns: boolean };
@@ -121,6 +125,12 @@ type RequestRow = Database["public"]["Tables"]["budget_requests"]["Row"] & {
   approver_name: string | null;
   approver_at: string | null;
   approver_note: string | null;
+  edited_by: string | null;
+  edited_at: string | null;
+  edit_note: string | null;
+  original_amount: number | null;
+  original_purpose: string | null;
+  original_fund_name: string | null;
 };
 type ReplenishmentRow = Database["public"]["Tables"]["replenishments"]["Row"] & {
   approver_id: string | null;
@@ -135,7 +145,9 @@ export type WorkflowDatabase = Omit<Database, "public"> & {
       funds: Table<FundRow>;
       replenishments: Table<ReplenishmentRow>;
       replenishment_nudges: Table<{ id: number; replenishment_id: string; kind: "approver" | "admin"; sent_at: string }>;
-      telegram_pending_reasons: Table<{ chat_id: number; profile_id: string; kind: "replenishment"; target: string; created_at: string }>;
+      telegram_pending_reasons: Table<{ chat_id: number; profile_id: string; kind: "replenishment" | "request" | "voucher"; target: string; created_at: string }>;
+      scheduled_runs: Table<{ job: string; run_on: string; ran_at: string }>;
+      switchover_moves: Table<{ id: number; kind: "request" | "voucher"; target_id: string; label: string; amount: number; from_status: string; to_status: string; moved_at: string }>;
       budget_requests: Table<RequestRow>;
       notifications: Table<NotificationRecord>;
       notification_preferences: Table<NotificationPreferenceRecord>;

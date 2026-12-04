@@ -19,7 +19,7 @@ declare c constant uuid:='99000000-0000-4000-8000-000000000001'; a constant uuid
  r constant uuid:='99000000-0000-4000-8000-000000000004'; adm constant uuid:='99000000-0000-4000-8000-000000000005'; r2 constant uuid:='99000000-0000-4000-8000-000000000006';
  fund uuid:=gen_random_uuid(); req uuid; v uuid; refused boolean; msg text; liq uuid; moved int;
 begin
- insert into funds(id,name,amount,per_txn_limit,approval_threshold) values(fund,'Stage fund',100000,50000,3000);
+ insert into funds(id,name,amount,per_txn_limit,approval_threshold) values(fund,'Stage fund',100000,2999,3000); -- phase 71: the approver is needed only above the per-transaction limit
  insert into fund_custodians(fund_id,custodian_id) values(fund,c);
  perform set_config('request.jwt.claim.sub',adm::text,true);
  perform set_fund_approvers(fund,array[a]);
@@ -89,13 +89,18 @@ begin
  perform review_budget_request(req,true,null);
  assert (select status from budget_requests where id=req)='approved' and (select approver_id from budget_requests where id=req)=adm,'an administrator review counts as the approver';
 
- -- The per-transaction limit is checked when the request is made.
+ -- A request above the per-transaction limit is accepted (phase 71) and goes to the approver after the custodian.
  update funds set per_txn_limit=3500 where id=fund;
  perform set_config('request.jwt.claim.sub',r2::text,true);
- begin perform create_budget_request(fund,'Second Requester',4000,'Too big'); msg:=null; exception when others then msg:=sqlerrm; end;
- assert msg like '%at most 3500%','a request above the per-transaction limit is refused with the limit: '||coalesce(msg,'(accepted)');
+ req:=create_budget_request(fund,'Second Requester',4000,'Above the limit');
+ perform set_config('request.jwt.claim.sub',c::text,true);
+ perform review_budget_request(req,true,null);
+ assert (select status from budget_requests where id=req)='awaiting_approver','above the limit it waits for the approver';
+ perform set_config('request.jwt.claim.sub',r2::text,true);
  req:=create_budget_request(fund,'Second Requester',3500,'Right at the limit');
- assert req is not null,'a request at the limit is fine';
+ perform set_config('request.jwt.claim.sub',c::text,true);
+ perform review_budget_request(req,true,null);
+ assert (select status from budget_requests where id=req)='approved','at the limit the custodian approves it alone';
 
  -- Spending above the per-transaction limit needs the independent approver instead of being a dead end.
  update funds set per_txn_limit=6000 where id=fund;

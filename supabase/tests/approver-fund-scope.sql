@@ -23,7 +23,7 @@ declare c constant uuid:='95000000-0000-4000-8000-000000000001'; a constant uuid
  f1 uuid:=gen_random_uuid(); f2 uuid:=gen_random_uuid(); f3 uuid:=gen_random_uuid();
  req uuid; v uuid; liq uuid; refused boolean; rev int; filing date; lines jsonb; line uuid;
 begin
- insert into funds(id,name,amount,per_txn_limit,approval_threshold) values(f1,'Fund one',100000,50000,3000),(f2,'Fund two',100000,50000,3000),(f3,'Fund three',100000,50000,3000);
+ insert into funds(id,name,amount,per_txn_limit,approval_threshold) values(f1,'Fund one',100000,2999,3000),(f2,'Fund two',100000,50000,3000),(f3,'Fund three',100000,50000,3000);
  insert into fund_custodians(fund_id,custodian_id) values(f1,c),(f3,c);
  perform set_config('request.jwt.claim.sub',adm::text,true);
  perform set_fund_approvers(f1,array[a]);
@@ -83,15 +83,16 @@ begin
  perform record_liquidation_settlement(liq,1000,null);
  assert exists(select 1 from cash_settlements where liquidation_id=liq),'the assigned approver recorded the settlement';
 
- -- A voucher at the limit made without a request: only the assigned approver approves it.
+ -- A voucher made without a request, released, then reviewed at the end: only the assigned approver approves it.
+ -- (Phase 71: within the per-transaction limit nothing waits for the approver before release.)
  perform set_config('request.jwt.claim.sub',c::text,true);
- v:=save_workflow_voucher(null,f1,null,'Requester Two',current_date,'[{"particulars":"Direct","amount":4000}]','none',null);
- perform submit_voucher(v);
+ v:=save_workflow_voucher(null,f1,null,'Requester Two',current_date,'[{"particulars":"Direct","amount":2000}]','none',null);
+ perform release_voucher(v);
  perform set_config('request.jwt.claim.sub',b::text,true);
  refused:=false; begin perform approve_voucher(v); exception when others then refused:=true; end;
  assert refused,'an approver of another fund cannot approve the voucher';
- refused:=false; begin perform return_voucher(v,'No'); exception when others then refused:=true; end;
- assert refused,'nor return it';
+ refused:=false; begin perform reject_voucher(v,'No'); exception when others then refused:=true; end;
+ assert refused,'nor flag it';
  perform set_config('request.jwt.claim.sub',a::text,true);
  perform approve_voucher(v);
  assert (select status from vouchers where id=v)='approved','the assigned approver approved it';

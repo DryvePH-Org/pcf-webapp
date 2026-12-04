@@ -1,4 +1,5 @@
 import {
+  Activity,
   Bell,
   HandCoins,
   ClipboardCheck,
@@ -41,6 +42,7 @@ const OPERATIONS: NavItem[] = [
   { href: "/vouchers", label: "Vouchers", icon: ReceiptText },
   { href: "/liquidations", label: "Liquidations", icon: Scale },
   { href: "/settlements", label: "Cash settlements", shortLabel: "Settle", icon: HandCoins },
+  { href: "/monitor", label: "Monitor", icon: Activity },
   { href: "/approvals", label: "Approvals", icon: ClipboardCheck },
   {
     href: "/replenishments",
@@ -87,7 +89,7 @@ export function navGroupsFor(role: Role): NavGroup[] {
 const MOBILE_FIRST: Record<Role, string[]> = {
   admin: ["/dashboard", "/approvals", "/vouchers", "/requests"],
   custodian: ["/dashboard", "/vouchers", "/requests", "/liquidations"],
-  approver: ["/dashboard", "/approvals", "/vouchers", "/requests"],
+  approver: ["/dashboard", "/monitor", "/approvals", "/requests"],
   accounting: ["/dashboard", "/replenishments", "/accounting", "/audit"],
   requester: ["/dashboard", "/requests", "/liquidations"],
 };

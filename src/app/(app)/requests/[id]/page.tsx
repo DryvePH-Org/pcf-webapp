@@ -81,6 +81,15 @@ export default async function RequestDetailPage({ params }: { params: Promise<{ 
     (user.role === "admin" ||
       (user.role === "custodian" && Boolean(assignments?.length) && !gated) ||
       (user.role === "approver" && Boolean(approverResult.data)));
+  // an approved request (an approver cleared it, or it was approved before the one-tap release) waits for its cash
+  const canPrepare = canManage && request.status === "approved" && (user.role !== "approver" || Boolean(preparesResult.data));
+  // the funds the custodian can move the request to, with the most each releases without the approver
+  const { data: fundLimits } = canManage && request.status === "submitted"
+    ? await supabase.from("funds").select("id, name, per_txn_limit, is_active").order("name")
+    : { data: [] as { id: string; name: string; per_txn_limit: number; is_active: boolean }[] };
+  const editableFunds = (fundLimits ?? [])
+    .filter(f => f.is_active || f.id === request.fund_id)
+    .map(f => ({ id: f.id, name: f.name, perTxnLimit: Number(f.per_txn_limit) }));
   const voucher = vouchers[0];
   const { data: liquidation } = voucher
     ? await supabase.from("liquidations").select("id, status").eq("voucher_id", voucher.id).maybeSingle()
@@ -158,6 +167,13 @@ export default async function RequestDetailPage({ params }: { params: Promise<{ 
           <Field label="Submitted" value={formatDateTime(request.created_at)} />
         </dl>
         <Field label="Purpose of the budget" value={request.purpose} />
+        {request.edited_at ? (
+          <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
+            <Field label="Changed before approval" value={`Was ${formatPHP(request.original_amount ?? request.amount)} · ${request.original_purpose ?? request.purpose}${request.original_fund_name && request.original_fund_name !== request.fund_name ? ` · ${request.original_fund_name}` : ""}`} />
+            <Field label="Changed on" value={formatDateTime(request.edited_at)} />
+            {request.edit_note ? <div className="sm:col-span-2"><Field label="Why it was changed" value={request.edit_note} /></div> : null}
+          </div>
+        ) : null}
         {request.reviewed_at ? (
           <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
             <Field label="Reviewed by" value={`${request.reviewer_name ?? "—"}${request.reviewed_by === request.requester_id ? " · self-approved (recorded in the audit log)" : ""}`} />
@@ -172,7 +188,7 @@ export default async function RequestDetailPage({ params }: { params: Promise<{ 
             {request.approver_note ? <div className="sm:col-span-2"><Field label="Approver note" value={request.approver_note} /></div> : null}
           </div>
         ) : null}
-        <p className="text-sm text-muted-foreground print:text-black">Approving a request does not release cash. A request that reaches the fund&apos;s approval limit also needs an approver before its voucher is prepared.</p>
+        <p className="text-sm text-muted-foreground print:text-black">The custodian approves and releases the cash in one step. A request above the fund&apos;s limit for one release needs the approver first. The approver reviews every advance at the end.</p>
       </section>
 
       {voucher ? (
@@ -197,7 +213,16 @@ export default async function RequestDetailPage({ params }: { params: Promise<{ 
 
       {voucher ? <VoucherLiquidationPanel voucherId={voucher.id} userId={user.id} /> : null}
 
-      <RequestActions id={id} canReview={canManage && request.status === "submitted"} canApproverReview={canApproverReview} canCreateVoucher={canManage && request.status === "approved" && (user.role !== "approver" || Boolean(preparesResult.data))} canCancel={(request.requester_id === user.id || user.role === "admin") && ["submitted", "awaiting_approver", "approved"].includes(request.status)} />
+      <RequestActions
+        id={id}
+        request={{ amount: Number(request.amount), purpose: request.purpose, fund_id: request.fund_id }}
+        funds={editableFunds}
+        canReview={canManage && request.status === "submitted"}
+        canApproverReview={canApproverReview}
+        canRelease={canPrepare}
+        canPrepareByHand={canPrepare}
+        canCancel={(request.requester_id === user.id || user.role === "admin") && ["submitted", "awaiting_approver", "approved"].includes(request.status)}
+      />
     </div>
   );
 }
@@ -210,7 +235,7 @@ function nextStep(
     case "submitted":
       return ctx.canManage ? (
         <Callout tone="warning" title="This request needs your review">
-          Approve it so a voucher can be prepared, or reject it with a reason. No cash moves yet.
+          Check it, change the amount, purpose or fund if needed, then approve and release the cash in one tap. The voucher is made by itself.
         </Callout>
       ) : (
         <Callout tone="info" title={ctx.gated ? (ctx.isOwner ? "Waiting for the fund approver to review your request" : "Waiting for the fund approver") : ctx.isOwner ? "Waiting for a custodian to review your request" : "Waiting for custodian review"}>
@@ -220,17 +245,17 @@ function nextStep(
     case "awaiting_approver":
       return ctx.canApproverReview ? (
         <Callout tone="warning" title="This request needs your approval">
-          It reaches the fund&apos;s approval limit. {ctx.reviewerName ? `${ctx.reviewerName} (the custodian) already approved it. ` : ""}Approve it so its voucher can be prepared, or reject it with a reason. No cash moves yet.
+          It is above the fund&apos;s limit for one release. {ctx.reviewerName ? `${ctx.reviewerName} (the custodian) already checked it. ` : ""}Approve it so the custodian can release the cash, or reject it with a reason. You can also do this from Telegram.
         </Callout>
       ) : (
         <Callout tone="info" title={ctx.isOwner ? "Approved by the custodian. Waiting for the approver" : "Waiting for the approver"}>
-          This request reaches the fund&apos;s approval limit, so an approver approves it after the custodian{ctx.approverNames.length ? `: ${ctx.approverNames.join(", ")}` : ""}. The voucher comes after that.
+          This request is above the fund&apos;s limit for one release, so an approver approves it after the custodian{ctx.approverNames.length ? `: ${ctx.approverNames.join(", ")}` : ""}. The cash comes after that.
         </Callout>
       );
     case "approved":
       return ctx.canManage ? (
-        <Callout tone="warning" title="Approved. Next: create the voucher">
-          Choose Create linked voucher below to prepare the voucher and release the cash.
+        <Callout tone="warning" title="Approved. Next: release the cash">
+          Choose Release cash below. The voucher is made by itself.
         </Callout>
       ) : (
         <Callout tone="info" title={ctx.gated ? "Approved. The fund approver will prepare your voucher" : "Approved. The custodian will prepare your voucher"}>

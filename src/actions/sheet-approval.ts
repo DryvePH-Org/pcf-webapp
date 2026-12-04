@@ -2,6 +2,7 @@
 import { sheetCase } from "@/lib/sheet-case";
 import { copyLiquidationReceipts } from "@/lib/receipt-drive";
 import { queueNotification } from "@/lib/notifications/deliver";
+import { notifyLiquidation } from "@/lib/notifications/liquidations";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
@@ -403,6 +404,13 @@ export async function confirmSheetApproval(previewId: string) {
       custodian_approved_at: approved.data.reviewed_at,
     });
     queueNotification("drive:liquidation", () => copyLiquidationReceipts(p.data.liquidation_id).then(() => undefined));
+    // the owner is told, as for a database-only fund, and the approver gets the finished advance to review
+    const approvedId = p.data.liquidation_id;
+    queueNotification("liquidation.reviewed", () => notifyLiquidation(approvedId, "liquidation.reviewed", user.id));
+    queueNotification("approver.end_review", async () => {
+      const { askApproverEndReview } = await import("@/lib/telegram/approvals");
+      await askApproverEndReview(approvedId);
+    });
     await queueGrokbotOperation({
       id: event.operation_id,
       kind: "liquidation_approved",

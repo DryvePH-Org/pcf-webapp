@@ -89,6 +89,11 @@ export async function approveLiquidationWithoutSheet(id: string): Promise<Action
   if (error) return { ok: false, error: safeDbMessage(error) };
   queueNotification("drive:liquidation", () => copyLiquidationReceipts(id).then(() => undefined));
   queueNotification("liquidation.reviewed", () => notifyLiquidation(id, "liquidation.reviewed", user.id));
+  // the approver gets the finished advance to review, without stopping anyone
+  queueNotification("approver.end_review", async () => {
+    const { askApproverEndReview } = await import("@/lib/telegram/approvals");
+    await askApproverEndReview(id);
+  });
   refresh(); return { ok: true };
 }
 export async function approveLiquidationReimbursement(id: string): Promise<ActionResult> {

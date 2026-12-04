@@ -316,8 +316,8 @@ export function VoucherActions({
           title="Submit for approval?"
           description={
             <>
-              {formatPHP(voucher.amount)} is at or above{" "}
-              {formatPHP(voucher.approval_threshold)}, so an approver must
+              {formatPHP(voucher.amount)} is above the fund&apos;s limit of{" "}
+              {formatPHP(voucher.approval_threshold)} for one release, so an approver must
               approve it before any cash goes to {voucher.payee}. You can
               release the cash once it is approved.
             </>
@@ -472,7 +472,7 @@ function describeState(
   switch (voucher.status) {
     case "draft":
       return voucher.needs_approval
-        ? `At or above ${formatPHP(voucher.approval_threshold)}: submit it for approval first, then release the cash.`
+        ? `Above ${formatPHP(voucher.approval_threshold)}: submit it for approval first, then release the cash.`
         : "Release the cash now, then the approver reviews it.";
     case "submitted":
       return context.own

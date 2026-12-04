@@ -9,7 +9,7 @@ import { notify, recipientsByRole } from "./deliver";
 import { reviewersFor } from "./routing";
 import { tellRequester } from "@/lib/telegram/notify";
 
-export type BudgetRequestEvent = "budget.submitted" | "budget.reviewed" | "budget.cancelled" | "budget.voucher_created";
+export type BudgetRequestEvent = "budget.submitted" | "budget.reviewed" | "budget.cancelled" | "budget.voucher_created" | "budget.edited";
 
 type RequestRecord = Awaited<ReturnType<typeof loadRequest>>;
 async function loadRequest(id: string) {
@@ -33,11 +33,14 @@ async function notifyApprovers(request: RequestRecord, skip: string[], options: 
     subject: `${ref}: budget request needs your approval`,
     content: () => ({
       tone: "action", heading: "Budget request needs your approval",
-      paragraphs: [request.purpose, `${formatPHP(request.amount)} reaches the fund's approval limit. The custodian approved it. An approver has to approve it before its voucher can be created.`],
+      paragraphs: [request.purpose, `${formatPHP(request.amount)} is above the fund's limit for one release. The custodian checked it. An approver has to approve it before the cash is released.`],
       rows: [{ label: "Requester", value: request.requester_name }, { label: "Fund", value: request.fund_name }, { label: "Budget", value: formatPHP(request.amount) }],
       cta: { label: "Open budget request", path: `/requests/${request.id}` },
     }),
   });
+  // and on Telegram, with Approve and Reject on the message
+  const { askApproversAboutRequest } = await import("@/lib/telegram/approvals");
+  await askApproversAboutRequest(request.id);
 }
 
 // Requests the database sweep sent back to their approver (after a fund's limits changed): the in-app notice
@@ -82,6 +85,7 @@ export async function notifyBudgetRequest(id: string, event: BudgetRequestEvent,
 
   const heading =
     event === "budget.submitted" ? "Budget request needs your review"
+    : event === "budget.edited" ? "The custodian changed your budget request"
     : event === "budget.voucher_created" ? "Your budget request has a voucher"
     : event === "budget.cancelled" ? "Budget request cancelled"
     : request.status === "awaiting_approver" ? "Your budget request is with the approver"
@@ -99,7 +103,10 @@ export async function notifyBudgetRequest(id: string, event: BudgetRequestEvent,
     ...(event === "budget.reviewed" && request.status === "approved"
       ? ["The next step is the voucher. No cash has been released yet."] : []),
     ...(event === "budget.reviewed" && request.status === "awaiting_approver"
-      ? ["The custodian approved it. Because it reaches the fund's approval limit, an approver approves it next. The voucher comes after that."] : []),
+      ? ["The custodian checked it. Because it is above the fund's limit for one release, an approver approves it next. The cash comes after that."] : []),
+    ...(event === "budget.edited"
+      ? [`Before: ${formatPHP(request.original_amount ?? request.amount)} · ${request.original_purpose ?? request.purpose}${request.original_fund_name && request.original_fund_name !== request.fund_name ? ` · ${request.original_fund_name}` : ""}`,
+         ...(request.edit_note ? [`Reason: ${request.edit_note}`] : [])] : []),
   ];
   await notify({
     event, entityType: "budget_requests", entityId: id, recipients,

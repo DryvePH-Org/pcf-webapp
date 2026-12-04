@@ -398,6 +398,11 @@ export async function handleUpdate(update: TgUpdate, deps: Deps): Promise<void> 
     }
     if (said && /^\/(liquidate|liquidation)(?:@\w+)?$/i.test(said)) return handleStart(deps, person, chatId);
     if (said && /^\/(help|start)(?:@\w+)?$/.test(said)) return void (await deps.tg.send(chatId, words.help));
+    // an approver's view of what waits for them, fund by fund
+    if (said && /^\/(funds|summary)(?:@\w+)?$/i.test(said)) {
+      const text = deps.approvals?.summary ? await deps.approvals.summary(person.id) : null;
+      return void (await deps.tg.send(chatId, text ?? words.help));
+    }
 
     if (message.photo?.length || message.document) return handlePhoto(deps, person, message);
 

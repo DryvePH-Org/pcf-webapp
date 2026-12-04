@@ -21,7 +21,7 @@ declare c constant uuid:='98000000-0000-4000-8000-000000000001'; a constant uuid
  r3 constant uuid:='98000000-0000-4000-8000-000000000005'; adm constant uuid:='98000000-0000-4000-8000-000000000006';
  fund uuid:=gen_random_uuid(); req uuid; v uuid; msg text; moved int;
 begin
- insert into funds(id,name,amount,per_txn_limit,approval_threshold) values(fund,'Guard fund',100000,50000,3000);
+ insert into funds(id,name,amount,per_txn_limit,approval_threshold) values(fund,'Guard fund',100000,2999,3000); -- phase 71: the approver is needed only above the per-transaction limit
  insert into fund_custodians(fund_id,custodian_id) values(fund,c);
  perform set_config('request.jwt.claim.sub',adm::text,true);
  perform set_fund_approvers(fund,array[a]);
@@ -94,13 +94,13 @@ begin
  perform set_config('request.jwt.claim.sub',c::text,true);
  perform review_budget_request(req,true,null);
  assert (select status from budget_requests where id=req)='approved','under the higher limit the custodian approves it alone';
- update funds set approval_threshold=3000 where id=fund;
- assert (select status from budget_requests where id=req)='awaiting_approver','lowering the approval limit sends it to the approver';
+ update funds set per_txn_limit=3000 where id=fund;
+ assert (select status from budget_requests where id=req)='awaiting_approver','lowering the per-transaction limit sends it to the approver';
  assert exists(select 1 from notifications where user_id=a and entity_id=req),'and the approver is told';
 
  -- 5. Above the per-transaction limit always needs an approver, even when the approval limit is higher.
- update funds set approval_threshold=40000,per_txn_limit=8000 where id=fund;
- assert request_needs_approver(fund,8001) and not request_needs_approver(fund,7999),'the per-transaction limit alone brings in the approver';
+ update funds set approval_threshold=4000,per_txn_limit=8000 where id=fund;
+ assert request_needs_approver(fund,8001) and not request_needs_approver(fund,7999),'only the per-transaction limit brings in the approver, not the approval limit';
  raise notice 'request-approval-guard: all checks passed';
 end $$;
 rollback;

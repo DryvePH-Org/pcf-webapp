@@ -97,7 +97,7 @@ export default async function VoucherDetailPage({
       .order("position", { ascending: true }),
     supabase
       .from("funds")
-      .select("name, approval_threshold")
+      .select("name, approval_threshold, per_txn_limit")
       .eq("id", voucher.fund_id)
       .maybeSingle(),
     supabase
@@ -133,7 +133,8 @@ export default async function VoucherDetailPage({
       ? "Multiple categories"
       : (categoryById.get(voucher.category_id) ?? "—");
   const fundName = fundResult.data?.name ?? "—";
-  const approvalThreshold = fundResult.data?.approval_threshold ?? 3000;
+  // phase 71: an approver comes before the cash only above the per-transaction limit
+  const approvalThreshold = fundResult.data?.per_txn_limit ?? fundResult.data?.approval_threshold ?? 3000;
   const status: VoucherStatus = isVoucherStatus(voucher.status)
     ? voucher.status
     : "draft";
@@ -405,7 +406,7 @@ export default async function VoucherDetailPage({
                 status,
                 released_at: voucher.released_at,
                 approval_threshold: String(approvalThreshold),
-                needs_approval: needsApprovalResult.error ? Number(voucher.amount) >= Number(approvalThreshold) : Boolean(needsApprovalResult.data),
+                needs_approval: needsApprovalResult.error ? Number(voucher.amount) > Number(approvalThreshold) : Boolean(needsApprovalResult.data),
                 prepared_by: voucher.prepared_by,
                 receipt_path: voucher.receipt_path,
                 no_receipt_reason: voucher.no_receipt_reason,
