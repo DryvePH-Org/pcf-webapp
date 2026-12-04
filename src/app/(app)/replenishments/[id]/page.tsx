@@ -31,6 +31,7 @@ import { replenishmentEncoding, unencodedLiquidations } from "@/lib/sheets/encod
 import { requireUser } from "@/lib/auth";
 import { formatDate, formatDateTime, todayInAppTz } from "@/lib/dates";
 import { formatPHP } from "@/lib/money";
+import { deadlineLabel } from "@/lib/replenishment-deadline";
 import { describeScope } from "@/lib/replenishment-scope";
 import { buildReplenishmentTimeline } from "@/lib/replenishment-timeline";
 import { ReplenishmentTimeline } from "@/components/replenishments/replenishment-timeline";
@@ -71,7 +72,7 @@ export default async function ReplenishmentDetailPage({
   const workflow = supabase as unknown as SupabaseClient<WorkflowDatabase>;
   const receipts = await workflow.from("liquidation_receipt_lines").select("*").in("liquidation_id",liquidationIds);
   if (receipts.error) throw new Error(receipts.error.message);
-  const stages = replenishment as typeof replenishment & {approver_id:string|null;approver_approved_at:string|null;paid_by:string|null;paid_at:string|null;handed_over_on:string|null;handed_over_amount:number|null;handover_note:string|null};
+  const stages = replenishment as typeof replenishment & {approver_due_at:string|null;approver_id:string|null;approver_approved_at:string|null;paid_by:string|null;paid_at:string|null;handed_over_on:string|null;handed_over_amount:number|null;handover_note:string|null};
   const profileIds = [
     stages.approver_id,
     stages.paid_by,
@@ -283,6 +284,22 @@ export default async function ReplenishmentDetailPage({
           }
         />
 
+        {/* The buttons come first, above the details, so nobody scrolls past the vouchers to find them. */}
+        <ReplenishmentActions
+          replenishment={{
+            id: replenishment.id,
+            status,
+            requested_by: replenishment.requested_by,
+            reviewed_by: replenishment.reviewed_by,
+            approver_id: stages.approver_id,
+            total: String(replenishment.total),
+            deadline: status === "accounting_approved" && stages.approver_due_at ? deadlineLabel(new Date(stages.approver_due_at), new Date()) : null,
+            created_at: replenishment.created_at,
+          }}
+          today={todayInAppTz()}
+          viewer={{ id: user.id, role: user.role }}
+        />
+
         {status === "submitted" ? (
           <Callout tone="info" title="Waiting for Accounting&apos;s review">
             The fund&apos;s budget does not change yet. Nothing moves until the cash is handed over.
@@ -292,6 +309,7 @@ export default async function ReplenishmentDetailPage({
         {status === "accounting_approved" ? (
           <Callout tone="info" title="Accounting approved. Waiting for the approver">
             After the approver approves, Accounting hands the cash to the custodian. The fund&apos;s budget does not change yet.
+            {stages.approver_due_at ? <> The approver has 24 hours, until {formatDateTime(stages.approver_due_at)}; after that the app reminds them every hour on Telegram.</> : null}
           </Callout>
         ) : null}
 
@@ -514,19 +532,6 @@ export default async function ReplenishmentDetailPage({
               </Callout>
             ) : null}
 
-            <ReplenishmentActions
-              replenishment={{
-                id: replenishment.id,
-                status,
-                requested_by: replenishment.requested_by,
-                reviewed_by: replenishment.reviewed_by,
-                approver_id: stages.approver_id,
-                total: String(replenishment.total),
-                created_at: replenishment.created_at,
-              }}
-              today={todayInAppTz()}
-              viewer={{ id: user.id, role: user.role }}
-            />
           </div>
         </div>
       </div>

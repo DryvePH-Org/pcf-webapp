@@ -58,6 +58,11 @@ export default async function DashboardPage() {
   const seesCash = user.role === "custodian" || isAdmin;
   const canApprove = canPerform(user.role, "voucher.approve");
   const canAccounting = canPerform(user.role, "replenishment.review");
+  // Accounting reviews submitted replenishments; the approver approves the ones Accounting passed (24-hour deadline).
+  const replenishmentStages = [
+    ...(canAccounting ? ["submitted" as const] : []),
+    ...(canApprove ? ["accounting_approved" as const] : []),
+  ];
   const monthStart = monthStartInAppTz();
   const today = todayInAppTz();
 
@@ -142,7 +147,7 @@ export default async function DashboardPage() {
           .select("id, request_no, total, requested_by, fund_id, created_at", {
             count: "exact",
           })
-          .eq("status", "submitted")
+          .in("status", replenishmentStages)
           .order("created_at", { ascending: true })
           .limit(5)
       : null,
@@ -486,15 +491,15 @@ export default async function DashboardPage() {
           </Card>
         ) : null}
 
-        {canAccounting ? (
+        {canAccounting || canApprove ? (
           <Card>
             <CardHeader>
               <CardAction>
                 <Badge>{replenishmentCount}</Badge>
               </CardAction>
-              <CardTitle>Replenishments to review</CardTitle>
+              <CardTitle>{canAccounting ? "Replenishments to review" : "Replenishments to approve"}</CardTitle>
               <CardDescription>
-                Waiting for accounting.
+                {canAccounting && canApprove ? "Waiting for Accounting or the approver." : canAccounting ? "Waiting for accounting." : "Accounting approved these. You have 24 hours for each."}
               </CardDescription>
             </CardHeader>
             <CardContent>

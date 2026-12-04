@@ -8,6 +8,7 @@ import { extractBudgetRequest } from "@/lib/voice/extract-request";
 import { transcribeAudio } from "@/lib/voice/transcribe";
 
 import * as api from "./api";
+import { approvalDeps } from "./approvals";
 import type { Deps } from "./flow";
 import { telegramLiquidationFiles, telegramLiquidationStore } from "./liquidation-store";
 import { telegramStore } from "./store";
@@ -19,6 +20,7 @@ export function realDeps(): Deps {
     tg: { send: api.sendMessage, edit: api.editMessage, answer: api.answerCallback, voice: api.downloadVoice },
     voice: { transcribe: transcribeAudio, extract: extractBudgetRequest },
     liq: { store: telegramLiquidationStore, files: telegramLiquidationFiles },
+    approvals: approvalDeps(),
     limit: withinLimit,
     repeat: (profileId, payload) => isRepeat(profileId, "request:create", payload),
     afterRequest: (requestId, profileId) => queueNotification("budget.submitted", () => notifyBudgetRequest(requestId, "budget.submitted", profileId)),

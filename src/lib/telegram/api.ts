@@ -5,7 +5,8 @@ import "server-only";
 const base = () => process.env.TELEGRAM_API_BASE || "https://api.telegram.org";
 const token = () => process.env.TELEGRAM_BOT_TOKEN ?? "";
 
-export type Button = { text: string; callback_data: string };
+// a button either answers back to the bot or opens a link (Telegram opens only https links)
+export type Button = { text: string; callback_data: string } | { text: string; url: string };
 export type Markup = { inline_keyboard: Button[][] };
 
 export function telegramConfigured() {

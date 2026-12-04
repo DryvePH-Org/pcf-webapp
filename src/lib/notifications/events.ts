@@ -14,7 +14,7 @@ import {
 type Row = { label: string; value: string };
 
 // The people involved with this fund for this kind of notification (see audienceFor).
-async function recipientsFor(kind: AudienceKind, fundId: string, involved: (string | null | undefined)[], skip: string[]) {
+export async function recipientsFor(kind: AudienceKind, fundId: string, involved: (string | null | undefined)[], skip: string[]) {
   const audience = audienceFor(kind, await fundPeople(fundId), involved);
   return recipientsByRole(audience.roles, { include: audience.include, exclude: skip });
 }
@@ -325,6 +325,32 @@ export async function notifyReplenishmentApproved(id: string, actorId: string) {
       heading: `${request.request_no} ${awaitingApprover ? "passed Accounting review" : "was approved"}`,
       paragraphs: [
         awaitingApprover ? `${actor} completed Accounting review. An independent Approver must approve the request before cash handover.` : `${actor} approved this replenishment. Accounting can now hand cash to the custodian and confirm the fund replenishment.`,
+      ],
+      rows,
+      cta: { label: "Open request", path: `/replenishments/${id}` },
+    }),
+  });
+}
+
+// The approver's 24 hours have passed (an hourly reminder), or 48 hours after Accounting (the administrators, once).
+export async function notifyReplenishmentOverdue(id: string, who: "approver" | "admin", late: string) {
+  const { request, rows } = await loadReplenishment(id);
+  await notify({
+    event: who === "approver" ? "replenishment.overdue" : "replenishment.overdue_admin",
+    entityType: "replenishments",
+    entityId: id,
+    recipients:
+      who === "approver"
+        ? await recipientsFor("needs_approval", request.fund_id, [], exclude(request.requested_by))
+        : await recipientsByRole(["admin"]),
+    subject: `${late}: ${request.request_no} is waiting for the approver`,
+    content: () => ({
+      tone: "alert",
+      heading: `${request.request_no} is waiting for the approver (${late.toLowerCase()})`,
+      paragraphs: [
+        who === "approver"
+          ? "The 24 hours to approve this replenishment have passed. Accounting cannot hand over the cash until it is approved or rejected."
+          : "This replenishment has waited 48 hours since Accounting approved it, and the approver has not acted. Please follow up.",
       ],
       rows,
       cta: { label: "Open request", path: `/replenishments/${id}` },

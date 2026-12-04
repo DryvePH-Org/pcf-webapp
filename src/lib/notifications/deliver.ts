@@ -42,6 +42,8 @@ export type NotificationEvent =
   | "replenishment.approved"
   | "replenishment.rejected"
   | "replenishment.closed"
+  | "replenishment.overdue"
+  | "replenishment.overdue_admin"
   | "fund.low_balance"
   | "fund.assignment_changed"
   | "user.welcome"

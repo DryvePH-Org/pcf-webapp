@@ -42,6 +42,8 @@ export function ReplenishmentActions({
     approver_id?: string | null;
     total: string;
     created_at: string;
+    // the approver's 24 hours: "Due in 5 h" or "Overdue 3 h"
+    deadline?: string | null;
   };
   // today in Manila, worked out on the server (the handover day cannot be later than this)
   today: string;
@@ -110,6 +112,11 @@ export function ReplenishmentActions({
           <CardTitle>Actions</CardTitle>
           <CardDescription>
             {describeState(replenishment.status)}
+            {replenishment.deadline ? (
+              <span className={`ml-2 inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${replenishment.deadline.startsWith("Overdue") ? "bg-destructive/10 text-destructive" : "bg-amber-500/15 text-amber-700 dark:text-amber-400"}`}>
+                Approver: {replenishment.deadline}
+              </span>
+            ) : null}
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">

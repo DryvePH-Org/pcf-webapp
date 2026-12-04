@@ -1,9 +1,8 @@
-import { timingSafeEqual } from "node:crypto";
-
 import { NextResponse } from "next/server";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { cronAuthorized } from "@/lib/cron/auth";
 import { sendDailyDigest } from "@/lib/notifications/digest";
 import { emailResyncedRequests } from "@/lib/notifications/requests";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -11,22 +10,11 @@ import type { WorkflowDatabase } from "@/lib/workflow";
 
 export const dynamic = "force-dynamic";
 
-function authorized(request: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return false;
-  const given = request.headers.get("authorization") ?? "";
-  const expected = `Bearer ${secret}`;
-  return (
-    given.length === expected.length &&
-    timingSafeEqual(Buffer.from(given), Buffer.from(expected))
-  );
-}
-
 async function handle(request: Request) {
   if (!process.env.CRON_SECRET) {
     return NextResponse.json({ ok: false, error: "CRON_SECRET is not set" }, { status: 503 });
   }
-  if (!authorized(request)) {
+  if (!cronAuthorized(request)) {
     return NextResponse.json({ ok: false }, { status: 401 });
   }
 

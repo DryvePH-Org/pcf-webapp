@@ -146,10 +146,13 @@ export async function reviewReplenishment(
   const approved = parsed.data.approve;
   queueNotification(
     approved ? "replenishment.approved" : "replenishment.rejected",
-    () =>
-      approved
-        ? notifyReplenishmentApproved(reviewedId, user.id)
-        : notifyReplenishmentRejected(reviewedId, user.id),
+    async () => {
+      if (!approved) return notifyReplenishmentRejected(reviewedId, user.id);
+      await notifyReplenishmentApproved(reviewedId, user.id);
+      // the approver can approve straight from Telegram
+      const { askApproversOnTelegram } = await import("@/lib/telegram/approvals");
+      await askApproversOnTelegram(reviewedId);
+    },
   );
   revalidateReplenishment(parsed.data.replenishment_id);
   return { ok: true };

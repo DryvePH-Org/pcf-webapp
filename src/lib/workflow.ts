@@ -23,6 +23,7 @@ type Table<Row> = {
 };
 type WorkflowFunctions = {
       approver_acts_in: { Args: { p_fund: string }; Returns: boolean };
+      telegram_decide_replenishment: { Args: { p_user: string; p_id: string; p_approve: boolean; p_note: string | null }; Returns: undefined };
       approve_request_as_approver: { Args: { p_id: string; p_approve: boolean; p_note: string | null }; Returns: undefined };
       voucher_needs_pre_approval: { Args: { p_voucher: string }; Returns: boolean };
       advance_cancellation_state: {
@@ -121,12 +122,20 @@ type RequestRow = Database["public"]["Tables"]["budget_requests"]["Row"] & {
   approver_at: string | null;
   approver_note: string | null;
 };
+type ReplenishmentRow = Database["public"]["Tables"]["replenishments"]["Row"] & {
+  approver_id: string | null;
+  approver_approved_at: string | null;
+  approver_due_at: string | null;
+};
 type FundRow = Database["public"]["Tables"]["funds"]["Row"] & { custodian_self_approval: boolean; sheet_ledger: boolean };
 
 export type WorkflowDatabase = Omit<Database, "public"> & {
   public: Omit<Database["public"], "Tables" | "Functions"> & {
-    Tables: Omit<Database["public"]["Tables"], "liquidation_receipt_lines" | "funds" | "budget_requests"> & {
+    Tables: Omit<Database["public"]["Tables"], "liquidation_receipt_lines" | "funds" | "budget_requests" | "replenishments"> & {
       funds: Table<FundRow>;
+      replenishments: Table<ReplenishmentRow>;
+      replenishment_nudges: Table<{ id: number; replenishment_id: string; kind: "approver" | "admin"; sent_at: string }>;
+      telegram_pending_reasons: Table<{ chat_id: number; profile_id: string; kind: "replenishment"; target: string; created_at: string }>;
       budget_requests: Table<RequestRow>;
       notifications: Table<NotificationRecord>;
       notification_preferences: Table<NotificationPreferenceRecord>;

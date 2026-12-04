@@ -1,0 +1,23 @@
+name: Scheduled jobs (backup)
+
+# The server calls /api/cron/tick on itself every minute (src/instrumentation.ts). This runs the same jobs every
+# 15 minutes in case the server's timer stops: replenishment reminders and the other small jobs. Running them twice
+# is safe.
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+jobs:
+  tick:
+    if: ${{ vars.APP_URL != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run the scheduled jobs
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl --fail --silent --show-error --retry 2 --retry-delay 10 \
+            -X POST -H "Authorization: Bearer $CRON_SECRET" \
+            "${APP_URL%/}/api/cron/tick"

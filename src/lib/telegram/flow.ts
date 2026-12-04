@@ -5,13 +5,15 @@ import { createBudgetRequestSchema } from "@/lib/validators/budget-request";
 import { cleanText } from "@/lib/validators/text";
 import { guessAmount, type FundChoice, type SpokenRequest } from "@/lib/voice/extract-request";
 
+import { handleApprovalCallback, handlePendingReason, isApprovalCallback, type ApprovalDeps } from "./approval-flow";
 import { handleLiqCallback, handlePhoto, handleSpoken, handleStart, liqWords, type LiqDeps } from "./liquidation-flow";
 
 // The conversation a requester has with the bot: a voice message becomes a summary, buttons correct it, and
 // Submit makes an ordinary budget request. Every outside thing (Telegram, the database, speech to text) comes
 // in through Deps, so the whole conversation can be tested with stand-ins.
 
-export type Button = { text: string; callback_data: string };
+// a button either answers back to the bot or opens a link (Telegram opens only https links)
+export type Button = { text: string; callback_data: string } | { text: string; url: string };
 export type Markup = { inline_keyboard: Button[][] };
 
 export type Draft = {
@@ -55,6 +57,8 @@ export type Deps = {
     voice(fileId: string): Promise<Blob>;
   };
   liq: LiqDeps;
+  // the approver's buttons (replenishments); without it those buttons are ignored
+  approvals?: ApprovalDeps;
   voice: {
     transcribe(file: Blob, name: string): Promise<string>;
     extract(transcript: string, funds: FundChoice[]): Promise<SpokenRequest>;
@@ -378,6 +382,9 @@ export async function handleUpdate(update: TgUpdate, deps: Deps): Promise<void> 
     const person = await deps.store.profileOf(chatId);
     if (!person) return void (await deps.tg.send(chatId, words.notLinked));
 
+    // after Reject, the next thing typed is the reason (or /cancel)
+    if (said && deps.approvals && (await handlePendingReason(deps.tg, deps.approvals, chatId, said))) return;
+
     if (said && /^\/cancel(?:@\w+)?$/.test(said)) {
       const openLiq = await deps.liq.store.openDraft(chatId);
       if (openLiq) {
@@ -425,6 +432,10 @@ export async function handleUpdate(update: TgUpdate, deps: Deps): Promise<void> 
     const person = await deps.store.profileOf(chatId);
     if (!person) return void (await deps.tg.answer(query.id, words.notLinked));
     if (query.data?.startsWith("lq:")) return handleLiqCallback(deps, person, query);
+    if (isApprovalCallback(query.data)) {
+      if (!deps.approvals) return void (await deps.tg.answer(query.id));
+      return handleApprovalCallback(deps.tg, deps.approvals, person.id, query);
+    }
     await handleCallback(deps, person, query);
   }
 }
