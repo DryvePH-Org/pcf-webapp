@@ -1,7 +1,8 @@
 import type { PisoMood } from "@/components/piso/piso";
 import type { Lang } from "@/lib/flow-text";
+import type { Role } from "@/lib/permissions";
 
-// What Piso says on the dashboard, from what is waiting for this person right now.
+// What Piso says: who it is, what is waiting for this person right now, and how it can help.
 export type PisoState = {
   // things only this person can move on (the same counts as the menu badges), and the page with the most of them
   waiting: number;
@@ -11,6 +12,11 @@ export type PisoState = {
   // 9 pm to 7 am in Manila: Piso naps when nothing waits
   night: boolean;
 };
+
+export const pisoHello = (lang: Lang) =>
+  lang === "en" ? "Hi! I'm Piso, your petty cat assistant." : "Hi! Ako si Piso, ang petty cat assistant mo.";
+
+export const pisoAsk = (lang: Lang) => (lang === "en" ? "How can I help you?" : "Paano kita matutulungan?");
 
 export function pisoSays(state: PisoState, lang: Lang): { mood: PisoMood; text: string; link: { href: string; label: string } | null } {
   const en = lang === "en";
@@ -28,5 +34,24 @@ export function pisoSays(state: PisoState, lang: Lang): { mood: PisoMood; text: 
   if (state.night) {
     return { mood: "sleepy", text: en ? "All quiet. I'm taking a nap. Zzz…" : "Tahimik na. Iidlip muna ako. Zzz…", link: null };
   }
-  return { mood: "idle", text: en ? "Hi, I'm Piso! Nothing needs you right now." : "Hi, ako si Piso! Walang naghihintay sa'yo ngayon.", link: null };
+  return { mood: "idle", text: en ? "Nothing needs you right now." : "Walang naghihintay sa'yo ngayon.", link: null };
+}
+
+// The shortcuts under "How can I help you?": the things this person does most, in their words.
+export function pisoHelps(role: Role, lang: Lang): { href: string; label: string }[] {
+  const en = lang === "en";
+  const ask = { href: "/requests/new", label: en ? "Ask for a budget" : "Humingi ng budget" };
+  const liquidate = { href: "/liquidations", label: en ? "Liquidate my cash" : "Mag-liquidate" };
+  switch (role) {
+    case "custodian":
+      return [{ href: "/requests", label: en ? "Requests to release" : "Mga request na ibibigay" }, { href: "/liquidations", label: en ? "Receipts to check" : "Mga resibong susuriin" }, { href: "/replenishments", label: en ? "Replenish my fund" : "I-replenish ang fund" }];
+    case "approver":
+      return [{ href: "/monitor", label: en ? "Watch all funds" : "Bantayan ang mga fund" }, { href: "/approvals", label: en ? "Things to review" : "Mga susuriin" }];
+    case "accounting":
+      return [{ href: "/replenishments", label: en ? "Replenishments" : "Mga replenishment" }, { href: "/accounting", label: en ? "Check the sheets" : "Tingnan ang sheets" }];
+    case "admin":
+      return [{ href: "/monitor", label: en ? "Watch all funds" : "Bantayan ang mga fund" }, { href: "/requests", label: en ? "All requests" : "Lahat ng request" }];
+    default:
+      return [ask, liquidate];
+  }
 }

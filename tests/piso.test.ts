@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { pisoSays } from "@/lib/piso";
+import { pisoHello, pisoHelps, pisoSays } from "@/lib/piso";
 
 const calm = { waiting: 0, waitingHref: null, receiptsDue: false, night: false };
 
@@ -23,5 +23,19 @@ describe("what Piso says", () => {
     expect(pisoSays({ ...calm, night: true }, "en").mood).toBe("sleepy");
     expect(pisoSays({ ...calm, night: true, waiting: 1, waitingHref: "/x" }, "en").mood).toBe("alert");
     expect(pisoSays(calm, "en").mood).toBe("idle");
+  });
+});
+
+describe("Piso introduces itself and offers help", () => {
+  it("says its name, in English and Tagalog", () => {
+    expect(pisoHello("en")).toBe("Hi! I'm Piso, your petty cat assistant.");
+    expect(pisoHello("tl")).toContain("Ako si Piso");
+  });
+
+  it("offers each person the shortcuts they use most", () => {
+    expect(pisoHelps("requester", "en").map((h) => h.href)).toEqual(["/requests/new", "/liquidations"]);
+    expect(pisoHelps("custodian", "en").map((h) => h.href)).toContain("/replenishments");
+    expect(pisoHelps("approver", "en").map((h) => h.href)).toContain("/monitor");
+    expect(pisoHelps("approver", "tl")[0].label).toBe("Bantayan ang mga fund");
   });
 });

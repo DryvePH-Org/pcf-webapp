@@ -7,7 +7,7 @@ import { FlowSteps, useFlowLang } from "@/components/dashboard/flow-card";
 import { ResponsiveDialog } from "@/components/shared/responsive-dialog";
 import type { NavIndicators } from "@/lib/nav-indicators";
 import type { Role } from "@/lib/permissions";
-import { pisoSays, type PisoState } from "@/lib/piso";
+import { pisoAsk, pisoHello, pisoHelps, pisoSays, type PisoState } from "@/lib/piso";
 import { isQuiet } from "@/lib/quiet-hours";
 import { cn } from "@/lib/utils";
 
@@ -19,6 +19,7 @@ import { Piso, moodMs, type PisoMood } from "./piso";
 // you it sits up with a "!", at night it naps, it hops when you finish something, and a tap gets a heart and what it
 // has to say.
 const PISO_PX = 40;
+const GREETED_KEY = "pcf:piso-greeted";
 // what Piso does next when it is free, and how often (out of 100)
 const PASTIMES: [PisoMood, number][] = [["walk", 40], ["look", 15], ["groom", 15], ["play", 15], ["yawn", 15]];
 
@@ -127,6 +128,27 @@ export function PisoPet({ role, badges, bubble = "above", className }: { role: R
     };
   }, [settled, open]);
 
+  // the first time someone opens the app on this device, Piso says hello and introduces itself
+  useEffect(() => {
+    let met = true;
+    try {
+      met = window.localStorage.getItem(GREETED_KEY) === "1";
+    } catch {
+      // without storage Piso does not insist
+    }
+    if (met || !floor.current?.offsetParent) return;
+    const timer = window.setTimeout(() => {
+      try {
+        window.localStorage.setItem(GREETED_KEY, "1");
+      } catch {
+        // greeted for this visit only
+      }
+      play("love", moodMs("love"));
+      setOpen(true);
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   // a tap outside closes the bubble
   useEffect(() => {
     if (!open) return;
@@ -137,18 +159,26 @@ export function PisoPet({ role, badges, bubble = "above", className }: { role: R
     return () => document.removeEventListener("pointerdown", close);
   }, [open]);
 
+  const chip = "inline-flex min-h-8 items-center rounded-full border px-3 text-xs font-medium hover:bg-muted";
   const bubbleText = (
     <>
-      <p className="font-medium">{says.text}</p>
-      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
-        {says.link ? (
-          <Link href={says.link.href} onClick={() => setOpen(false)} className="tap-link font-semibold underline underline-offset-4">
-            {says.link.label}
+      <p className="font-semibold">{pisoHello(lang)}</p>
+      <p className="mt-1 text-muted-foreground">{says.text}</p>
+      {says.link ? (
+        <Link href={says.link.href} onClick={() => setOpen(false)} className="tap-link mt-1 inline-block font-semibold underline underline-offset-4">
+          {says.link.label}
+        </Link>
+      ) : null}
+      <p className="mt-3 font-medium">{pisoAsk(lang)}</p>
+      <div className="mt-1.5 flex flex-wrap gap-1.5">
+        {pisoHelps(role, lang).map((help) => (
+          <Link key={help.href} href={help.href} onClick={() => setOpen(false)} className={chip}>
+            {help.label}
           </Link>
-        ) : null}
+        ))}
         <button
           type="button"
-          className="tap-link underline underline-offset-4"
+          className={chip}
           onClick={() => {
             setOpen(false);
             setFlow(true);
@@ -169,7 +199,8 @@ export function PisoPet({ role, badges, bubble = "above", className }: { role: R
           setOpen((value) => !value);
         }}
         aria-expanded={open}
-        aria-label={lang === "en" ? "Piso the cat: what it has to say" : "Si Piso: ang sasabihin niya"}
+        aria-label={lang === "en" ? "Piso, your petty cat assistant" : "Si Piso, ang petty cat assistant mo"}
+        title="Piso"
         className="absolute bottom-0 left-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
         style={{ transform: `translateX(${x}px)`, transition: `transform ${mood === "walk" ? walkMs : 0}ms linear` }}
       >
@@ -183,7 +214,7 @@ export function PisoPet({ role, badges, bubble = "above", className }: { role: R
           className={cn(
             "z-50 rounded-2xl border bg-popover p-3 text-sm text-popover-foreground shadow-lg",
             // in the sidebar the bubble spans the floor above Piso; in the top bar it drops below, across the screen
-            bubble === "above" ? "absolute inset-x-0 bottom-full mb-2" : "fixed inset-x-4 top-[calc(3.5rem+env(safe-area-inset-top)+0.5rem)] mx-auto max-w-sm",
+            bubble === "above" ? "absolute -inset-x-1 bottom-full mb-2" : "fixed inset-x-4 top-[calc(3.5rem+env(safe-area-inset-top)+0.5rem)] mx-auto max-w-sm",
           )}
         >
           {bubbleText}
