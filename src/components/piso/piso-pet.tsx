@@ -12,12 +12,24 @@ import { isQuiet } from "@/lib/quiet-hours";
 import { cn } from "@/lib/utils";
 
 import { PISO_HAPPY_EVENT } from "./celebrate";
-import { Piso, type PisoMood } from "./piso";
+import { Piso, moodMs, type PisoMood } from "./piso";
 
-// Piso lives here: a strip of floor in the app's frame (the bottom of the sidebar, or the phone's top bar). It walks
-// about, sits, naps at night, sits up with a "!" when something waits for you, and hops when you finish something.
-// Tap it for what it has to say and for "How it works".
+// Piso lives here: a strip of floor in the app's frame (the bottom of the sidebar, or the top bar on smaller screens).
+// Left alone it potters about: strolls, looks around, yawns, licks a paw, bats a peso coin. When something waits for
+// you it sits up with a "!", at night it naps, it hops when you finish something, and a tap gets a heart and what it
+// has to say.
 const PISO_PX = 40;
+// what Piso does next when it is free, and how often (out of 100)
+const PASTIMES: [PisoMood, number][] = [["walk", 40], ["look", 15], ["groom", 15], ["play", 15], ["yawn", 15]];
+
+function pickPastime(): PisoMood {
+  let roll = Math.random() * 100;
+  for (const [mood, weight] of PASTIMES) {
+    roll -= weight;
+    if (roll < 0) return mood;
+  }
+  return "walk";
+}
 
 function stateFrom(badges: NavIndicators, now: Date): PisoState {
   const busiest = Object.entries(badges).sort((a, b) => b[1].action - a[1].action)[0];
@@ -35,18 +47,16 @@ export function PisoPet({ role, badges, bubble = "above", className }: { role: R
   const [x, setX] = useState(0);
   const [walkMs, setWalkMs] = useState(0);
   const [facingLeft, setFacingLeft] = useState(false);
-  const [walking, setWalking] = useState(false);
-  const [happy, setHappy] = useState(false);
+  // what Piso is busy with right now (a stroll, a yawn, a hop); null when it just sits
+  const [activity, setActivity] = useState<PisoMood | null>(null);
   const [open, setOpen] = useState(false);
   const [flow, setFlow] = useState(false);
   const [now, setNow] = useState(() => new Date());
-  // measured when the bubble opens, to keep it inside the floor
-  const [floorWidth, setFloorWidth] = useState(240);
 
   const says = pisoSays(stateFrom(badges, now), lang);
-  // something to say, or asleep: Piso stays put; otherwise it strolls about now and then
+  // something to say, or asleep: Piso stays put; otherwise it potters about now and then
   const settled = says.mood !== "idle";
-  const mood: PisoMood = happy ? "happy" : walking ? "walk" : says.mood;
+  const mood: PisoMood = activity ?? says.mood;
 
   // the clock decides when it is night
   useEffect(() => {
@@ -54,68 +64,116 @@ export function PisoPet({ role, badges, bubble = "above", className }: { role: R
     return () => window.clearInterval(timer);
   }, []);
 
+  // a short moment (a hop, a heart), then back to whatever Piso was doing
+  const moment = useRef(0);
+  function play(next: PisoMood, ms: number) {
+    window.clearTimeout(moment.current);
+    setActivity(next);
+    moment.current = window.setTimeout(() => setActivity(null), ms);
+  }
+
   // a hop for every celebration in the app
   useEffect(() => {
-    let timer = 0;
-    const hop = () => {
-      setHappy(true);
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => setHappy(false), 1800);
-    };
+    const hop = () => play("happy", 1800);
     window.addEventListener(PISO_HAPPY_EVENT, hop);
-    return () => {
-      window.removeEventListener(PISO_HAPPY_EVENT, hop);
-      window.clearTimeout(timer);
-    };
+    return () => window.removeEventListener(PISO_HAPPY_EVENT, hop);
   }, []);
 
-  // a stroll: sit a while, walk somewhere along the floor, sit again
+  // the floor can shrink (a phone turned, a window narrowed): Piso stays on it
+  useEffect(() => {
+    const keep = () => setX((at) => Math.min(at, Math.max(0, (floor.current?.clientWidth ?? 0) - PISO_PX)));
+    const watcher = new ResizeObserver(keep);
+    if (floor.current) watcher.observe(floor.current);
+    return () => watcher.disconnect();
+  }, []);
+
+  // left alone: sit a while, then do something, then sit again
   useEffect(() => {
     if (settled || open || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let cancelled = false;
     let timer = 0;
     const sit = () => {
-      timer = window.setTimeout(stroll, 5000 + Math.random() * 7000);
+      timer = window.setTimeout(next, 4000 + Math.random() * 6000);
     };
-    const stroll = () => {
-      if (cancelled) return;
+    const next = () => {
+      const pastime = pickPastime();
       const room = Math.max(0, (floor.current?.clientWidth ?? 0) - PISO_PX);
-      if (room < 8) return sit();
-      setX((from) => {
-        const to = Math.round(Math.random() * room);
-        const ms = Math.max(600, Math.abs(to - from) * 28);
-        setFacingLeft(to < from);
-        setWalkMs(ms);
-        setWalking(true);
-        timer = window.setTimeout(() => {
-          setWalking(false);
-          sit();
-        }, ms);
-        return to;
-      });
+      if (pastime === "walk" && room >= 12) {
+        setX((from) => {
+          const to = Math.round(Math.random() * room);
+          const ms = Math.max(600, Math.abs(to - from) * 28);
+          setFacingLeft(to < from);
+          setWalkMs(ms);
+          setActivity("walk");
+          timer = window.setTimeout(() => {
+            setActivity(null);
+            sit();
+          }, ms);
+          return to;
+        });
+        return;
+      }
+      const busy: PisoMood = pastime === "walk" ? "look" : pastime;
+      setActivity(busy);
+      timer = window.setTimeout(() => {
+        setActivity(null);
+        sit();
+      }, moodMs(busy) * (busy === "groom" ? 2 : 1));
     };
     sit();
     return () => {
-      cancelled = true;
       window.clearTimeout(timer);
-      setWalking(false);
+      // stop pottering, but let a heart or a hop that just started finish
+      setActivity((current) => (current && PASTIMES.some(([pastime]) => pastime === current) ? null : current));
     };
   }, [settled, open]);
 
+  // a tap outside closes the bubble
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: PointerEvent) => {
+      if (!floor.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [open]);
+
+  const bubbleText = (
+    <>
+      <p className="font-medium">{says.text}</p>
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+        {says.link ? (
+          <Link href={says.link.href} onClick={() => setOpen(false)} className="tap-link font-semibold underline underline-offset-4">
+            {says.link.label}
+          </Link>
+        ) : null}
+        <button
+          type="button"
+          className="tap-link underline underline-offset-4"
+          onClick={() => {
+            setOpen(false);
+            setFlow(true);
+          }}
+        >
+          {lang === "en" ? "How it works" : "Paano ito gumagana"}
+        </button>
+      </div>
+    </>
+  );
+
   return (
-    <div ref={floor} className={cn("relative h-10 min-w-0 print:hidden", className)}>
+    <div ref={floor} className={cn("relative h-10 min-w-10 print:hidden", className)}>
       <button
         type="button"
         onClick={() => {
-          setFloorWidth(floor.current?.clientWidth ?? 240);
+          if (!open) play("love", moodMs("love"));
           setOpen((value) => !value);
         }}
         aria-expanded={open}
         aria-label={lang === "en" ? "Piso the cat: what it has to say" : "Si Piso: ang sasabihin niya"}
         className="absolute bottom-0 left-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        style={{ transform: `translateX(${x}px)`, transition: `transform ${walking ? walkMs : 0}ms linear` }}
+        style={{ transform: `translateX(${x}px)`, transition: `transform ${mood === "walk" ? walkMs : 0}ms linear` }}
       >
-        <Piso mood={mood} flip={facingLeft} decorative />
+        <Piso mood={mood} flip={facingLeft && mood === "walk"} decorative />
       </button>
 
       {open ? (
@@ -123,29 +181,12 @@ export function PisoPet({ role, badges, bubble = "above", className }: { role: R
           role="dialog"
           aria-label="Piso"
           className={cn(
-            "absolute z-50 w-60 rounded-2xl border bg-popover p-3 text-sm text-popover-foreground shadow-lg",
-            bubble === "above" ? "bottom-full mb-2" : "top-full mt-2",
+            "z-50 rounded-2xl border bg-popover p-3 text-sm text-popover-foreground shadow-lg",
+            // in the sidebar the bubble spans the floor above Piso; in the top bar it drops below, across the screen
+            bubble === "above" ? "absolute inset-x-0 bottom-full mb-2" : "fixed inset-x-4 top-[calc(3.5rem+env(safe-area-inset-top)+0.5rem)] mx-auto max-w-sm",
           )}
-          style={{ left: Math.max(0, Math.min(x - 16, floorWidth - 240)) }}
         >
-          <p className="font-medium">{says.text}</p>
-          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
-            {says.link ? (
-              <Link href={says.link.href} onClick={() => setOpen(false)} className="tap-link font-semibold underline underline-offset-4">
-                {says.link.label}
-              </Link>
-            ) : null}
-            <button
-              type="button"
-              className="tap-link underline underline-offset-4"
-              onClick={() => {
-                setOpen(false);
-                setFlow(true);
-              }}
-            >
-              {lang === "en" ? "How it works" : "Paano ito gumagana"}
-            </button>
-          </div>
+          {bubbleText}
         </div>
       ) : null}
 

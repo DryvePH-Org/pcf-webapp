@@ -1,0 +1,42 @@
+{
+  "idle": {
+    "frames": 12,
+    "ms": 3600
+  },
+  "walk": {
+    "frames": 4,
+    "ms": 600
+  },
+  "look": {
+    "frames": 8,
+    "ms": 2800
+  },
+  "yawn": {
+    "frames": 7,
+    "ms": 1820
+  },
+  "groom": {
+    "frames": 6,
+    "ms": 1320
+  },
+  "play": {
+    "frames": 8,
+    "ms": 1360
+  },
+  "love": {
+    "frames": 6,
+    "ms": 1320
+  },
+  "alert": {
+    "frames": 4,
+    "ms": 1000
+  },
+  "happy": {
+    "frames": 6,
+    "ms": 900
+  },
+  "sleepy": {
+    "frames": 8,
+    "ms": 3200
+  }
+}

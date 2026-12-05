@@ -78,7 +78,8 @@ export function AppShell({
             className="flex min-h-11 items-center gap-2 font-semibold"
           >
             <PcfLogo className="size-9" />
-            Petty Cash
+            {/* on the narrowest phones the name gives Piso room to walk */}
+            <span className="hidden min-[380px]:inline">Petty Cash</span>
           </Link>
           {/* Piso strolls in the free space of the top bar */}
           <PisoPet role={user.role} badges={badges} bubble="below" className="flex-1 self-end" />
