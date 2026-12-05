@@ -253,7 +253,7 @@ export default async function DashboardPage() {
       {balanceFunds.length > 0 ? (
         <div className="grid gap-6 md:grid-cols-2">
           {balanceFunds.map((fund) => (
-            <BalanceCard key={fund.fund_id} fund={fund} trail={trails.then((all) => all.get(fund.fund_id))} />
+            <BalanceCard key={fund.fund_id} fund={fund} trail={trails.then((all) => all.get(fund.fund_id))} admin={user.role === "admin"} />
           ))}
         </div>
       ) : seesCash ? (

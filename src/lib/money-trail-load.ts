@@ -49,10 +49,12 @@ export async function loadMoneyTrails(funds: { id: string; amount: number }[]) {
   // Approved liquidations whose sheet update is still waiting or has failed.
   const approvedIds = (liquidations.data ?? []).filter((row) => row.status === "approved").map((row) => row.id);
   const jobs = approvedIds.length
-    ? await db.from("sheet_jobs").select("liquidation_id, status").in("liquidation_id", approvedIds).neq("status", "synced")
+    ? await db.from("sheet_jobs").select("liquidation_id, status, updated_at").in("liquidation_id", approvedIds)
     : { data: [], error: null };
   if (jobs.error) throw new Error("Could not read the sheet updates.");
-  const unwritten = new Set((jobs.data ?? []).map((row) => row.liquidation_id));
+  const unwritten = new Set((jobs.data ?? []).filter((row) => row.status !== "synced").map((row) => row.liquidation_id));
+  // when each liquidation reached the sheet, to tell whether the app has read the sheet since
+  const writtenAt = new Map((jobs.data ?? []).filter((row) => row.status === "synced").map((row) => [row.liquidation_id, row.updated_at]));
   const voucherOfLiquidation = new Map((liquidations.data ?? []).map((row) => [row.id, row.voucher_id]));
   const notInSheetVoucherIds = [...unwritten].flatMap((id) => (voucherOfLiquidation.has(id) ? [voucherOfLiquidation.get(id) as string] : []));
 
@@ -77,6 +79,13 @@ export async function loadMoneyTrails(funds: { id: string; amount: number }[]) {
           .filter((row) => ids.has(row.voucher_id))
           .map((row) => ({ voucher_id: row.voucher_id, kind: row.kind as "return" | "reimbursement", amount: Number(row.amount) })),
         notInSheetVoucherIds: notInSheetVoucherIds.filter((id) => ids.has(id)),
+        // written after the sheet was last read: its balance has not caught up yet
+        notReadBackVoucherIds: [...writtenAt]
+          .filter(([, at]) => !workbook?.last_synced_at || Date.parse(at) > Date.parse(workbook.last_synced_at))
+          .flatMap(([liquidationId]) => {
+            const voucherId = voucherOfLiquidation.get(liquidationId);
+            return voucherId && ids.has(voucherId) ? [voucherId] : [];
+          }),
         sheet: workbook
           ? { balance: tab?.ledger?.ledger_balance ?? null, syncedAt: workbook.last_synced_at }
           : null,

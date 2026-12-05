@@ -29,6 +29,9 @@ export type MoneyTrail = {
   // Approved liquidations whose sheet update is still waiting or has failed.
   notInSheet: TrailItem[];
   notInSheetTotal: number;
+  // Written to the sheet after the app last read it: the sheet has them, the balance the app holds does not yet.
+  notReadBack: TrailItem[];
+  notReadBackTotal: number;
   sheetShouldShow: number;
   sheet: { balance: number | null; syncedAt: string | null } | null;
   // What the sheet last showed minus what it should show; null when it was never read.
@@ -47,17 +50,20 @@ export function buildMoneyTrail(input: {
   liquidations: TrailLiquidation[];
   settlements: TrailSettlement[];
   notInSheetVoucherIds?: string[];
+  notReadBackVoucherIds?: string[];
   sheet?: { balance: number | null; syncedAt: string | null } | null;
 }): MoneyTrail {
   const liquidationOf = new Map(input.liquidations.map((row) => [row.voucher_id, row]));
   const settlementOf = new Map(input.settlements.map((row) => [row.voucher_id, row]));
   const waiting = new Set(input.notInSheetVoucherIds ?? []);
+  const unread = new Set(input.notReadBackVoucherIds ?? []);
 
   let spent = 0;
   const notLiquidated: TrailItem[] = [];
   const owed: TrailItem[] = [];
   const change: TrailItem[] = [];
   const notInSheet: TrailItem[] = [];
+  const notReadBack: TrailItem[] = [];
 
   for (const voucher of input.vouchers) {
     const advance = cents(voucher.amount);
@@ -71,6 +77,7 @@ export function buildMoneyTrail(input: {
     const actual = cents(liquidation.total_spent);
     spent += actual;
     if (waiting.has(voucher.id)) notInSheet.push(item(actual));
+    else if (unread.has(voucher.id)) notReadBack.push(item(actual));
     if (!settlement) {
       const gap = advance - actual;
       if (gap > 0) change.push(item(gap));
@@ -84,11 +91,13 @@ export function buildMoneyTrail(input: {
   const owedTotal = sum(owed);
   const changeTotal = sum(change);
   const notInSheetTotal = sum(notInSheet);
+  const notReadBackTotal = sum(notReadBack);
 
   const cashAfter = fund - spent - notLiquidatedTotal;
   const recorded = cashAfter + owedTotal - changeTotal;
   const sheetShould = fund - spent;
-  const sheetExpected = sheetShould + notInSheetTotal;
+  // the balance the app last read does not include what was written since; it will on the next read
+  const sheetExpected = sheetShould + notInSheetTotal + notReadBackTotal;
   const sheetNow = input.sheet?.balance === null || input.sheet?.balance === undefined ? null : cents(input.sheet.balance);
 
   const reasons: MoneyTrail["reasons"] = [];
@@ -100,6 +109,8 @@ export function buildMoneyTrail(input: {
     reasons.push({ sign: -1, amount: pesos(changeTotal), text: "is change an employee still has to give back. The sheet only counts what was spent." });
   if (notInSheetTotal > 0)
     reasons.push({ sign: -1, amount: pesos(notInSheetTotal), text: "was approved but is not written to the sheet yet (waiting for Grokbot)." });
+  if (notReadBackTotal > 0)
+    reasons.push({ sign: -1, amount: pesos(notReadBackTotal), text: "was written to the sheet but not read back yet. It shows in the sheet's balance on the next read." });
 
   return {
     fundAmount: pesos(fund),
@@ -114,6 +125,8 @@ export function buildMoneyTrail(input: {
     recordedCash: pesos(recorded),
     notInSheet,
     notInSheetTotal: pesos(notInSheetTotal),
+    notReadBack,
+    notReadBackTotal: pesos(notReadBackTotal),
     sheetShouldShow: pesos(sheetShould),
     sheet: input.sheet ?? null,
     sheetUnexplained: sheetNow === null ? null : pesos(sheetNow - sheetExpected),

@@ -42,7 +42,7 @@ function Step({
 // Where the fund's money is, step by step, and why the app and the Google Sheet differ.
 export function MoneyTrailPanel({ trail }: { trail: MoneyTrail }) {
   const sheetNow = trail.sheet?.balance ?? null;
-  const expectedSheet = trail.sheetShouldShow + trail.notInSheetTotal;
+  const expectedSheet = trail.sheetShouldShow + trail.notInSheetTotal + trail.notReadBackTotal;
   const compared = sheetNow ?? expectedSheet;
 
   return (

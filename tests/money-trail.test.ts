@@ -86,6 +86,32 @@ describe("other situations", () => {
     expect(trail.difference).toBe(-300);
   });
 
+  it("does not call it a mismatch when the sheet was written but not read back yet", () => {
+    // B-0052 (1,564) reached the sheet after the app last read it: the balance the app holds is from before
+    const trail = buildMoneyTrail({
+      fundAmount: 5000, vouchers: [{ id: "a", pcv_number: "B-0052", payee: "Ana", amount: 1564 }],
+      liquidations: [approved("a", 1564)], settlements: [], notReadBackVoucherIds: ["a"],
+      sheet: { balance: 5000, syncedAt: "2026-12-05T01:00:00Z" },
+    });
+    expect(trail.sheetUnexplained).toBe(0);
+    expect(trail.notReadBack).toEqual([{ who: "Ana", ref: "B-0052", amount: 1564 }]);
+    expect(trail.reasons.at(-1)?.text).toContain("not read back yet");
+    // once the sheet is read again, the same 1,564 is in its balance and still nothing is off
+    const after = buildMoneyTrail({
+      fundAmount: 5000, vouchers: [{ id: "a", pcv_number: "B-0052", payee: "Ana", amount: 1564 }],
+      liquidations: [approved("a", 1564)], settlements: [], sheet: { balance: 3436, syncedAt: "2026-12-05T01:05:00Z" },
+    });
+    expect(after.sheetUnexplained).toBe(0);
+  });
+
+  it("still flags a real mismatch after the sheet was read back", () => {
+    const trail = buildMoneyTrail({
+      fundAmount: 5000, vouchers: [{ id: "a", pcv_number: "B-0052", payee: "Ana", amount: 1564 }],
+      liquidations: [approved("a", 1564)], settlements: [], sheet: { balance: 5000, syncedAt: "2026-12-05T01:05:00Z" },
+    });
+    expect(trail.sheetUnexplained).toBe(1564);
+  });
+
   it("flags a sheet balance the app cannot explain, such as a typed entry", () => {
     const trail = buildMoneyTrail({
       fundAmount: 1000, vouchers: [{ id: "a", pcv_number: "PCV-1", payee: "Ana", amount: 300 }],

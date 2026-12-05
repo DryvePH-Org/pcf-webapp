@@ -23,14 +23,27 @@ export type BalanceFund = {
   reimbursements_due?: number;
 };
 
-// One short line that says whether this fund needs a look.
-function Verdict({ trail, pending }: { trail?: MoneyTrail; pending: boolean }) {
+// One short line that says whether this fund needs a look. A liquidation written to the sheet but not read back yet
+// is the sheet catching up, not a mismatch: the red line shows only when the sheet, read after the last write,
+// still differs. An administrator also sees the catching up, in amber.
+function Verdict({ trail, pending, admin = false }: { trail?: MoneyTrail; pending: boolean; admin?: boolean }) {
   const sheetOff = trail?.sheetUnexplained != null && trail.sheetUnexplained !== 0;
+  const catchingUp = (trail?.notReadBackTotal ?? 0) + (trail?.notInSheetTotal ?? 0);
   if (sheetOff) {
     return (
       <p className="flex items-start gap-2 text-sm font-medium text-destructive">
         <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
         The Google Sheet is off by <MoneyText value={Math.abs(trail?.sheetUnexplained ?? 0)} />. Open the details.
+      </p>
+    );
+  }
+  if (admin && catchingUp > 0) {
+    return (
+      <p className="flex items-start gap-2 text-sm text-amber-700 dark:text-amber-400">
+        <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <span>
+          The sheet is catching up: <MoneyText value={catchingUp} /> is on its way to the sheet or not read back yet.
+        </span>
       </p>
     );
   }
@@ -51,15 +64,15 @@ function Verdict({ trail, pending }: { trail?: MoneyTrail; pending: boolean }) {
 }
 
 // The money trail takes several reads, so the card appears first and the trail-based parts fill in when it arrives.
-async function VerdictSlot({ trail, pending }: { trail: Promise<MoneyTrail | undefined>; pending: boolean }) {
-  return <Verdict trail={await trail} pending={pending} />;
+async function VerdictSlot({ trail, pending, admin }: { trail: Promise<MoneyTrail | undefined>; pending: boolean; admin: boolean }) {
+  return <Verdict trail={await trail} pending={pending} admin={admin} />;
 }
 async function PanelSlot({ trail }: { trail: Promise<MoneyTrail | undefined> }) {
   const resolved = await trail;
   return resolved ? <MoneyTrailPanel trail={resolved} /> : null;
 }
 
-export function BalanceCard({ fund, trail }: { fund: BalanceFund; trail: Promise<MoneyTrail | undefined> }) {
+export function BalanceCard({ fund, trail, admin = false }: { fund: BalanceFund; trail: Promise<MoneyTrail | undefined>; admin?: boolean }) {
   const releasedPct = fund.fund_amount > 0 ? Math.min(100, Math.max(0, (fund.released_vouchers_total / fund.fund_amount) * 100)) : 0;
   const cash = cashAfterSettlements(fund);
 
@@ -92,7 +105,7 @@ export function BalanceCard({ fund, trail }: { fund: BalanceFund; trail: Promise
         </div>
 
         <Suspense fallback={<Verdict pending={cash.pending} />}>
-          <VerdictSlot trail={trail} pending={cash.pending} />
+          <VerdictSlot trail={trail} pending={cash.pending} admin={admin} />
         </Suspense>
 
         {fund.is_low ? (
