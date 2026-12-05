@@ -5,7 +5,7 @@ import { safeDbMessage } from "@/lib/db-error";
 import { extractPhilippineReceipt } from "@/lib/receipt-extraction";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-import type { LiqDeps, LiqDraft, LiqLine, Outstanding } from "./liquidation-flow";
+import type { LiqDeps, LiqDraft, LiqLine, Outstanding, ReadWhere } from "./liquidation-flow";
 
 // The tables here are private to the server and are not in the generated types.
 const db = () => createAdminClient() as unknown as SupabaseClient;
@@ -34,6 +34,8 @@ const toLine = (row: Record<string, unknown>): LiqLine => ({
   read_amount: row.read_amount === null ? null : Number(row.read_amount),
   reading: Boolean(row.reading),
   extra_photos: (row.extra_photos as string[] | null) ?? [],
+  media_group_id: (row.media_group_id as string | null) ?? null,
+  message_id: row.message_id === null || row.message_id === undefined ? null : Number(row.message_id),
 });
 
 async function lastDepartment(profileId: string): Promise<string> {
@@ -120,7 +122,7 @@ export const telegramLiquidationStore: LiqDeps["store"] = {
   },
 
   async addLine(input) {
-    const { data, error } = await db().from("telegram_liq_lines").insert({ id: input.id, draft_id: input.draftId, particulars: input.particulars, amount: input.amount, receipt_path: input.receiptPath, reading: input.reading }).select("*").single();
+    const { data, error } = await db().from("telegram_liq_lines").insert({ id: input.id, draft_id: input.draftId, particulars: input.particulars, amount: input.amount, receipt_path: input.receiptPath, reading: input.reading, media_group_id: input.mediaGroupId ?? null, message_id: input.messageId ?? null }).select("*").single();
     if (error || !data) throw new Error("Could not save the receipt.");
     return toLine(data);
   },
@@ -198,6 +200,70 @@ function inLine<T>(work: () => Promise<T>): Promise<T> {
   return next;
 }
 
+// A Telegram photo is read here for its amount; the whole reading is kept for the custodian's review too, so the
+// background reader (phase 72) does not pay to read the same photo again when the liquidation is submitted.
+async function readAndKeep(picture: Blob, where?: ReadWhere): Promise<string> {
+  const fund = where ? await db().from("liquidations").select("fund_id").eq("id", where.liquidationId).maybeSingle() : null;
+  const tags = fund?.data ? await db().rpc("receipt_read_tags", { p_fund: fund.data.fund_id }) : null;
+  const result = await inLine(() => extractPhilippineReceipt(picture, (tags?.data as string[] | null) ?? []));
+  if (where && fund?.data) {
+    await db()
+      .from("receipt_reads")
+      .upsert(
+        { liquidation_id: where.liquidationId, item_id: where.lineId, fund_id: fund.data.fund_id, receipt_path: where.path, status: "done", attempts: 1, result, read_at: new Date().toISOString(), model: process.env.GROQ_RECEIPT_MODEL || "qwen/qwen3.8-27b" },
+        { onConflict: "receipt_path", ignoreDuplicates: true },
+      );
+  }
+  return result.suggestion.amount;
+}
+
+const OPEN_FOR_AUTO = ["draft"];
+
+export const telegramAutoFiling: NonNullable<LiqDeps["auto"]> = {
+  async touch(draftId) {
+    await db().from("telegram_liq_drafts").update({ last_photo_at: new Date().toISOString(), auto_asked_at: null }).eq("id", draftId);
+  },
+  async joinGroup(draftId, groupId) {
+    const { data } = await db().from("telegram_liq_groups").upsert({ draft_id: draftId, media_group_id: groupId }, { onConflict: "draft_id,media_group_id", ignoreDuplicates: true }).select("draft_id");
+    return (data ?? []).length === 1;
+  },
+  async saveGroupCaption(draftId, groupId, caption, messageId) {
+    await db().from("telegram_liq_groups").upsert({ draft_id: draftId, media_group_id: groupId, caption: caption.slice(0, 1000), caption_message_id: messageId }, { onConflict: "draft_id,media_group_id" });
+  },
+  async groups(draftId) {
+    const { data } = await db().from("telegram_liq_groups").select("media_group_id, caption, caption_message_id").eq("draft_id", draftId);
+    return (data ?? []).map((row) => ({ media_group_id: row.media_group_id as string, caption: (row.caption as string) ?? "", caption_message_id: row.caption_message_id === null ? null : Number(row.caption_message_id) }));
+  },
+  async due(before) {
+    const { data, error } = await db()
+      .from("telegram_liq_drafts")
+      .select("*")
+      .in("status", OPEN_FOR_AUTO)
+      .is("auto_asked_at", null)
+      .is("filed_at", null)
+      .not("liquidation_id", "is", null)
+      .lte("last_photo_at", before.toISOString())
+      .limit(20);
+    if (error) throw new Error("Could not read the waiting liquidations.");
+    return (data ?? []).map(toDraft);
+  },
+  async readStored(where) {
+    const download = await createAdminClient().storage.from("liquidation-receipts").download(where.path);
+    if (download.error || !download.data) throw new Error("The photo could not be opened.");
+    return readAndKeep(download.data, where);
+  },
+  async markFiled(draftId) {
+    await db().from("telegram_liq_drafts").update({ filed_at: new Date().toISOString() }).eq("id", draftId);
+  },
+  async markAsked(draftId) {
+    await db().from("telegram_liq_drafts").update({ auto_asked_at: new Date().toISOString() }).eq("id", draftId);
+  },
+  async undo(profileId, liquidationId) {
+    const { error } = await db().rpc("telegram_undo_liquidation", { p_user: profileId, p_id: liquidationId });
+    if (error) throw new Error(safeDbMessage(error));
+  },
+};
+
 export const telegramLiquidationFiles: LiqDeps["files"] = {
   photo: (fileId) => import("./api").then((api) => api.downloadPhoto(fileId)),
   async upload(liquidationId, lineId, picture) {
@@ -212,5 +278,5 @@ export const telegramLiquidationFiles: LiqDeps["files"] = {
     if (error) throw new Error("Hindi nakopya ang larawan ng resibo. Subukan ulit.");
     return path;
   },
-  read: (picture) => inLine(async () => (await extractPhilippineReceipt(picture, [])).suggestion.amount),
+  read: (picture, where) => readAndKeep(picture, where),
 };

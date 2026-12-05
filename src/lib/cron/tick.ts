@@ -25,6 +25,16 @@ export async function runTick(now = new Date()) {
       console.error("approver summary failed", error instanceof Error ? error.message : "unknown error");
       results.approverSummary = "failed";
     }
+    try {
+      const { telegramConfigured } = await import("@/lib/telegram/api");
+      if (telegramConfigured()) {
+        const [{ autoFileLiquidations }, { realDeps }] = await Promise.all([import("@/lib/telegram/liquidation-flow"), import("@/lib/telegram/deps")]);
+        results.telegramLiquidations = await autoFileLiquidations(realDeps(), now);
+      }
+    } catch (error) {
+      console.error("telegram auto-filing failed", error instanceof Error ? error.message : "unknown error");
+      results.telegramLiquidations = "failed";
+    }
     // receipts read in the background, at their own pace; the tick does not wait for them
     void kickReceiptReads();
     return results;

@@ -23,7 +23,13 @@ export type LiqDraft = {
   pending_caption: string | null;
 };
 export type LiqDraftPatch = Partial<{ department: string; status: LiqStatus; edit_line: string | null; message_id: number | null }>;
-export type LiqLine = { id: string; particulars: string; amount: number | null; receipt_path: string | null; read_amount: number | null; reading: boolean; extra_photos: string[] };
+export type LiqLine = {
+  id: string; particulars: string; amount: number | null; receipt_path: string | null; read_amount: number | null; reading: boolean; extra_photos: string[];
+  // a photo sent as part of an album, and its place in it
+  media_group_id?: string | null; message_id?: number | null;
+};
+// where a receipt photo is kept, so its reading is saved once for the custodian's review too
+export type ReadWhere = { liquidationId: string; lineId: string; path: string };
 // An advance the person still has to liquidate.
 export type Outstanding = {
   voucher_id: string;
@@ -44,7 +50,7 @@ export type LiqDeps = {
     choose(draft: LiqDraft, profileId: string, voucherId: string): Promise<LiqDraft>;
     updateDraft(id: string, patch: LiqDraftPatch): Promise<LiqDraft>;
     lines(draftId: string): Promise<LiqLine[]>;
-    addLine(input: { draftId: string; id: string; particulars: string; amount: number | null; receiptPath: string; reading: boolean }): Promise<LiqLine>;
+    addLine(input: { draftId: string; id: string; particulars: string; amount: number | null; receiptPath: string; reading: boolean; mediaGroupId?: string | null; messageId?: number | null }): Promise<LiqLine>;
     updateLine(id: string, patch: Partial<{ particulars: string; amount: number | null }>): Promise<void>;
     removeLine(id: string): Promise<void>;
     // another picture of the same receipt line
@@ -66,9 +72,28 @@ export type LiqDeps = {
     // a copy of a picture in another line's own folder (the database wants each line's picture in its own folder)
     copy(liquidationId: string, fromPath: string, lineId: string): Promise<string>;
     // the amount printed on the receipt, "" when it cannot be read
-    read(picture: Blob): Promise<string>;
+    read(picture: Blob, where?: ReadWhere): Promise<string>;
+  };
+  // filing by itself after the last photo, album captions, and Undo; without it the person taps Submit as before
+  auto?: {
+    // a photo arrived: file two minutes after the last one (and ask again if something is missing)
+    touch(draftId: string): Promise<void>;
+    // true for the first photo of an album to arrive
+    joinGroup(draftId: string, groupId: string): Promise<boolean>;
+    saveGroupCaption(draftId: string, groupId: string, caption: string, messageId: number): Promise<void>;
+    groups(draftId: string): Promise<{ media_group_id: string; caption: string; caption_message_id: number | null }[]>;
+    // drafts whose last photo came before this time, not filed and not already asked about
+    due(before: Date): Promise<LiqDraft[]>;
+    // the amount printed on a receipt already kept with the liquidation
+    readStored(where: ReadWhere): Promise<string>;
+    markFiled(draftId: string): Promise<void>;
+    markAsked(draftId: string): Promise<void>;
+    undo(profileId: string, liquidationId: string): Promise<void>;
   };
 };
+
+// Two minutes after the last photo, a complete liquidation files itself; Undo works for ten minutes after that.
+export const AUTO_FILE_AFTER_MS = 2 * 60 * 1000;
 
 const esc = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const cents = (value: number) => Math.round(value * 100);
@@ -77,7 +102,7 @@ export const liqWords = {
   none: "Wala kang advance na kailangang i-liquidate ngayon. 👍",
   elsewhere: "May advance kang nasimulan na sa website o ibinalik ng custodian. Doon mo ito tapusin: pcf.dryveph.io",
   pick: "🧾 <b>Alin ang ili-liquidate mo?</b>",
-  first: "📸 Mag-send ng <b>larawan ng unang resibo</b> (bilang larawan, hindi file).\nIsulat sa ilalim ang paliwanag at halaga, hal. <i>gasolina 450</i>.\nWalang isinulat? Itatanong ko kung para saan ito.",
+  first: "📸 Mag-send ng <b>larawan ng unang resibo</b> (bilang larawan, hindi file).\nIsulat sa ilalim ang paliwanag at halaga, hal. <i>gasolina 450</i>.\nWalang isinulat? Itatanong ko kung para saan ito.\n\n📚 Marami? Piliin lahat ng larawan nang sabay, at isulat sa ilalim, hal. <i>gas 450, hose 300, bolt 120</i>. Ipa-file ko ito 2 minuto pagkatapos ng huling larawan.",
   working: "⏳ Sine-save ang resibo...",
   reading: "⏳ Binabasa ang resibo...",
   needParticulars: "📌 <b>Para saan</b> ang resibong ito? I-type o i-voice. Hal. <i>gasolina ng service</i>",
@@ -103,7 +128,37 @@ export const liqWords = {
   oldButton: "Luma na ang liquidation na ito.",
   rate: "Sandali lang po, masyadong mabilis. Subukan ulit pagkatapos ng isang minuto.",
   noDraft: "Walang liquidation na ginagawa.",
+  albumReceived: "📥 Natanggap ang mga resibo. Ipa-file ko ito <b>2 minuto</b> pagkatapos ng huling larawan. Pwede ka pang magdagdag.",
+  autoMissing: (n: number, what: string) => `⏰ Handa na sanang i-file, pero kulang ang <b>${what}</b> ng resibo #${n}.`,
+  undone: "↩️ <b>Binawi ang liquidation.</b> Nandito ulit ang mga resibo mo: ayusin, tapos pindutin ang ✅ Submit.",
+  undoGone: "Hindi na ito ma-undo.",
 };
+
+// "gas 450, hose 300, bolt 120" under an album: one part per photo, in order. A comma inside a number (1,250) is not
+// a separator; a comma followed by a space is.
+export function captionParts(raw: string): { particulars: string; amount: number | null }[] {
+  const segments = raw.split(/\n|;|,\s+/).map((part) => cleanText(part).trim()).filter(Boolean);
+  return segments.map((segment) => splitCaption(segment));
+}
+
+// What an album's caption fills in: with several parts, part 1 goes to the first photo, part 2 to the second and so
+// on; with one part, only the photo that carried it. Only empty words and amounts are filled.
+export function assignGroupCaption(caption: string, captionMessageId: number | null, lines: LiqLine[]): { id: string; particulars?: string; amount?: number }[] {
+  const parts = captionParts(caption);
+  if (!parts.length) return [];
+  const ordered = [...lines].sort((a, b) => (a.message_id ?? 0) - (b.message_id ?? 0));
+  const targets = parts.length === 1 ? ordered.filter((line) => line.message_id === captionMessageId).slice(0, 1) : ordered;
+  const patches: { id: string; particulars?: string; amount?: number }[] = [];
+  targets.forEach((line, index) => {
+    const part = parts[index];
+    if (!part) return;
+    const patch: { id: string; particulars?: string; amount?: number } = { id: line.id };
+    if (!line.particulars && part.particulars) patch.particulars = part.particulars;
+    if (!line.amount && part.amount) patch.amount = part.amount;
+    if (patch.particulars || patch.amount) patches.push(patch);
+  });
+  return patches;
+}
 
 // "gasolina 450", "pamasahe ₱1,250.50", "450 gasolina": the amount only when it is the first or the last word, so a
 // plate or a quantity in the middle is never taken for money. The card shows it for the person to check.
@@ -256,10 +311,10 @@ function failure(error: unknown) {
 }
 
 // The reading of a receipt picture runs after the card is shown, so the person never waits for it.
-async function readReceipt(deps: Deps, person: Person, chatId: number, draftId: string, lineId: string, picture: Blob) {
+async function readReceipt(deps: Deps, person: Person, chatId: number, draftId: string, lineId: string, picture: Blob, where?: ReadWhere) {
   let amount = 0;
   try {
-    amount = Number(await deps.liq.files.read(picture)) || 0;
+    amount = Number(await deps.liq.files.read(picture, where)) || 0;
   } catch {
     amount = 0;
   }
@@ -281,8 +336,25 @@ async function readReceipt(deps: Deps, person: Person, chatId: number, draftId: 
   await showCard(deps, person, next);
 }
 
-async function addReceipt(deps: Deps, person: Person, draft: LiqDraft, fileId: string, caption: string) {
+// An album's caption is shared out over its photos (see assignGroupCaption) each time one of them arrives.
+async function applyGroupCaptions(deps: Deps, draftId: string) {
+  if (!deps.liq.auto) return;
+  const groups = await deps.liq.auto.groups(draftId);
+  if (!groups.some((group) => group.caption)) return;
+  const lines = await deps.liq.store.lines(draftId);
+  for (const group of groups) {
+    if (!group.caption) continue;
+    const inGroup = lines.filter((line) => line.media_group_id === group.media_group_id);
+    for (const patch of assignGroupCaption(group.caption, group.caption_message_id, inGroup)) {
+      const { id, ...change } = patch;
+      await deps.liq.store.updateLine(id, change);
+    }
+  }
+}
+
+async function addReceipt(deps: Deps, person: Person, draft: LiqDraft, fileId: string, caption: string, album?: { groupId: string; messageId: number }) {
   if (!draft.liquidation_id) return;
+  await deps.liq.auto?.touch(draft.id);
   const before = await deps.liq.store.lines(draft.id);
   if (before.length >= 20) return void (await deps.tg.send(draft.chat_id, liqWords.tooMany));
   const lineId = globalThis.crypto.randomUUID();
@@ -294,6 +366,16 @@ async function addReceipt(deps: Deps, person: Person, draft: LiqDraft, fileId: s
   } catch (error) {
     return void (await deps.tg.send(draft.chat_id, failure(error)));
   }
+  // A photo of an album: no questions per photo. The caption is shared out over the album, and two minutes after the
+  // last photo the bot files it, reading any amount that is still missing, or asks once for what is missing.
+  if (album && deps.liq.auto) {
+    const first = await deps.liq.auto.joinGroup(draft.id, album.groupId);
+    if (caption.trim()) await deps.liq.auto.saveGroupCaption(draft.id, album.groupId, caption, album.messageId);
+    await deps.liq.store.addLine({ draftId: draft.id, id: lineId, particulars: "", amount: null, receiptPath: path, reading: false, mediaGroupId: album.groupId, messageId: album.messageId });
+    await applyGroupCaptions(deps, draft.id);
+    if (first) await deps.tg.send(draft.chat_id, liqWords.albumReceived);
+    return;
+  }
   const said = splitCaption(caption);
   const line = await deps.liq.store.addLine({ draftId: draft.id, id: lineId, particulars: said.particulars, amount: said.amount, receiptPath: path, reading: said.amount === null });
   // ask for what is missing about this receipt; the newest picture is the one being talked about
@@ -302,7 +384,7 @@ async function addReceipt(deps: Deps, person: Person, draft: LiqDraft, fileId: s
   else if (said.amount !== null && draft.status !== "draft") next = await deps.liq.store.updateDraft(draft.id, { status: "draft", edit_line: null });
   await showCard(deps, person, next, true);
   if (!said.particulars) await deps.tg.send(draft.chat_id, liqWords.needParticulars);
-  if (said.amount === null) await readReceipt(deps, person, draft.chat_id, draft.id, line.id, picture);
+  if (said.amount === null) await readReceipt(deps, person, draft.chat_id, draft.id, line.id, picture, { liquidationId: draft.liquidation_id, lineId: line.id, path });
 }
 
 export async function handlePhoto(deps: Deps, person: Person, message: TgMessage) {
@@ -328,13 +410,15 @@ export async function handlePhoto(deps: Deps, person: Person, message: TgMessage
     }
     if (!draft) return;
     // the only advance: the first photo is added at once
-    return startWithPhoto(deps, person, draft, photo.file_id, caption);
+    return startWithPhoto(deps, person, draft, photo.file_id, caption, albumOf(message));
   }
   if (draft.status === "choosing") return void (await deps.tg.send(chatId, liqWords.choosing));
   // a new receipt ends a half-done "add a picture" or "split"
   if (draft.status === "adding_photo" || draft.status === "splitting") draft = await deps.liq.store.updateDraft(draft.id, { status: "draft", edit_line: null });
-  await addReceipt(deps, person, draft, photo.file_id, caption);
+  await addReceipt(deps, person, draft, photo.file_id, caption, albumOf(message));
 }
+
+const albumOf = (message: TgMessage) => (message.media_group_id ? { groupId: message.media_group_id, messageId: message.message_id } : undefined);
 
 async function attachPhoto(deps: Deps, person: Person, draft: LiqDraft, line: LiqLine, fileId: string) {
   if (!draft.liquidation_id) return;
@@ -354,9 +438,9 @@ async function attachPhoto(deps: Deps, person: Person, draft: LiqDraft, line: Li
   await showCard(deps, person, await settle());
 }
 
-async function startWithPhoto(deps: Deps, person: Person, draft: LiqDraft, fileId: string, caption: string) {
+async function startWithPhoto(deps: Deps, person: Person, draft: LiqDraft, fileId: string, caption: string, album?: { groupId: string; messageId: number }) {
   const first = draft.pending_file ?? fileId;
-  await addReceipt(deps, person, draft, first, draft.pending_file ? (draft.pending_caption ?? "") : caption);
+  await addReceipt(deps, person, draft, first, draft.pending_file ? (draft.pending_caption ?? "") : caption, draft.pending_file ? undefined : album);
 }
 
 // /liquidate
@@ -450,7 +534,7 @@ async function lineMenu(deps: Deps, draft: LiqDraft) {
   else await deps.tg.send(draft.chat_id, body, markup);
 }
 
-async function submit(deps: Deps, person: Person, draft: LiqDraft) {
+async function submit(deps: Deps, person: Person, draft: LiqDraft, auto = false) {
   const lines = await deps.liq.store.lines(draft.id);
   if (!lines.length || !lines.every(complete)) return void (await showCard(deps, person, draft));
   if (!draft.department) {
@@ -470,16 +554,20 @@ async function submit(deps: Deps, person: Person, draft: LiqDraft) {
   }
   const total = lines.reduce((sum, line) => sum + cents(line.amount ?? 0), 0);
   const received = info ? cents(info.received) : null;
+  await deps.liq.auto?.markFiled(draft.id);
   const done = [
-    "✅ <b>Naipasa na ang liquidation mo!</b>",
+    auto ? "✅ <b>Na-file na ang liquidation mo.</b>" : "✅ <b>Naipasa na ang liquidation mo!</b>",
     ...(info ? ["", `🏦 ${esc(info.fund)} · ${esc(info.pcv)}`] : []),
     `🧾 ${lines.length} resibo · <b>${formatPHP(total / 100)}</b>`,
     ...(received !== null ? [total <= received ? `↩️ Isauli sa custodian: ${formatPHP((received - total) / 100)}` : `💳 Reimbursement para sa iyo: ${formatPHP((total - received) / 100)} (pagkatapos ma-approve)`] : []),
     "",
     "Susuriin ito ng custodian. Aabisuhan kita rito kapag may sagot na.",
+    ...(deps.liq.auto && draft.liquidation_id ? ["", "May mali? Pindutin ang ↩️ Undo sa loob ng 10 minuto."] : []),
   ].join("\n");
-  if (draft.message_id) await deps.tg.edit(draft.chat_id, draft.message_id, done).catch(() => undefined);
-  else await deps.tg.send(draft.chat_id, done);
+  const undo: Markup | undefined = deps.liq.auto && draft.liquidation_id ? { inline_keyboard: [[{ text: "↩️ Undo", callback_data: `lu:${draft.liquidation_id}` }]] } : undefined;
+  // a filed liquidation gets a new message at the bottom, so its Undo is easy to find
+  if (draft.message_id && !auto) await deps.tg.edit(draft.chat_id, draft.message_id, done, undo).catch(() => undefined);
+  else await deps.tg.send(draft.chat_id, done, undo);
   if (draft.liquidation_id) deps.afterLiquidation(draft.liquidation_id, person.id);
 }
 
@@ -553,4 +641,73 @@ export async function handleLiqCallback(deps: Deps, person: Person, query: { id:
       return void (await deps.tg.send(chatId, prompt));
     }
   }
+}
+
+// Run by the scheduler about once a minute: a draft whose last photo came two minutes ago is filed if every receipt
+// has words and an amount (any amount still missing is read from its photo first). If something is still missing,
+// the bot asks once for that, and the person files it with Submit after answering.
+export async function autoFileLiquidations(deps: Deps, now = new Date()): Promise<{ filed: number; asked: number }> {
+  const auto = deps.liq.auto;
+  if (!auto) return { filed: 0, asked: 0 };
+  let filed = 0;
+  let asked = 0;
+  for (const draft of await auto.due(new Date(now.getTime() - AUTO_FILE_AFTER_MS))) {
+    const person = await deps.store.profileOf(draft.chat_id);
+    if (!person || !draft.liquidation_id) continue;
+    await applyGroupCaptions(deps, draft.id);
+    let lines = await deps.liq.store.lines(draft.id);
+    if (!lines.length || lines.some((line) => line.reading)) continue;
+    for (const line of lines.filter((item) => !item.amount && item.receipt_path && item.read_amount === null)) {
+      let amount = 0;
+      try {
+        amount = Number(await auto.readStored({ liquidationId: draft.liquidation_id, lineId: line.id, path: line.receipt_path! })) || 0;
+      } catch {
+        amount = 0;
+      }
+      await deps.liq.store.setRead(line.id, amount > 0 ? amount : null);
+    }
+    lines = await deps.liq.store.lines(draft.id);
+    if (lines.every(complete) && draft.department) {
+      await submit(deps, person, draft, true);
+      filed++;
+      continue;
+    }
+    // ask once for the first thing missing
+    await auto.markAsked(draft.id);
+    asked++;
+    const index = lines.findIndex((line) => !complete(line));
+    const line = lines[index];
+    const missing = !line ? "department" : !line.particulars ? "particulars" : "amount";
+    const status: LiqStatus = missing === "department" ? "editing_department" : missing === "particulars" ? "editing_particulars" : "editing_amount";
+    const next = await deps.liq.store.updateDraft(draft.id, { status, edit_line: line?.id ?? null });
+    await showCard(deps, person, next, true);
+    await deps.tg.send(
+      draft.chat_id,
+      missing === "department"
+        ? liqWords.needDepartment
+        : `${liqWords.autoMissing(index + 1, missing === "particulars" ? "paliwanag" : "halaga")}\n${missing === "particulars" ? liqWords.needParticulars : liqWords.needAmount}`,
+    );
+  }
+  return { filed, asked };
+}
+
+export function isUndoCallback(data: string | undefined) {
+  return Boolean(data?.startsWith("lu:"));
+}
+
+// ↩️ Undo, within ten minutes of filing: the liquidation is a draft again and its card comes back to the chat.
+export async function handleUndo(deps: Deps, person: Person, query: { id: string; data?: string; message?: { message_id: number; chat: { id: number } } }) {
+  const chatId = query.message?.chat.id;
+  const liquidationId = (query.data ?? "").slice(3);
+  if (!chatId || !deps.liq.auto || !/^[0-9a-f-]{36}$/.test(liquidationId)) return void (await deps.tg.answer(query.id, liqWords.undoGone));
+  try {
+    await deps.liq.auto.undo(person.id, liquidationId);
+  } catch (error) {
+    await deps.tg.answer(query.id);
+    return void (await deps.tg.send(chatId, failure(error)));
+  }
+  await deps.tg.answer(query.id);
+  if (query.message) await deps.tg.edit(chatId, query.message.message_id, liqWords.undone).catch(() => undefined);
+  const draft = await deps.liq.store.openDraft(chatId);
+  if (draft) await showCard(deps, person, draft, true);
 }

@@ -6,7 +6,7 @@ import { cleanText } from "@/lib/validators/text";
 import { guessAmount, type FundChoice, type SpokenRequest } from "@/lib/voice/extract-request";
 
 import { handleApprovalCallback, handlePendingReason, isApprovalCallback, type ApprovalDeps } from "./approval-flow";
-import { handleLiqCallback, handlePhoto, handleSpoken, handleStart, liqWords, type LiqDeps } from "./liquidation-flow";
+import { handleLiqCallback, handlePhoto, handleSpoken, handleStart, handleUndo, isUndoCallback, liqWords, type LiqDeps } from "./liquidation-flow";
 
 // The conversation a requester has with the bot: a voice message becomes a summary, buttons correct it, and
 // Submit makes an ordinary budget request. Every outside thing (Telegram, the database, speech to text) comes
@@ -84,6 +84,8 @@ const message = z.object({
   voice: file.optional(),
   audio: file.optional(),
   photo: z.array(photoSize).max(10).optional(),
+  // photos sent together as an album share this
+  media_group_id: z.string().max(64).optional(),
   // a picture sent as a file (not as a photo); the bot asks for it again as a photo
   document: z.object({ file_id: z.string(), mime_type: z.string().optional() }).optional(),
 });
@@ -110,7 +112,7 @@ export const words = {
   linked: (name: string) =>
     `✅ Naka-link ka na, ${name.split(/\s+/)[0] || "kaibigan"}!\n\nDalawa ang pwede mong gawin dito:\n\n1️⃣ 🎤 <b>Humingi ng budget</b>\nMag-send ng voice message. Sabihin ang halaga at para saan.\n<i>Halimbawa: "Kailangan ko ng dalawang libo para sa gasolina."</i>\n\n2️⃣ 📸 <b>Mag-liquidate ng resibo</b>\nMag-send ng larawan ng resibo (bilang larawan, hindi file). Isulat sa ilalim ang paliwanag at halaga.\n<i>Halimbawa: gasolina 450</i>\n\nKailangan ng tulong? Pindutin ang <b>Menu</b> sa ibaba, o i-type ang /help`,
   badLink: "Hindi gumana ang link na ito. Baka luma na o nagamit na. Hingi ng bago sa admin.",
-  help: "Dalawa ang pwede mong gawin dito:\n\n1️⃣ 🎤 <b>Humingi ng budget</b>\nMag-send ng voice message. Sabihin ang <b>halaga</b> at <b>para saan</b>. I-check ang buod, tapos pindutin ang ✅ Submit.\n\n2️⃣ 📸 <b>Mag-liquidate ng resibo</b>\nMag-send ng larawan ng resibo (bilang larawan, hindi file). Isulat sa ilalim ang paliwanag at halaga, hal. <i>gasolina 450</i>. Isang larawan bawat resibo. I-check ang listahan, tapos pindutin ang ✅ Submit.\n\nPara mag-cancel: /cancel",
+  help: "Dalawa ang pwede mong gawin dito:\n\n1️⃣ 🎤 <b>Humingi ng budget</b>\nMag-send ng voice message. Sabihin ang <b>halaga</b> at <b>para saan</b>. I-check ang buod, tapos pindutin ang ✅ Submit.\n\n2️⃣ 📸 <b>Mag-liquidate ng resibo</b>\nMag-send ng larawan ng resibo (bilang larawan, hindi file). Isulat sa ilalim ang paliwanag at halaga, hal. <i>gasolina 450</i>. Isang larawan bawat resibo, o piliin lahat nang sabay at isulat sa ilalim, hal. <i>gas 450, hose 300</i>. Kusa itong mai-file 2 minuto pagkatapos ng huling larawan (may ↩️ Undo sa loob ng 10 minuto).\n\nPara mag-cancel: /cancel",
   working: "⏳ Pinakikinggan ko ang voice message mo...",
   tooLong: "Masyadong mahaba ang voice message. Gawing mas maikli (hanggang 1 minuto) at ulitin.",
   tooBig: "Masyadong malaki ang file. Mag-send ng mas maikling voice message.",
@@ -437,6 +439,7 @@ export async function handleUpdate(update: TgUpdate, deps: Deps): Promise<void> 
     const person = await deps.store.profileOf(chatId);
     if (!person) return void (await deps.tg.answer(query.id, words.notLinked));
     if (query.data?.startsWith("lq:")) return handleLiqCallback(deps, person, query);
+    if (isUndoCallback(query.data)) return handleUndo(deps, person, query);
     if (isApprovalCallback(query.data)) {
       if (!deps.approvals) return void (await deps.tg.answer(query.id));
       return handleApprovalCallback(deps.tg, deps.approvals, person.id, query);

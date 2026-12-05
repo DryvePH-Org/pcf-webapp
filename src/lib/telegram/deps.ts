@@ -10,7 +10,7 @@ import { transcribeAudio } from "@/lib/voice/transcribe";
 import * as api from "./api";
 import { approvalDeps } from "./approvals";
 import type { Deps } from "./flow";
-import { telegramLiquidationFiles, telegramLiquidationStore } from "./liquidation-store";
+import { telegramAutoFiling, telegramLiquidationFiles, telegramLiquidationStore } from "./liquidation-store";
 import { telegramStore } from "./store";
 
 // The real thing: Telegram, the database, speech to text, and the same notices the website sends.
@@ -19,7 +19,7 @@ export function realDeps(): Deps {
     store: telegramStore,
     tg: { send: api.sendMessage, edit: api.editMessage, answer: api.answerCallback, voice: api.downloadVoice },
     voice: { transcribe: transcribeAudio, extract: extractBudgetRequest },
-    liq: { store: telegramLiquidationStore, files: telegramLiquidationFiles },
+    liq: { store: telegramLiquidationStore, files: telegramLiquidationFiles, auto: telegramAutoFiling },
     approvals: approvalDeps(),
     limit: withinLimit,
     repeat: (profileId, payload) => isRepeat(profileId, "request:create", payload),
