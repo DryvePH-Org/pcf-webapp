@@ -24,6 +24,7 @@ import { LiquidationPrintSheet } from "@/components/liquidations/liquidation-pri
 import { LiquidationActions } from "@/components/liquidations/liquidation-actions";
 import { isGrokbotBook, targetForBook } from "@/lib/grokbot/targets";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { prefillFromReads, type ReadResult, type ReadState } from "@/lib/receipt-prefill";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { formatPHP } from "@/lib/money";
@@ -111,6 +112,31 @@ export default async function LiquidationDetailPage({ params, searchParams }: { 
   for (const r of revisions.data ?? []) for (const line of snapshotItems(r.payload)) if (line.receipt_path) paths.add(line.receipt_path);
   const urls = new Map<string, string>();
   await Promise.all([...paths].map(async path => { const { data, error: linkError } = await db.storage.from("liquidation-receipts").createSignedUrl(path, 600); if (!linkError && data) urls.set(path, data.signedUrl); }));
+  // The review opens with what the background reader found in each photo (supplier, TIN, tag), and a supplier's
+  // TIN and tag as a custodian confirmed them before. Only for a review nobody has saved yet.
+  const reviewLines = canReview && flow.flow_version === 2
+    ? (receiptRows.data?.length
+      ? receiptRows.data.map(row => ({ ...row, amount: String(row.amount), receipt_path: row.receipt_path ?? "", company: row.company || companies[0] || "" }))
+      : rows.map(item => ({ id: item.id, particulars: item.particulars, amount: String(item.amount), supplier: "", tin: "", tag: "", expense_date: l.filing_date, plate: (item.sheet_details as Record<string, string> | null)?.plate ?? "", receipt_number: "", company: companies[0] ?? "", receipt_path: item.receipt_path ?? "", physical_checked: false })))
+    : [];
+  let prefilled: ReturnType<typeof prefillFromReads> = { lines: reviewLines, notes: {} };
+  if (reviewLines.length && !receiptRows.data?.length) {
+    const admin = createAdminClient() as unknown as SupabaseClient<WorkflowDatabase>;
+    const [reads, memory] = await Promise.all([
+      admin.from("receipt_reads").select("receipt_path, status, result").eq("liquidation_id", id),
+      admin.rpc("supplier_memory", { p_fund: l.fund_id }),
+    ]);
+    const states = new Map<string, ReadState>((reads.data ?? []).map(read => [read.receipt_path, { status: read.status, result: read.result as ReadResult | null }]));
+    prefilled = prefillFromReads(reviewLines, states, memory.data ?? [], tagOptions.data ?? []);
+  }
+  // every picture of a receipt (the main one first), for the photo shown beside the review fields
+  const picturesByPath: Record<string, string[]> = {};
+  for (const item of rows) {
+    if (!item.receipt_path) continue;
+    picturesByPath[item.receipt_path] = [item.receipt_path, ...(extraByItem.get(item.id) ?? [])]
+      .filter(path => /\.(jpe?g|png|webp|gif)$/i.test(path))
+      .map(path => urls.get(path)).filter((url): url is string => Boolean(url));
+  }
   const nameByCategory = new Map(cats.map(cat => [cat.id, cat.name]));
   const isOwner = user.id === l.owner_id;
   const settled = Boolean(settlement) || (l.status === "approved" && difference.kind === "none");
@@ -240,7 +266,7 @@ export default async function LiquidationDetailPage({ params, searchParams }: { 
       </EncodingReport>
     ) : null}
     {canReview && flow.flow_version===2 ? <CustodianReceiptReview key={`${id}:${flow.receipt_review_revision}`} id={id} revision={flow.receipt_review_revision} total={Number(l.total_spent)} advance={Number(l.amount_received)} filingDate={l.filing_date} tags={tagOptions.data??[]} urls={Object.fromEntries(urls)} aiReady={Boolean(process.env.GROQ_API_KEY)} reviewSaved={flow.receipt_reviewed_by===user.id} reviewedByOther={Boolean(flow.receipt_reviewed_by)&&flow.receipt_reviewed_by!==user.id} requested={rows.map(item=>({particulars:item.particulars,amount:String(item.amount)}))} companies={companies} databaseOnly={databaseOnly}
-      initial={receiptRows.data?.length ? receiptRows.data.map(row=>({...row,amount:String(row.amount),receipt_path:row.receipt_path??'',company:row.company||companies[0]||''})) : rows.map(item=>({id:item.id,particulars:item.particulars,amount:String(item.amount),supplier:'',tin:'',tag:'',expense_date:l.filing_date,plate:(item.sheet_details as Record<string,string>|null)?.plate??'',receipt_number:'',company:companies[0]??'',receipt_path:item.receipt_path??'',physical_checked:false}))} /> : null}
+      initial={prefilled.lines} readNotes={prefilled.notes} pictures={picturesByPath} /> : null}
     {receiptRows.data?.length ? <section className="space-y-3 rounded-xl border p-4"><h2 className="font-semibold">Custodian receipt entries</h2>{receiptRows.data.map(row=><div key={row.id} className="space-y-1 border-t pt-3 text-sm"><p>{row.supplier} · {row.tag} · {formatDate(row.expense_date)}</p><p>{row.particulars} · {formatPHP(row.amount)}</p><p>TIN {row.tin} · Plate {row.plate||'—'} · Receipt {row.receipt_number||'—'}</p><p className="text-muted-foreground">{row.receipt_path ? "Receipt verified" : "Reviewed without a receipt attachment"}</p></div>)}</section>:null}
     <section className="space-y-3 print:hidden"><h2 className="font-semibold">Submission history</h2><p className="text-sm text-muted-foreground">Every submitted version is retained, including its receipt references. Page {historyPage}.</p>{(revisions.data ?? []).map(r => <details key={r.id} className="rounded-lg border p-3"><summary className="cursor-pointer text-sm">Submission {r.revision} · {LIQUIDATION_LABELS[r.status]} · {formatDateTime(r.created_at)}</summary><div className="mt-3 space-y-3">{r.review_note ? <p>{r.review_note}</p> : null}{snapshotItems(r.payload).map((item, index) => <div key={index}><p>{item.particulars} · {formatPHP(item.amount)}</p>{item.receipt_path ? (urls.has(item.receipt_path) ? <a href={urls.get(item.receipt_path)} target="_blank" rel="noreferrer" className="tap-link text-sm underline">Submitted receipt</a> : <p className="text-sm text-destructive">Submitted receipt currently unavailable</p>) : <p className="text-sm">No receipt: {item.no_receipt_reason}</p>}</div>)}</div></details>)}<div className="flex justify-between">{historyPage > 1 ? <Link className="tap-link underline" href={`?history=${historyPage - 1}`}>Previous submissions</Link> : <span />}{historyPage * 10 < (revisions.count ?? 0) ? <Link className="tap-link underline" href={`?history=${historyPage + 1}`}>Older submissions</Link> : null}</div></section>
     </div>

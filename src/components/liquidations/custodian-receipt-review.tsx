@@ -1,6 +1,8 @@
 "use client";
 
+import { ReceiptGallery } from "./receipt-gallery";
 import { ReceiptPhoto } from "./receipt-photo";
+import type { ReadNote } from "@/lib/receipt-prefill";
 import { canExtractLiquidationAttachment } from "@/lib/liquidation-attachment";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePending } from "@/lib/use-single-flight";
@@ -99,6 +101,8 @@ function ReceiptReviewForm({
   requested = [],
   restored = false,
   reviewedByOther = false,
+  readNotes = {},
+  pictures = {},
 }: {
   id: string;
   revision: number;
@@ -120,6 +124,10 @@ function ReceiptReviewForm({
   restored?: boolean;
   // a review that matches was saved, but by someone else
   reviewedByOther?: boolean;
+  // what the background reader found in each entry's photo, and anything that looks off
+  readNotes?: Record<string, ReadNote>;
+  // every picture of a receipt (main one first), by the receipt's path
+  pictures?: Record<string, string[]>;
 }) {
   const router = useRouter();
   const [lines, setLines] = useState(initial);
@@ -352,8 +360,9 @@ function ReceiptReviewForm({
     );
   }
 
+  // overflow stays visible so the Save / Approve bar at the bottom can stay on screen while the entries scroll
   return (
-    <Card id="receipt-review" className="scroll-mt-24 print:hidden">
+    <Card id="receipt-review" className="scroll-mt-24 overflow-visible print:hidden">
       <CardHeader>
         <CardTitle>Custodian receipt review</CardTitle>
         <CardDescription>Check each expense against its receipt. Entries turn green when they are ready to save.</CardDescription>
@@ -495,6 +504,8 @@ function ReceiptReviewForm({
             const status = batch?.statuses[line.id];
             const photoOk = Boolean(line.receipt_path);
             const customTag = customTags[line.id] ?? (!tags.length || Boolean(line.tag && !tags.includes(line.tag)));
+            const gallery = pictures[line.receipt_path] ?? (urls[line.receipt_path] && /\.(jpe?g|png|webp|gif)$/i.test(line.receipt_path) ? [urls[line.receipt_path]] : []);
+            const note = readNotes[line.id];
             return (
               <div key={line.id} className={`rounded-lg border ${ready ? "border-emerald-300 dark:border-emerald-800" : ""}`}>
                 <button
@@ -527,6 +538,9 @@ function ReceiptReviewForm({
                   </span>
                 </button>
                 <div id={`entry-${line.id}`} hidden={!isOpen} className="space-y-4 border-t p-3 sm:p-4">
+                  <div className={gallery.length ? "grid gap-4 lg:grid-cols-[minmax(0,17rem)_minmax(0,1fr)]" : ""}>
+                  {gallery.length ? <ReceiptGallery urls={gallery} label={`Receipt of entry ${index + 1}`} /> : null}
+                  <div className="min-w-0 space-y-4">
                   <ReceiptPhoto
                     id={`physical-upload-${line.id}`}
                     attached={photoOk}
@@ -558,7 +572,10 @@ function ReceiptReviewForm({
                     ) : null}
                   </ReceiptPhoto>
 
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  {note ? <ReadNoteView note={note} /> : null}
+
+                  {/* beside a photo the fields are narrower, so they go two to a row only on wide screens */}
+                  <div className={`grid gap-4 ${gallery.length ? "sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2" : "sm:grid-cols-2"}`}>
                     {field(index, "supplier", "Supplier", { na: true })}
                     {field(index, "tin", "Supplier TIN or NON VAT", { na: true, max: 100 })}
                     {companies.length > 0 ? (
@@ -597,6 +614,9 @@ function ReceiptReviewForm({
                         </button>
                       ) : null}
                     </div>
+                  </div>
+
+                  </div>
                   </div>
 
                   <details className="group rounded-md border bg-muted/20 px-3 py-2 text-sm">
@@ -701,7 +721,7 @@ function ReceiptReviewForm({
           </p>
         ) : null}
       </CardContent>
-      <CardFooter className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 flex-wrap items-center justify-between gap-3 border-t bg-card/95 backdrop-blur lg:bottom-0">
+      <CardFooter className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 flex-wrap items-center justify-between gap-3 border-t bg-card/95 backdrop-blur lg:bottom-0">
         <div className="min-w-0 text-sm" role="status">
           <p>
             Reviewed total <MoneyText value={sum / 100} className="font-semibold" />{" "}
@@ -722,6 +742,33 @@ function ReceiptReviewForm({
         </div>
       </CardFooter>
     </Card>
+  );
+}
+
+// What the background reader did for one entry, in a line or two the custodian can act on.
+function ReadNoteView({ note }: { note: ReadNote }) {
+  const text =
+    note.state === "waiting"
+      ? "The photo is still being read. Refresh in a minute, or fill it in yourself."
+      : note.state === "failed"
+        ? "The photo could not be read. Fill in the supplier and TIN yourself."
+        : note.from.includes("memory") && note.from.includes("photo")
+          ? "Read from the photo; the TIN or tag is the one confirmed before for this supplier. Check them against the receipt."
+          : note.from.includes("memory")
+            ? "Filled in from this supplier's earlier receipts. Check it against the receipt."
+            : note.from.length
+              ? "Read from the photo. Check it against the receipt."
+              : "";
+  if (!text && !note.warnings.length) return null;
+  return (
+    <div role="status" className={`rounded-md border px-3 py-2 text-sm ${note.warnings.length ? "border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100" : "bg-muted/40 text-muted-foreground"}`}>
+      {text ? <p className="flex items-center gap-1.5"><Sparkles className="size-3.5 shrink-0" aria-hidden /> {text}</p> : null}
+      {note.warnings.length ? (
+        <ul className="mt-1 list-disc space-y-0.5 pl-5">
+          {note.warnings.map((warning) => <li key={warning}>{warning}</li>)}
+        </ul>
+      ) : null}
+    </div>
   );
 }
 

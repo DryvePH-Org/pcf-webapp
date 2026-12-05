@@ -24,6 +24,12 @@ export function realDeps(): Deps {
     limit: withinLimit,
     repeat: (profileId, payload) => isRepeat(profileId, "request:create", payload),
     afterRequest: (requestId, profileId) => queueNotification("budget.submitted", () => notifyBudgetRequest(requestId, "budget.submitted", profileId)),
-    afterLiquidation: (liquidationId, profileId) => queueNotification("liquidation.submitted", () => notifyLiquidation(liquidationId, "liquidation.submitted", profileId)),
+    afterLiquidation: (liquidationId, profileId) => {
+      queueNotification("liquidation.submitted", () => notifyLiquidation(liquidationId, "liquidation.submitted", profileId));
+      queueNotification("receipts.read", async () => {
+        const { kickReceiptReads } = await import("@/lib/receipt-reads");
+        void kickReceiptReads();
+      });
+    },
   };
 }

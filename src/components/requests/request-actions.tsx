@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { ActionBar } from "@/components/shared/action-bar";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { OptionSelect } from "@/components/shared/option-select";
 import { ReasonDialog } from "@/components/shared/reason-dialog";
@@ -67,14 +68,19 @@ export function RequestActions({ id, request, funds = [], canReview, canApprover
   }
 
   const releaseLabel = canRelease ? "Release cash" : aboveLimit ? "Approve and send to approver" : "Approve and release cash";
+  const anyButton = canReview || canRelease || canApproverReview || canCancel || canPrepareByHand;
   return (
-    <div className="flex flex-wrap gap-2 print:hidden">
+    <>
+    {anyButton ? (
+    <ActionBar className="flex flex-wrap gap-2">
       {canReview || canRelease ? <Button className="h-11" onClick={() => setDialog("release")}>{releaseLabel}</Button> : null}
       {canReview ? <Button className="h-11" variant="outline" onClick={() => setDialog("edit")}>Edit request</Button> : null}
       {canApproverReview ? <Button className="h-11" onClick={() => setDialog("approve")}>Approve request</Button> : null}
       {canReview || canApproverReview ? <Button className="h-11" variant="outline" onClick={() => setDialog("reject")}>Reject request</Button> : null}
       {canCancel ? <Button className="h-11" variant="outline" onClick={() => setDialog("cancel")}>Cancel request</Button> : null}
       {canPrepareByHand ? <Button className="h-11" variant="ghost" nativeButton={false} render={<Link href={`/vouchers/new?request=${id}`} />}>Prepare the voucher by hand</Button> : null}
+    </ActionBar>
+    ) : null}
 
       <ConfirmDialog
         open={dialog === "release"}
@@ -120,7 +126,7 @@ export function RequestActions({ id, request, funds = [], canReview, canApprover
           onSave={values => void run(() => editBudgetRequest({ id, ...values }), "Request changed. The requester was told.")}
         />
       ) : null}
-    </div>
+    </>
   );
 }
 

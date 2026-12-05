@@ -16,6 +16,7 @@ import {
 } from "@/actions/vouchers";
 import type { FundOption } from "@/components/vouchers/types";
 import { OptionSelect } from "@/components/shared/option-select";
+import { ActionBar } from "@/components/shared/action-bar";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { MoneyText } from "@/components/shared/money-text";
 import { Button } from "@/components/ui/button";
@@ -301,7 +302,7 @@ export function VoucherForm({
               Add particular
             </Button>
           </fieldset>
-          <div className="lg:sticky lg:z-20 space-y-3 rounded-xl border bg-card/95 p-4 backdrop-blur lg:bottom-4">
+          <ActionBar className="space-y-3">
             <div className="flex flex-wrap justify-between gap-2">
               <strong>
                 Total <MoneyText value={total / 100} />
@@ -328,7 +329,7 @@ export function VoucherForm({
                 </Button>
               ) : null}
             </div>
-          </div>
+          </ActionBar>
           <ConfirmDialog
             open={confirm}
             onOpenChange={setConfirm}

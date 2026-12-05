@@ -61,6 +61,11 @@ export async function saveLiquidation(input: LiquidationFormValues, submit: bool
     const sent = await db.rpc("submit_liquidation", { p_id: v.id });
     if (sent.error) { refresh(); return { ok: false, error: `Draft saved. ${safeDbMessage(sent.error)}` }; }
     queueNotification("liquidation.submitted", () => notifyLiquidation(v.id, "liquidation.submitted", user.id));
+    // its receipt photos are read in the background, so the custodian opens the review already filled in
+    queueNotification("receipts.read", async () => {
+      const { kickReceiptReads } = await import("@/lib/receipt-reads");
+      void kickReceiptReads();
+    });
     // When someone filed it for the employee, the employee is told (it is a no-op for the employee's own filing).
     queueNotification("liquidation.filed_for_you", () => notifyLiquidation(v.id, "liquidation.filed_for_you", user.id));
   }

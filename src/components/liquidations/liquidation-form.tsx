@@ -11,6 +11,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { saveLiquidation } from "@/actions/liquidations";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { ActionBar } from "@/components/shared/action-bar";
 import { MoneyText } from "@/components/shared/money-text";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -535,8 +536,8 @@ export function LiquidationForm({
               </div>
             ) : null}
           </fieldset>
-          <div className="lg:sticky lg:z-20 space-y-4 rounded-xl border bg-card/95 p-4 backdrop-blur lg:bottom-4">
-            <dl className="grid gap-3 sm:grid-cols-3">
+          <ActionBar className="space-y-3 sm:space-y-4">
+            <dl className="grid grid-cols-3 gap-2 sm:gap-3">
               {[
                 ["Amount received", received],
                 ["Amount spent", spent / 100],
@@ -545,15 +546,15 @@ export function LiquidationForm({
                   Math.abs(difference) / 100,
                 ],
               ].map(([label, value]) => (
-                <div key={label}>
-                  <dt className="text-xs text-muted-foreground">{label}</dt>
-                  <dd className="font-semibold">
+                <div key={label} className="min-w-0">
+                  <dt className="truncate text-xs text-muted-foreground">{label}</dt>
+                  <dd className="text-sm font-semibold sm:text-base">
                     <MoneyText value={value} />
                   </dd>
                 </div>
               ))}
             </dl>
-            <p role="status" aria-live="polite" className="text-xs text-muted-foreground">
+            <p role="status" aria-live="polite" className="hidden text-xs text-muted-foreground sm:block">
               {auto === "saving"
                 ? "Saving…"
                 : auto === "saved"
@@ -574,7 +575,7 @@ export function LiquidationForm({
                 Submit for review
               </Button>
             </div>
-          </div>
+          </ActionBar>
           <ConfirmDialog
             open={confirm}
             onOpenChange={setConfirm}

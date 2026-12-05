@@ -1,6 +1,7 @@
 import "server-only";
 
 import { sendReplenishmentReminders } from "@/lib/telegram/approvals";
+import { kickReceiptReads } from "@/lib/receipt-reads";
 import { sendDailyApproverSummary } from "@/lib/telegram/summary";
 
 // The small jobs that run about once a minute. Each one is safe to run again and does nothing when nothing is due.
@@ -24,6 +25,8 @@ export async function runTick(now = new Date()) {
       console.error("approver summary failed", error instanceof Error ? error.message : "unknown error");
       results.approverSummary = "failed";
     }
+    // receipts read in the background, at their own pace; the tick does not wait for them
+    void kickReceiptReads();
     return results;
   } finally {
     running = false;
