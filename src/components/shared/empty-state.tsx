@@ -1,7 +1,9 @@
 import type { LucideIcon } from "lucide-react";
 
+import { Piso } from "@/components/piso/piso";
 import { Card } from "@/components/ui/card";
 
+// Nothing here yet: Piso naps where the list would be. The page's own icon is kept for the reader.
 export function EmptyState({
   icon: Icon,
   title,
@@ -13,12 +15,13 @@ export function EmptyState({
 }) {
   return (
     <Card className="border border-dashed border-border bg-card/50 ring-0">
-      <div className="flex flex-col items-center justify-center gap-3 px-6 py-14 text-center">
-        <span className="flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground">
-          <Icon className="size-5" />
-        </span>
+      <div className="flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
+        <Piso mood="sleepy" decorative className="size-20" />
         <div className="space-y-1">
-          <p className="text-sm font-medium">{title}</p>
+          <p className="flex items-center justify-center gap-1.5 text-sm font-medium">
+            <Icon className="size-4 text-muted-foreground" aria-hidden />
+            {title}
+          </p>
           <p className="mx-auto max-w-sm text-sm text-pretty text-muted-foreground">
             {description}
           </p>

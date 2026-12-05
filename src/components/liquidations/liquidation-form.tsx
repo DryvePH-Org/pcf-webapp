@@ -9,6 +9,7 @@ import { usePending } from "@/lib/use-single-flight";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { celebrate } from "@/components/piso/celebrate";
 import { saveLiquidation } from "@/actions/liquidations";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ActionBar } from "@/components/shared/action-bar";
@@ -180,9 +181,8 @@ export function LiquidationForm({
       }
       savedRef.current = form;
       clearBackup(browserStore(), form.id);
-      toast.success(
-        submit ? "Submitted to the custodian" : "Liquidation draft saved",
-      );
+      if (submit) celebrate("Submitted to the custodian");
+      else toast.success("Liquidation draft saved");
       setConfirm(false);
       router.refresh();
     } catch {

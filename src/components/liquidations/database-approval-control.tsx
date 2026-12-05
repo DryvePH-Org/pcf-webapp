@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { celebrate } from "@/components/piso/celebrate";
 
 import { approveLiquidationWithoutSheet } from "@/actions/liquidations";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -28,7 +29,7 @@ export function DatabaseApprovalControl({ id }: { id: string }) {
         toast.error(result.error);
         return;
       }
-      toast.success("Liquidation approved");
+      celebrate("Liquidation approved");
       setOpen(false);
       router.refresh();
     } catch {

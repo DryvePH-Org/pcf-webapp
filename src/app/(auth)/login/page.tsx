@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 import { ReceiptText, ShieldCheck, Wallet } from "lucide-react";
 
+import { PcfLogo } from "@/components/layout/pcf-logo";
+
 import { getCurrentUser } from "@/lib/auth";
 
 import { LoginForm } from "./login-form";
@@ -23,9 +25,7 @@ export default async function LoginPage() {
           className="absolute -top-24 -right-24 size-80 rounded-full bg-primary-foreground/5 blur-3xl"
         />
         <div className="relative flex items-center gap-3">
-          <span className="flex size-10 items-center justify-center rounded-xl bg-primary-foreground/10">
-            <Wallet className="size-5" />
-          </span>
+          <PcfLogo className="size-12 rounded-xl" />
           <div className="leading-tight">
             <p className="font-heading text-base font-semibold">Petty Cash</p>
             <p className="text-xs text-primary-foreground/60">Fund ledger</p>
@@ -64,9 +64,7 @@ export default async function LoginPage() {
         <div className="mx-auto w-full max-w-sm space-y-8">
           <div className="space-y-6 lg:hidden">
             <div className="flex items-center gap-2.5">
-              <span className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                <Wallet className="size-4.5" />
-              </span>
+              <PcfLogo />
               <span className="font-heading text-base font-semibold">
                 Petty Cash
               </span>

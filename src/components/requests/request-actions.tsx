@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 import { usePending } from "@/lib/use-single-flight";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { celebrate } from "@/components/piso/celebrate";
 import { approveAndReleaseRequest, approveRequestAsApprover, cancelBudgetRequest, editBudgetRequest, reviewBudgetRequest } from "@/actions/budget-requests";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -59,7 +60,7 @@ export function RequestActions({ id, request, funds = [], canReview, canApprover
     try {
       const result = await approveAndReleaseRequest({ id });
       if (!result.ok) { toast.error(result.error); return; }
-      toast.success(result.voucherId ? "Approved and released. The voucher was made by itself." : "Approved. It is above the fund's limit, so the approver was asked on Telegram.");
+      (result.voucherId ? celebrate : toast.success)(result.voucherId ? "Approved and released. The voucher was made by itself." : "Approved. It is above the fund's limit, so the approver was asked on Telegram.");
       setDialog(null);
       if (result.voucherId) router.push(`/vouchers/${result.voucherId}`);
       else router.refresh();

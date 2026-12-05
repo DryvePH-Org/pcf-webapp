@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import { Wallet } from "lucide-react";
+import { PcfLogo } from "@/components/layout/pcf-logo";
+import { PisoPet } from "@/components/piso/piso-pet";
 
 import { NotificationBell } from "@/components/layout/notification-bell";
 import { BottomTabBar } from "@/components/layout/bottom-tab-bar";
@@ -76,11 +77,11 @@ export function AppShell({
             href="/dashboard"
             className="flex min-h-11 items-center gap-2 font-semibold"
           >
-            <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-              <Wallet className="size-4" />
-            </span>
+            <PcfLogo className="size-9" />
             Petty Cash
           </Link>
+          {/* Piso strolls in the free space of the top bar */}
+          <PisoPet role={user.role} badges={badges} bubble="below" className="flex-1 self-end" />
           <div className="flex items-center gap-1">
             <NotificationBell />
             <UserMenu user={user} compact />

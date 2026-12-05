@@ -5,6 +5,7 @@ import { useGuardedTransition } from "@/lib/use-single-flight";
 import { useRouter } from "next/navigation";
 import { CircleCheck, Lock, Send, XCircle } from "lucide-react";
 import { toast } from "sonner";
+import { celebrate } from "@/components/piso/celebrate";
 
 import {
   approveReplenishment,
@@ -85,7 +86,7 @@ export function ReplenishmentActions({
           toast.error(result.error);
           return;
         }
-        toast.success(successMessage);
+        celebrate(successMessage);
         close();
         router.refresh();
       } catch (error) {

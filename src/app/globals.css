@@ -157,3 +157,16 @@
     print-color-adjust: exact;
   }
 }
+
+/* Piso, the PCF cat: a strip of pixel frames played one after another (see components/piso/piso.tsx). */
+@keyframes piso-play {
+  from { background-position: 0 0; }
+  to { background-position: 100% 0; }
+}
+.piso {
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+}
+@media (prefers-reduced-motion: reduce) {
+  .piso { animation: none !important; }
+}

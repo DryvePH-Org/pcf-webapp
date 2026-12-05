@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CircleCheck, ExternalLink, Flag, Undo2 } from "lucide-react";
 import { toast } from "sonner";
+import { celebrate } from "@/components/piso/celebrate";
 
 import { approveVoucher, flagVoucher, returnVoucher } from "@/actions/vouchers";
 import type { ApprovalItem } from "@/components/approvals/types";
@@ -67,7 +68,7 @@ export function ApprovalsBoard({
           toast.error(result.error);
           return;
         }
-        toast.success(message);
+        celebrate(message);
         setDialog(null);
         setSheetId(null);
         setSelectedId(items.find((item) => item.id !== id)?.id ?? null);

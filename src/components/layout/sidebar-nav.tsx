@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Wallet } from "lucide-react";
+import { PcfLogo } from "@/components/layout/pcf-logo";
+import { PisoPet } from "@/components/piso/piso-pet";
 
 import { NavPills } from "@/components/layout/nav-pills";
 import { NotificationBell } from "@/components/layout/notification-bell";
@@ -32,9 +33,7 @@ export function SidebarNav({
         href="/dashboard"
         className="flex h-16 shrink-0 items-center gap-2.5 border-b border-sidebar-border px-5"
       >
-        <span className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-          <Wallet className="size-4.5" />
-        </span>
+        <PcfLogo />
         <span className="flex flex-col leading-tight">
           <span className="text-sm font-semibold">Petty Cash</span>
           <span className="text-xs text-muted-foreground">Fund ledger</span>
@@ -78,6 +77,8 @@ export function SidebarNav({
         ))}
       </nav>
 
+      {/* Piso's floor: it lives here, just above you */}
+      <PisoPet role={user.role} badges={badges} className="mx-3 mt-2" />
       <div className="border-t border-sidebar-border p-3">
         <UserMenu user={user} />
       </div>
