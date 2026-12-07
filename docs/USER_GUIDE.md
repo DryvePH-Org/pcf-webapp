@@ -140,6 +140,12 @@ After cash is handed over, the PCV shows **Liquidation pending**. Open the
 released voucher through your Budget Request and choose **File liquidation**.
 For a voucher created directly, its preparer files liquidation from the PCV page.
 
+Liquidation is due within 48 hours of cash release. You can still ask for one
+more budget while it is open, so two advances at most: the one to liquidate and
+one request on its way to cash. A new request waits until you submit one of
+them, and any liquidation past its 48 hours blocks new requests until it is
+submitted.
+
 1. Check your name and the amount received, then enter department and filing date.
 2. Replace the initial voucher lines with what was actually spent. Each line has
    particulars, amount, category, and one receipt (JPEG/PNG/WebP/PDF, up to 5 MB),

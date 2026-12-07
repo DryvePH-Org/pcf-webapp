@@ -9,9 +9,10 @@ import { createClient } from "@/lib/supabase/server";
 export default async function NewRequestPage() {
   const user = await requireUser("/requests/new");
   const supabase = await createClient();
-  const outstanding = await supabase.rpc("my_outstanding_liquidations");
-  if (outstanding.error)
-    throw new Error("Could not check outstanding liquidations.");
+  // A second advance is allowed while the first waits for liquidation; the database says when it is not.
+  const blocked = await supabase.rpc("my_request_block");
+  if (blocked.error)
+    throw new Error("Could not check whether you can request a budget.");
   const { data, error } = await supabase.rpc("list_request_funds");
   if (error) throw new Error(error.message);
   const routesResult = await (supabase as unknown as SupabaseClient<WorkflowDatabase>).rpc("list_fund_review_routes");
@@ -33,10 +34,13 @@ export default async function NewRequestPage() {
         title="Request a budget"
         description="Choose a fund and explain what the budget is for."
       />
-      {outstanding.data.length ? (
+      {blocked.data ? (
         <OutstandingLiquidationNotice />
       ) : data.length ? (
-        <RequestForm funds={data} name={user.full_name} approverRoutes={approverRoutes} selfApprovalFunds={selfApprovalFunds} />
+        <>
+          <OutstandingLiquidationNotice />
+          <RequestForm funds={data} name={user.full_name} approverRoutes={approverRoutes} selfApprovalFunds={selfApprovalFunds} />
+        </>
       ) : (
         <p className="rounded-xl border p-6 text-muted-foreground">
           No funds are available for requests. A fund must be active and have an

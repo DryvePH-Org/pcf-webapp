@@ -16,7 +16,7 @@ update sheet_workbooks set fund_id='91000000-0000-4000-8000-000000000010',custod
 insert into sheet_expenses(book_id,sheet_id,source_row,sheet_name,expense_date,voucher,category,particulars,person,supplier,plate,receipt_number,company,amount)
 values('buying',1,1,'Test sheet',current_date,'TEST','CE - FUEL','Fuel','Employee','Supplier','','','MAD',500);
 
-do $$ declare req uuid; voucher uuid; liquidation uuid; replenishment uuid; preview uuid; line uuid:=gen_random_uuid(); path text; blocked boolean; rev int; number text; begin
+do $$ declare req uuid; second uuid; voucher uuid; liquidation uuid; replenishment uuid; preview uuid; line uuid:=gen_random_uuid(); path text; blocked boolean; rev int; number text; begin
  assert not has_function_privilege('authenticated','public.create_voucher_lines(uuid,text,jsonb,date,text,text,text)','execute'),'legacy creation cannot bypass the new flow';
  perform set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
  req:=create_budget_request('91000000-0000-4000-8000-000000000010','Editable request name',500,'Fuel budget');
@@ -32,9 +32,17 @@ do $$ declare req uuid; voucher uuid; liquidation uuid; replenishment uuid; prev
  perform release_voucher(voucher);
  assert (select expected_cash=9500 from fund_balance_v where fund_id='91000000-0000-4000-8000-000000000010'),'cash deducted only at release';
  perform set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
- blocked:=false;begin perform create_budget_request('91000000-0000-4000-8000-000000000010','Ignored',10,'Another request');exception when others then blocked:=true;end;
- assert blocked,'outstanding released advance blocks another budget request';
+ assert my_request_block() is null,'one advance not yet liquidated still allows one more request';
+ second:=create_budget_request('91000000-0000-4000-8000-000000000010','Ignored',10,'Second advance');
+ assert my_request_block() like '%another request on its way%','an advance to liquidate and a request on its way are two';
+ blocked:=false;begin perform create_budget_request('91000000-0000-4000-8000-000000000010','Ignored',10,'Third request');exception when others then blocked:=true;end;
+ assert blocked,'a third advance is refused';
+ perform cancel_budget_request(second);
+ assert my_request_block() is null,'a cancelled request no longer counts';
  update vouchers set released_at=now()-interval '49 hours' where id=voucher;
+ assert my_request_block() like '%is overdue%','an overdue liquidation names the voucher';
+ blocked:=false;begin perform create_budget_request('91000000-0000-4000-8000-000000000010','Ignored',10,'Request while overdue');exception when others then blocked:=true;end;
+ assert blocked,'an overdue liquidation blocks every new request';
  assert (select overdue from my_outstanding_liquidations() where voucher_id=voucher),'overdue after 48 hours';
  perform generate_liquidation_reminders();
  perform generate_liquidation_reminders();

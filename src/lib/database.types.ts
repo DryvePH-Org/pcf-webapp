@@ -2129,6 +2129,7 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      my_request_block: { Args: never; Returns: string }
       next_pcv_number: { Args: { p_fund_id: string }; Returns: string }
       notification_recipients: {
         Args: {

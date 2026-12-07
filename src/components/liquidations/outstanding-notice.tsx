@@ -13,6 +13,8 @@ export async function OutstandingLiquidationNotice() {
   if (result.error)
     throw new Error("Could not check outstanding liquidations.");
   if (!result.data.length) return null;
+  const block = await db.rpc("my_request_block");
+  if (block.error) throw new Error("Could not check whether you can request a budget.");
   const reminders = await db
     .from("liquidation_reminders")
     .select("voucher_id,recipient_id")
@@ -35,13 +37,16 @@ export async function OutstandingLiquidationNotice() {
       <AlertTitle>
         {reminders.data?.length
           ? "Daily reminder. Your liquidation is overdue"
-          : "Complete your earlier liquidation before requesting another budget"}
+          : block.data
+            ? "Submit a liquidation before requesting another budget"
+            : "Your liquidation is due"}
       </AlertTitle>
       <AlertDescription>
         <div className="space-y-3">
+          <p>Liquidation is due within 48 hours of cash release.</p>
           <p>
-            Liquidation is due within 48 hours of cash release. New budget
-            requests become available after you submit your earlier liquidation.
+            {block.data ||
+              "You can still request one more budget while this one is open, as long as it is not overdue."}
           </p>
           {result.data.map((item) =>
             item.voucher_id && item.due_at ? (
