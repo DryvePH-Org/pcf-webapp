@@ -5,7 +5,7 @@ import { notify, recipientsByRole } from "./deliver";
 import { audienceFor, fundPeople, reviewersFor } from "./routing";
 import { tellPerson } from "@/lib/telegram/notify";
 
-export type LiquidationEvent = "liquidation.submitted" | "liquidation.filed_for_you" | "liquidation.reviewed" | "liquidation.settled" | "liquidation.reimbursement_approved";
+export type LiquidationEvent = "liquidation.submitted" | "liquidation.withdrawn" | "liquidation.filed_for_you" | "liquidation.reviewed" | "liquidation.settled" | "liquidation.reimbursement_approved";
 
 export async function notifyLiquidation(id: string, event: LiquidationEvent, actor: string) {
   const db = createAdminClient();
@@ -47,6 +47,22 @@ export async function notifyLiquidation(id: string, event: LiquidationEvent, act
       subject: `${l.pcv_number}: liquidation needs your review`,
       content: () => ({ tone: "action", heading: `${l.pcv_number} liquidation needs your review`,
         paragraphs: [filedForEmployee ? `${l.filed_by_name ?? "A custodian"} filed the liquidation for ${l.employee_name}.` : `${l.employee_name} submitted their liquidation.`], rows, cta }),
+    });
+    return;
+  }
+
+  // Withdrawn before anyone reviewed it: the reviewers stop looking for it, and the employee knows if the filer did it.
+  if (event === "liquidation.withdrawn") {
+    const reviewers = await reviewersFor(l.fund_id, l.owner_id);
+    const w = l as typeof l & { withdraw_note?: string | null };
+    await notify({
+      event, entityType: "liquidations", entityId: id,
+      recipients: await recipientsByRole(reviewers.fallbackToAdmin ? ["admin"] : [], {
+        include: [...reviewers.ids, ...(filedForEmployee ? [l.owner_id, l.filed_by as string] : [])], exclude: [actor] }),
+      subject: `${l.pcv_number}: liquidation withdrawn`,
+      content: () => ({ tone: "info", heading: `${l.pcv_number} liquidation was withdrawn`,
+        paragraphs: [`It was taken back before review and is a draft again. Nothing to review until it is submitted again.`,
+          ...(w.withdraw_note ? [`Reason: ${w.withdraw_note}`] : [])], rows, cta }),
     });
     return;
   }

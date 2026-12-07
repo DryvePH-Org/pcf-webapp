@@ -168,6 +168,14 @@ submitted.
 4. A custodian assigned to the fund, or another administrator, approves or flags
    it with a reason. You cannot review your own liquidation. If flagged, correct
    it and resubmit; previous submissions and receipt references remain in history.
+
+   Filed it by mistake? Choose **Withdraw liquidation** on its page and say why.
+   It goes back to a draft with its expenses and pictures, and the custodian is
+   told. This works only until the custodian starts: once they save a receipt
+   review, approve or flag it, or prepare it for the Google Sheet, ask them to
+   flag it instead. It is also not possible after you asked for another budget,
+   because filing this liquidation is what allowed that request. On Telegram,
+   use the ↩️ Undo button within 10 minutes instead.
 5. The form calculates the cash return or reimbursement. Approval alone never
    changes cash. A custodian records the full exact difference only after money
    is actually returned or paid. Partial settlements are not supported yet.

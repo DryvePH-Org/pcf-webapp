@@ -51,6 +51,8 @@ type WorkflowFunctions = {
       remove_user: { Args: { p_user: string }; Returns: undefined };
       create_liquidation_for: { Args: { p_voucher_id: string }; Returns: string };
       can_file_liquidation_for: { Args: { p_voucher: string }; Returns: boolean };
+      liquidation_withdraw_blocker: { Args: { p_id: string }; Returns: string | null };
+      withdraw_liquidation: { Args: { p_id: string; p_reason: string }; Returns: undefined };
       telegram_issue_link_code: { Args: { p_user: string }; Returns: string };
       telegram_unlink: { Args: { p_user: string }; Returns: undefined };
       telegram_redeem_link_code: { Args: { p_code: string; p_chat: number; p_username: string | null }; Returns: { profile_id: string; full_name: string }[] };

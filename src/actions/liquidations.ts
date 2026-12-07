@@ -83,6 +83,18 @@ export async function reviewLiquidation(input: z.input<typeof liquidationReviewS
   queueNotification("liquidation.reviewed", () => notifyLiquidation(parsed.data.id, "liquidation.reviewed", user.id));
   refresh(); return { ok: true };
 }
+// The person who filed it takes it back before the custodian starts; the database decides when that is still safe.
+export async function withdrawLiquidation(id: string, reason: string): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "Sign in to withdraw a liquidation." };
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Liquidation not found." };
+  if (!(await withinLimit(`liquidation:withdraw:${user.id}`, 10, 60))) return { ok: false, error: "Too many attempts. Wait a minute." };
+  const db = await createClient();
+  const { error } = await (db as unknown as SupabaseClient<WorkflowDatabase>).rpc("withdraw_liquidation", { p_id: id, p_reason: reason });
+  if (error) return { ok: false, error: safeDbMessage(error) };
+  queueNotification("liquidation.withdrawn", () => notifyLiquidation(id, "liquidation.withdrawn", user.id));
+  refresh(); return { ok: true };
+}
 // Approving a liquidation of a database-only fund: the same review as for a sheet fund, with no sheet update.
 export async function approveLiquidationWithoutSheet(id: string): Promise<ActionResult> {
   const user = await getCurrentUser();

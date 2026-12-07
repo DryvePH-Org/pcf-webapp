@@ -22,6 +22,7 @@ import { LiquidationForm } from "@/components/liquidations/liquidation-form";
 import { LiquidationCorrection } from "@/components/admin/liquidation-correction";
 import { LiquidationPrintSheet } from "@/components/liquidations/liquidation-print-sheet";
 import { LiquidationActions } from "@/components/liquidations/liquidation-actions";
+import { WithdrawLiquidation } from "@/components/liquidations/withdraw-liquidation";
 import { isGrokbotBook, targetForBook } from "@/lib/grokbot/targets";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { prefillFromReads, type ReadResult, type ReadState } from "@/lib/receipt-prefill";
@@ -85,6 +86,10 @@ export default async function LiquidationDetailPage({ params, searchParams }: { 
   // A custodian of the fund who filed it for the employee may review it herself (it is recorded); an administrator may not.
   const filerBlocked = isFiler && user.role !== "custodian";
   const canReview = l.status === "submitted" && !filerBlocked && ((((user.id !== l.owner_id || selfApproval) && ["admin", "custodian"].includes(user.role))) || approverGateway);
+  // The person who filed it may take it back until the custodian starts on it; the database says when that stops.
+  const mayWithdraw = l.status === "submitted" && (user.id === l.owner_id || isFiler);
+  const withdrawBlocked = mayWithdraw ? (await workflow.rpc("liquidation_withdraw_blocker", { p_id: id })).data ?? null : null;
+  const withdrawal = l as typeof l & { withdrawn_at: string | null; withdraw_note: string | null };
   // A database-only fund has no sheet: approval needs no sheet update, and there is no company column.
   const fundLedger = await workflow.from("funds").select("sheet_ledger").eq("id", l.fund_id).maybeSingle();
   if (fundLedger.error) throw new Error(fundLedger.error.message);
@@ -148,6 +153,7 @@ export default async function LiquidationDetailPage({ params, searchParams }: { 
   ];
   const nextStep = () => {
     if (l.status === "flagged") return <Callout tone="danger" title={isOwner ? "Your custodian asked for corrections" : "Waiting for the employee to correct this"}>{l.review_note ? <>Note: {l.review_note}</> : "Fix the expenses below, then submit again."}</Callout>;
+    if (l.status === "draft" && withdrawal.withdrawn_at) return <Callout tone="info" title={isOwner || isFiler ? "You withdrew this liquidation" : "Withdrawn before review"}>{withdrawal.withdraw_note ? <>Reason: {withdrawal.withdraw_note}. </> : null}{isOwner || isFiler ? "Fix the expenses below, then submit again." : "It will appear for review again after it is submitted."}</Callout>;
     if (l.status === "draft" && isFiler) return <Callout tone="info" title={`You are filling this out for ${l.employee_name}`}>Enter what was actually spent, attach the receipts you have, then choose Submit for review. {l.employee_name.split(/\s+/)[0]} will be told. {filerBlocked ? "You cannot review it yourself: another custodian, the approver or another administrator does." : "As this fund's custodian you can then review and approve it yourself. That is recorded and administrators are told."}</Callout>;
     if (l.status === "draft" && filedForOwner) return <Callout tone="info" title={isOwner ? `${filing.filed_by_name ?? "A custodian"} is filling this out for you` : "A custodian is filling this out for the employee"}>{isOwner ? "You do not need to do anything. If something is wrong, tell them before it is reviewed." : "It will appear for review after it is submitted."}</Callout>;
     if (l.status === "draft") return <Callout tone="info" title={isOwner ? "Draft: not submitted yet" : "The employee has not submitted this yet"}>{isOwner ? "Check each expense, attach any available receipts, then choose Submit for review." : "It will appear for review after submission."}</Callout>;
@@ -179,6 +185,7 @@ export default async function LiquidationDetailPage({ params, searchParams }: { 
     <div className="print:hidden"><PageHeader title="Liquidation / reimbursement" description={`${l.pcv_number} · ${l.fund_name}`} actions={<><PrintButton /><CsvExportButton filename={`${l.pcv_number}-liquidation.csv`} header={["PCV", "Name", "Department", "Filing date", "Particulars", "Category", "Amount", "Receipt attached", "Missing receipt reason", "Advance", "Total spent", "Return amount", "Reimbursement amount", "Status"]} rows={rows.length ? rows.map(item => [l.pcv_number, l.employee_name, l.department, l.filing_date, item.particulars, flow.flow_version === 2 ? "" : nameByCategory.get(item.category_id) ?? "", item.amount, item.receipt_path ? "Yes" : "No", item.no_receipt_reason ?? "", l.amount_received, l.total_spent, difference.kind === "return" ? difference.amount : "0", difference.kind === "reimbursement" ? difference.amount : "0", LIQUIDATION_LABELS[l.status]]) : [[l.pcv_number, l.employee_name, l.department, l.filing_date, l.unspent_reason ?? "No expenses", "", 0, "No", "", l.amount_received, l.total_spent, difference.amount, "0", LIQUIDATION_LABELS[l.status]]]} /><Link className="tap-link text-sm underline" href="/liquidations">All liquidations</Link></>} /></div>
     {filedForOwner && l.status !== "draft" ? <Callout tone="info" title={`Filed by ${filing.filed_by_name ?? "a custodian"} for ${l.employee_name}`}>{isOwner ? "This was filed for you. If something is wrong, tell the reviewer." : "The employee did not file this themselves; the person named here did, on their behalf."}</Callout> : null}
     {nextStep()}
+    {mayWithdraw ? <WithdrawLiquidation id={id} blocked={withdrawBlocked} /> : null}
     <LiquidationActions canPrepareApproval={flow.flow_version!==2} id={id} canReview={canReview} canSettle={canSettle} canApproveReimbursement={canApproveReimbursement} amount={difference.amount} kind={difference.kind} />
     <FlowSteps label="Liquidation progress" steps={steps} />
     {user.role === "admin" && l.status !== "draft" ? <LiquidationCorrection id={id} pcv={l.pcv_number} status={LIQUIDATION_LABELS[l.status]} /> : null}
