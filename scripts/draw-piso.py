@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws Piso, the PCF cat, as chunky full-body pixel art: one strip of 20 x 20 frames per mood, in public/piso.
+"""Draws Chewy (Piso in the code), the PCF cat, orange and white, as chunky full-body pixel art: one strip of 20 x 20 frames per mood, in public/piso.
 
 Piso is built from parts (body, eyes, mouth, paws, tail, props), so every frame is a whole cat and only the part
 that moves changes between frames. The app plays a strip with CSS steps. Run: python3 scripts/draw-piso.py
@@ -11,14 +11,18 @@ from PIL import Image
 
 W = H = 20
 C = {
-    "#": (40, 38, 52, 255),  # fur
-    "W": (240, 236, 246, 255),  # chest, muzzle, paws
-    "G": (250, 200, 80, 255),  # eyes, the !, twinkles, the coin
+    "#": (252, 176, 96, 255),  # light orange fur
+    "W": (255, 255, 255, 255),  # white chest, muzzle, paws
+    "o": (150, 84, 36, 255),  # the brown outline, as on the app icon
+    "E": (60, 34, 18, 255),  # eyes, open or shut
+    "G": (250, 200, 80, 255),  # the !, the ?, twinkles, the coin
     "g": (214, 150, 40, 255),  # the coin's rim
     "P": (240, 138, 150, 255),  # nose, tongue, hearts
-    "-": (150, 146, 172, 255),  # closed eyes
+    "-": (150, 146, 172, 255),  # purring, a sneeze
     "K": (20, 18, 28, 255),  # an open mouth
-    "z": (176, 162, 212, 255),  # the z's of a nap
+    "z": (176, 162, 212, 255),  # the z's of a nap, music notes
+    "B": (206, 158, 104, 255),  # the cardboard box
+    "b": (156, 110, 66, 255),  # the box's edges
 }
 
 # The sitting body, facing you, 13 wide and 15 tall, without eyes or tail (they are added per frame).
@@ -42,12 +46,14 @@ BODY = [
 X0, Y0 = 1, H - len(BODY)  # where the body sits in the 20 x 20 frame
 
 EYES = {
-    "open": {(2, 4): "G", (3, 4): "G", (2, 5): "G", (3, 5): "G", (9, 4): "G", (10, 4): "G", (9, 5): "G", (10, 5): "G"},
-    "left": {(1, 4): "G", (2, 4): "G", (1, 5): "G", (2, 5): "G", (8, 4): "G", (9, 4): "G", (8, 5): "G", (9, 5): "G"},
-    "right": {(3, 4): "G", (4, 4): "G", (3, 5): "G", (4, 5): "G", (10, 4): "G", (11, 4): "G", (10, 5): "G", (11, 5): "G"},
-    "closed": {(2, 5): "-", (3, 5): "-", (9, 5): "-", (10, 5): "-"},
-    "happy": {(2, 4): "G", (3, 4): "G", (1, 5): "G", (4, 5): "G", (9, 4): "G", (10, 4): "G", (8, 5): "G", (11, 5): "G"},
-    "wide": {(x, y): "G" for x in (1, 2, 3, 9, 10, 11) for y in (4, 5)},
+    "open": {(2, 4): "E", (3, 4): "E", (2, 5): "E", (3, 5): "E", (9, 4): "E", (10, 4): "E", (9, 5): "E", (10, 5): "E"},
+    "left": {(1, 4): "E", (2, 4): "E", (1, 5): "E", (2, 5): "E", (8, 4): "E", (9, 4): "E", (8, 5): "E", (9, 5): "E"},
+    "right": {(3, 4): "E", (4, 4): "E", (3, 5): "E", (4, 5): "E", (10, 4): "E", (11, 4): "E", (10, 5): "E", (11, 5): "E"},
+    "closed": {(2, 5): "E", (3, 5): "E", (9, 5): "E", (10, 5): "E"},
+    "happy": {(2, 4): "E", (3, 4): "E", (1, 5): "E", (4, 5): "E", (9, 4): "E", (10, 4): "E", (8, 5): "E", (11, 5): "E"},
+    "wide": {(x, y): "E" for x in (1, 2, 3, 9, 10, 11) for y in (4, 5)},
+    "wink": {(2, 4): "E", (3, 4): "E", (2, 5): "E", (3, 5): "E", (9, 5): "E", (10, 5): "E"},
+    "up": {(2, 3): "E", (3, 3): "E", (2, 4): "E", (3, 4): "E", (9, 3): "E", (10, 3): "E", (9, 4): "E", (10, 4): "E"},
 }
 MOUTHS = {
     "none": {},
@@ -63,7 +69,23 @@ TAILS = {
 }
 
 
-def cat(eyes="open", mouth="none", tail="down", legs="sit", paw=False, dy=0, ears="normal", extras=()):
+# A raised front paw, waving: an arm from the shoulder up to ear height, its pink pad showing, in two positions.
+WAVE = {
+    "a": {(12, 6): "#", (13, 5): "#", (13, 4): "#", (14, 3): "#", (14, 2): "#", (14, 1): "#", (15, 1): "#", (15, 2): "P"},
+    "b": {(12, 6): "#", (13, 5): "#", (14, 4): "#", (15, 3): "#", (16, 2): "#", (16, 1): "#", (17, 1): "#", (17, 2): "P"},
+}
+
+
+def outline(img):
+    """A brown line around the cat (not its props), so its white paws and chest show on a white page."""
+    px = img.load()
+    edge = [(x, y) for y in range(H) for x in range(W) if px[x, y][3] == 0
+            and any(0 <= x + a < W and 0 <= y + b < H and px[x + a, y + b][3] for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)))]
+    for p in edge:
+        px[p] = C["o"]
+
+
+def cat(eyes="open", mouth="none", tail="down", legs="sit", paw=False, dy=0, dx=0, ears="normal", wave=None, extras=()):
     grid = {}
     for y, row in enumerate(BODY):
         for x, ch in enumerate(row):
@@ -88,6 +110,11 @@ def cat(eyes="open", mouth="none", tail="down", legs="sit", paw=False, dy=0, ear
             grid.update({(8, 7): "W", (9, 7): "W", (9, 8): "W", (10, 8): "W"})
         else:
             grid.update({(12, 13): "W", (13, 13): "W", (13, 14): "W"})
+    if wave:  # the right front paw leaves the floor to wave
+        grid.pop((10, 14), None)
+        grid.pop((11, 14), None)
+        grid[(10, 14)] = "#"
+        grid.update(WAVE[wave])
     for p in TAILS[tail]:
         grid[p] = "#"
     grid.update(EYES[eyes])
@@ -96,9 +123,10 @@ def cat(eyes="open", mouth="none", tail="down", legs="sit", paw=False, dy=0, ear
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     px = img.load()
     for (x, y), ch in grid.items():
-        X, Y = X0 + x, Y0 + y + dy
+        X, Y = X0 + x + dx, Y0 + y + dy
         if 0 <= X < W and 0 <= Y < H:
             px[X, Y] = C[ch]
+    outline(img)
     for kind, x0, y0 in extras:
         for (a, b), ch in PROPS[kind].items():
             if 0 <= x0 + a < W and 0 <= y0 + b < H:
@@ -116,6 +144,16 @@ PROPS = {
     "twinkle": {(1, 0): "G", (0, 1): "G", (1, 1): "G", (2, 1): "G", (1, 2): "G"},
     "heart": shape([".x.x.", "xxxxx", ".xxx.", "..x.."], "P"),
     "coin": shape([".gg.", "gGGg", "gGGg", ".gg."], "x"),
+    "note": shape(["..xx", "..x.", "xxx.", "xx.."], "z"),
+    "ask": shape(["xxx", "..x", ".x.", "...", ".x."], "G"),
+    # purring: little lines beside the body
+    "purr_l": {(1, 0): "-", (0, 1): "-", (1, 2): "-"},
+    "purr_r": {(0, 0): "-", (1, 1): "-", (0, 2): "-"},
+    "puff": shape(["x.x", ".x.", "x.x"], "-"),
+    "fly_open": shape(["x.x", "xKx", "x.x"], "P"),
+    "fly_shut": shape(["...", "xKx", "..."], "P"),
+    # a cardboard box Piso sits in: it covers the body from the chest down
+    "box": shape(["bbbbbbbbbbbbbbbbb", "bBBBBBBBBBBBBBBBb", "bBBBBBBBBBBBBBBBb", "bBBBbbbbbbbbbBBBb", "bBBBBBBBBBBBBBBBb", "bBBBBBBBBBBBBBBBb", "bbbbbbbbbbbbbbbbb"], "b"),
 }
 
 # The nap: lying down as a loaf, tail around the paws.
@@ -124,7 +162,7 @@ LOAF = [
     ".###.....###.....",
     ".###########.....",
     "#############....",
-    "##--#####--##....",
+    "##EE#####EE##....",
     "#####WPW#####....",
     "##############...",
     "################.",
@@ -140,6 +178,7 @@ def loaf(extras=()):
         for x, ch in enumerate(row):
             if ch in C:
                 px[x + 1, top + y] = C[ch]
+    outline(img)
     for kind, x0, y0 in extras:
         for (a, b), ch in PROPS[kind].items():
             px[x0 + a, y0 + b] = C[ch]
@@ -175,6 +214,38 @@ MOODS = {
                     cat(eyes="happy", dy=-4, tail="up", extras=(("twinkle", 2, 2), ("twinkle", 15, 3))), cat(eyes="happy", dy=-2, tail="mid"), cat(eyes="happy")]),
     # a loaf breathing, z's rising
     "sleepy": (400, [loaf(extras=(("z", 15, y),)) for y in (8, 7, 6, 5, 4, 3, 2, 9)]),
+    # being petted: eyes shut with joy, the tail swishing, purring on both sides, a heart at the end
+    "purr": (200, [cat(eyes="happy", tail="mid", extras=(("purr_l", 0, 11),)), cat(eyes="closed", tail="up", extras=(("purr_r", 16, 13),)),
+                   cat(eyes="happy", tail="mid", extras=(("purr_l", 0, 12),)), cat(eyes="closed", tail="up", extras=(("purr_r", 16, 14),)),
+                   cat(eyes="happy", tail="mid", extras=(("purr_l", 0, 11), ("heart", 15, 2))), cat(eyes="closed", tail="up", extras=(("purr_r", 16, 13), ("heart", 15, 1)))]),
+    # hello! a paw up, waving
+    "wave": (180, [cat(eyes="happy", tail="none", wave="a"), cat(eyes="happy", tail="none", wave="b"), cat(eyes="happy", tail="none", wave="a"),
+                   cat(eyes="happy", tail="none", wave="b"), cat(eyes="happy", tail="none", wave="a"), cat(eyes="open", tail="none", wave="a")]),
+    # a wink and a twinkle
+    "wink": (220, [cat(), cat(eyes="wink", tail="mid"), cat(eyes="wink", tail="up", extras=(("twinkle", 15, 2),)),
+                   cat(eyes="wink", tail="up", extras=(("twinkle", 15, 2),)), cat(eyes="wink", tail="mid"), cat()]),
+    # a little dance, side to side, with music
+    "dance": (170, [cat(eyes="happy", dx=-1, tail="up", extras=(("note", 15, 3),)), cat(eyes="happy", dy=-1, tail="mid", extras=(("note", 15, 2),)),
+                    cat(eyes="happy", dx=1, tail="up", extras=(("note", 15, 1),)), cat(eyes="happy", dy=-1, tail="mid", extras=(("note", 15, 0),)),
+                    cat(eyes="happy", dx=-1, tail="up", extras=(("note", 0, 2),)), cat(eyes="happy", dy=-1, tail="mid", extras=(("note", 0, 1),)),
+                    cat(eyes="happy", dx=1, tail="up", extras=(("note", 0, 0),)), cat(eyes="happy", tail="mid")]),
+    # if it fits, it sits: a box, a look around, a duck down and back up
+    "box": (300, [cat(tail="none", dy=1, extras=(("box", 0, 13),)), cat(eyes="left", tail="none", dy=1, extras=(("box", 0, 13),)),
+                  cat(eyes="right", tail="none", dy=1, extras=(("box", 0, 13),)), cat(eyes="closed", tail="none", dy=3, extras=(("box", 0, 13),)),
+                  cat(eyes="closed", tail="none", dy=5, extras=(("box", 0, 13),)), cat(eyes="wide", tail="none", dy=1, extras=(("box", 0, 13),)),
+                  cat(eyes="happy", tail="none", dy=1, extras=(("box", 0, 13),)), cat(tail="none", dy=1, extras=(("box", 0, 13),))]),
+    # thinking: eyes up, a ? that bobs
+    "think": (300, [cat(eyes="up", tail="mid", extras=(("ask", 16, 1),)), cat(eyes="up", tail="mid", extras=(("ask", 16, 0),)),
+                    cat(eyes="up", tail="up", extras=(("ask", 16, 1),)), cat(eyes="up", tail="up", extras=(("ask", 16, 2),)),
+                    cat(eyes="left", tail="mid", extras=(("ask", 16, 1),)), cat(eyes="open", tail="mid")]),
+    # ah… ah… choo!
+    "sneeze": (180, [cat(eyes="closed"), cat(eyes="closed", mouth="small", dy=-1), cat(eyes="closed", mouth="yawn", dy=-1),
+                     cat(eyes="closed", mouth="small", extras=(("puff", 0, 2), ("puff", 16, 3))), cat(eyes="wide", extras=(("puff", 0, 1),)), cat(), cat()]),
+    # a butterfly flits past; Piso watches it, and has a go
+    "butterfly": (220, [cat(eyes="left", extras=(("fly_open", 1, 2),)), cat(eyes="left", extras=(("fly_shut", 4, 1),)), cat(eyes="up", extras=(("fly_open", 8, 0),)),
+                        cat(eyes="right", tail="mid", extras=(("fly_shut", 12, 1),)), cat(eyes="right", tail="up", extras=(("fly_open", 16, 2),)),
+                        cat(eyes="right", tail="up", wave="b", extras=(("fly_shut", 16, 0),)), cat(eyes="right", tail="mid", extras=(("fly_open", 13, 0),)),
+                        cat(eyes="up", extras=(("fly_shut", 8, 0),)), cat(eyes="happy", extras=(("fly_open", 3, 1),)), cat(eyes="happy")]),
 }
 
 out = Path(__file__).resolve().parent.parent / "public" / "piso"

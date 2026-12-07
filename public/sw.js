@@ -4,7 +4,8 @@
 //
 // Bump this on every deploy that changes what gets precached, so old caches
 // are cleaned up on activate.
-const CACHE_VERSION = "v1";
+// v2: the icons and logo are Chewy, orange and white (same file names, so the old ones must go)
+const CACHE_VERSION = "v2";
 const CACHE_NAME = `pcf-shell-${CACHE_VERSION}`;
 const OFFLINE_URL = "/offline.html";
 

@@ -1,0 +1,139 @@
+import type { PisoMood } from "@/components/piso/piso";
+import type { Lang } from "@/lib/flow-text";
+import type { Role } from "@/lib/permissions";
+
+// What Piso says on its own, now and then, in a little bubble: chatter, not instructions (what needs doing is in the
+// menu a tap opens). A line can come with something to do (a wave, a wink). This file is loaded only when Piso first
+// speaks, so it adds nothing to the first load of a page.
+export type Quip = { en: string; tl: string; mood?: PisoMood };
+
+export type QuipMoment = {
+  now: Date;
+  role: Role;
+  // things only this person can move on (the menu badges)
+  waiting: number;
+  night: boolean;
+  // Piso was just petted
+  petted?: boolean;
+  // something was just finished in the app (cash released, a liquidation filed)
+  cheered?: boolean;
+};
+
+const CHEERS: Quip[] = [
+  { en: "Yay! Nice one.", tl: "Yey! Ang galing.", mood: "happy" },
+  { en: "Done! High five.", tl: "Tapos! Apir.", mood: "happy" },
+  { en: "That's how it's done.", tl: "Ganyan dapat.", mood: "dance" },
+  { en: "One less thing to do!", tl: "Bawas na ang gagawin!", mood: "happy" },
+];
+
+const ANY: Quip[] = [
+  { en: "Hi there!", tl: "Uy, hello!", mood: "wave" },
+  { en: "Meow.", tl: "Meow." },
+  { en: "Just checking on you.", tl: "Sinisilip lang kita.", mood: "look" },
+  { en: "Every peso has a receipt. That's the dream.", tl: "Bawat piso, may resibo. Pangarap ko 'yan.", mood: "think" },
+  { en: "I counted the coins. All here!", tl: "Binilang ko ang barya. Kumpleto!", mood: "play" },
+  { en: "Is that a box? I'm getting in.", tl: "Kahon ba 'yan? Papasok ako.", mood: "box" },
+  { en: "A butterfly! Hold on…", tl: "May paruparo! Sandali lang…", mood: "butterfly" },
+  { en: "Achoo! Dusty receipts.", tl: "Achoo! Maalikabok ang resibo.", mood: "sneeze" },
+  { en: "Petty cash, not petty cats.", tl: "Petty cash, hindi petty cat.", mood: "wink" },
+  { en: "Nine lives, one fund.", tl: "Siyam ang buhay ko, isa lang ang fund.", mood: "wink" },
+  { en: "Paws off the cash box. Mine.", tl: "Bawal hawakan ang cash box. Akin 'yan.", mood: "wink" },
+  { en: "I'd liquidate too, if I had pockets.", tl: "Magli-liquidate din ako kung may bulsa lang ako.", mood: "think" },
+  { en: "Purr-fectly balanced.", tl: "Purr-fectly balanse.", mood: "happy" },
+  { en: "Have you had water today?", tl: "Uminom ka na ba ng tubig?", mood: "look" },
+  { en: "Stretch break? I just had one.", tl: "Stretch muna? Ako, kakatapos lang.", mood: "yawn" },
+  { en: "Tap me if you need me.", tl: "I-tap mo ako kung kailangan mo ako.", mood: "wave" },
+  { en: "Pet me. I don't bite. Much.", tl: "Hawakan mo ako. Hindi ako nangangagat. Masyado.", mood: "wink" },
+  { en: "Doing my rounds.", tl: "Nag-iikot lang ako.", mood: "walk" },
+  { en: "Is it snack time yet?", tl: "Merienda na ba?", mood: "think" },
+  { en: "I like it here.", tl: "Gusto ko dito.", mood: "love" },
+  { en: "Shiny coin! Mine now.", tl: "Makintab na barya! Akin na 'to.", mood: "play" },
+  { en: "La la la ♪", tl: "La la la ♪", mood: "dance" },
+  { en: "Thinking about fish.", tl: "Iniisip ko ang isda.", mood: "think" },
+  { en: "You're doing great.", tl: "Ang galing mo.", mood: "love" },
+  { en: "Small receipts matter too.", tl: "Mahalaga rin ang maliliit na resibo.", mood: "think" },
+  { en: "If it fits, I sits.", tl: "Kung kasya, upo.", mood: "box" },
+  { en: "No receipt? Write why. I won't tell.", tl: "Walang resibo? Isulat kung bakit. Atin-atin lang.", mood: "wink" },
+  { en: "*licks paw thoughtfully*", tl: "*dinidilaan ang paa, nag-iisip*", mood: "groom" },
+  { en: "Who moved my coin?", tl: "Sino'ng gumalaw ng barya ko?", mood: "look" },
+  { en: "I'm a cat of numbers.", tl: "Pusa ako ng numero.", mood: "think" },
+];
+
+const TIPS: Quip[] = [
+  { en: "Tip: snap receipts right away. Ink fades.", tl: "Tip: kunan agad ang resibo. Kumukupas ang tinta.", mood: "think" },
+  { en: "Tip: liquidation is due 48 hours after cash.", tl: "Tip: 48 oras ang liquidation mula nang makuha ang pera.", mood: "think" },
+  { en: "Tip: you can send receipts on Telegram too.", tl: "Tip: puwede ring ipadala ang resibo sa Telegram.", mood: "think" },
+  { en: "Tip: tap me, then \"How it works\".", tl: "Tip: i-tap ako, tapos \"Paano ito gumagana\".", mood: "wave" },
+  { en: "Tip: the bell shows what's new for you.", tl: "Tip: nasa kampana ang bago para sa'yo.", mood: "think" },
+];
+
+const BY_ROLE: Partial<Record<Role, Quip[]>> = {
+  requester: [
+    { en: "Got your cash? Keep the receipts!", tl: "Nakuha mo na ang pera? Itago ang resibo!", mood: "alert" },
+    { en: "Need a budget? I know the way.", tl: "Kailangan ng budget? Alam ko ang daan.", mood: "wave" },
+  ],
+  custodian: [
+    { en: "The fund is in good paws.", tl: "Nasa mabuting paa ang fund.", mood: "happy" },
+    { en: "Counting cash is my cardio.", tl: "Ang pagbilang ng pera ang cardio ko.", mood: "play" },
+  ],
+  approver: [{ en: "Big decisions. I'll be quiet.", tl: "Malalaking desisyon. Tahimik muna ako.", mood: "look" }],
+  accounting: [{ en: "Debits on the left, cats on the right.", tl: "Debit sa kaliwa, pusa sa kanan.", mood: "wink" }],
+  admin: [{ en: "Everyone's here. I checked.", tl: "Nandito ang lahat. Tiningnan ko.", mood: "look" }],
+};
+
+const WAITING: Quip[] = [
+  { en: "Psst. Something's waiting for you.", tl: "Psst. May naghihintay sa'yo.", mood: "alert" },
+  { en: "A little something needs you. Tap me.", tl: "May kailangan sa'yo. I-tap mo ako.", mood: "alert" },
+];
+
+const NIGHT: Quip[] = [
+  { en: "Zzz… one more receipt…", tl: "Zzz… isa pang resibo…", mood: "sleepy" },
+  { en: "Zzz… fish… so many fish…", tl: "Zzz… isda… ang daming isda…", mood: "sleepy" },
+  { en: "*snores softly*", tl: "*mahinang hilik*", mood: "sleepy" },
+  { en: "Still up? Rest soon.", tl: "Gising ka pa? Magpahinga ka na.", mood: "yawn" },
+];
+
+const PETTED: Quip[] = [
+  { en: "Prrrr…", tl: "Prrrr…", mood: "purr" },
+  { en: "More, please.", tl: "Isa pa, please.", mood: "purr" },
+  { en: "Right behind the ears. Yes.", tl: "Diyan sa likod ng tenga. Oo.", mood: "purr" },
+  { en: "You found the spot!", tl: "Nahanap mo ang tamang puwesto!", mood: "purr" },
+  { en: "I'm a happy cat.", tl: "Masayang pusa ako.", mood: "love" },
+  { en: "Okay, okay, that's enough. Maybe.", tl: "Sige na, tama na. Siguro.", mood: "wink" },
+];
+
+function byTime(now: Date): Quip[] {
+  // Manila time, as everywhere else in the app (UTC+8, no daylight saving)
+  const manila = new Date(now.getTime() + 8 * 3600_000);
+  const hour = manila.getUTCHours();
+  const day = manila.getUTCDate();
+  const weekday = manila.getUTCDay();
+  const lastDay = new Date(Date.UTC(manila.getUTCFullYear(), manila.getUTCMonth() + 1, 0)).getUTCDate();
+  const out: Quip[] = [];
+  if (hour >= 6 && hour < 10) out.push({ en: "Good morning!", tl: "Magandang umaga!", mood: "wave" }, { en: "Coffee first. Then cash.", tl: "Kape muna. Saka pera.", mood: "yawn" });
+  if (hour >= 11 && hour < 13) out.push({ en: "Lunch time? Keep the receipt!", tl: "Tanghalian na? Itago ang resibo!", mood: "wink" }, { en: "I smell lunch.", tl: "Amoy tanghalian.", mood: "look" });
+  if (hour >= 14 && hour < 16) out.push({ en: "Afternoon slump. Same.", tl: "Antok ng hapon. Ako rin.", mood: "yawn" });
+  if (hour >= 17 && hour < 21) out.push({ en: "Almost home time.", tl: "Malapit na ang uwian.", mood: "happy" }, { en: "Good evening!", tl: "Magandang gabi!", mood: "wave" });
+  if (weekday === 5) out.push({ en: "It's Friday! ♪", tl: "Biyernes na! ♪", mood: "dance" });
+  if (weekday === 1) out.push({ en: "Monday. We got this.", tl: "Lunes. Kaya natin 'to.", mood: "look" });
+  if (day === 15 || day === lastDay) out.push({ en: "Payday! ♪", tl: "Sweldo na! ♪", mood: "dance" });
+  return out;
+}
+
+// Every line that fits this moment, in this person's language.
+export function quipsFor(moment: QuipMoment): Quip[] {
+  if (moment.petted) return PETTED;
+  if (moment.cheered) return CHEERS;
+  if (moment.night) return NIGHT;
+  return [...ANY, ...TIPS, ...(BY_ROLE[moment.role] ?? []), ...byTime(moment.now), ...(moment.waiting > 0 ? WAITING : [])];
+}
+
+// A line not said lately. `recent` holds the English text of the last few lines; `roll` is Math.random by default.
+export function pickQuip(moment: QuipMoment, recent: readonly string[], roll: () => number = Math.random): Quip {
+  const all = quipsFor(moment);
+  const fresh = all.filter((quip) => !recent.includes(quip.en));
+  const pool = fresh.length ? fresh : all;
+  return pool[Math.floor(roll() * pool.length)] ?? all[0];
+}
+
+export const quipText = (quip: Quip, lang: Lang) => (lang === "en" ? quip.en : quip.tl);

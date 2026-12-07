@@ -1,0 +1,102 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import { Piso, type PisoMood } from "@/components/piso/piso";
+import MOODS from "@/components/piso/moods.json";
+
+import { pisoHello, pisoHelps, pisoSays } from "@/lib/piso";
+import { pickQuip, quipsFor, quipText, type QuipMoment } from "@/lib/piso-quips";
+
+const calm = { waiting: 0, waitingHref: null, receiptsDue: false, night: false };
+
+describe("what Piso says", () => {
+  it("is alert, and points the way, when something waits for you", () => {
+    const says = pisoSays({ ...calm, waiting: 3, waitingHref: "/liquidations" }, "en");
+    expect(says.mood).toBe("alert");
+    expect(says.text).toBe("3 things need you.");
+    expect(says.link).toEqual({ href: "/liquidations", label: "Show me" });
+    expect(pisoSays({ ...calm, waiting: 1, waitingHref: "/requests" }, "tl").text).toBe("1 bagay ang naghihintay sa'yo.");
+  });
+
+  it("reminds a requester whose cash is out to send receipts, first", () => {
+    const says = pisoSays({ ...calm, waiting: 2, waitingHref: "/requests", receiptsDue: true }, "en");
+    expect(says.mood).toBe("alert");
+    expect(says.link?.href).toBe("/liquidations");
+  });
+
+  it("naps at night when nothing waits, and only then", () => {
+    expect(pisoSays({ ...calm, night: true }, "en").mood).toBe("sleepy");
+    expect(pisoSays({ ...calm, night: true, waiting: 1, waitingHref: "/x" }, "en").mood).toBe("alert");
+    expect(pisoSays(calm, "en").mood).toBe("idle");
+  });
+});
+
+describe("Piso introduces itself and offers help", () => {
+  it("says its name, in English and Tagalog", () => {
+    expect(pisoHello("en")).toBe("Hi! I'm Chewy, your petty cat assistant.");
+    expect(pisoHello("tl")).toContain("Ako si Chewy");
+  });
+
+  it("offers each person the shortcuts they use most", () => {
+    expect(pisoHelps("requester", "en").map((h) => h.href)).toEqual(["/requests/new", "/liquidations"]);
+    expect(pisoHelps("custodian", "en").map((h) => h.href)).toContain("/replenishments");
+    expect(pisoHelps("approver", "en").map((h) => h.href)).toContain("/monitor");
+    expect(pisoHelps("approver", "tl")[0].label).toBe("Bantayan ang mga fund");
+  });
+});
+
+describe("Piso's animation", () => {
+  // steps(n, jump-none) stops n times, both ends included; one stop per frame lands every stop on a whole frame.
+  // One stop fewer left most of them between two frames, so Piso showed as half of one frame and half of the next.
+  it("stops once per frame, on whole frames only", () => {
+    for (const [mood, { frames }] of Object.entries(MOODS)) {
+      const html = renderToStaticMarkup(<Piso mood={mood as PisoMood} />);
+      expect(html, mood).toContain(`steps(${frames}, jump-none)`);
+      expect(html, mood).toContain(`background-size:${frames * 100}% 100%`);
+    }
+  });
+});
+
+describe("Piso's strips", () => {
+  // every mood the app can ask for has its strip, one 20 x 20 frame per frame counted in moods.json
+  it("match moods.json", () => {
+    for (const [mood, { frames }] of Object.entries(MOODS)) {
+      const png = readFileSync(join(process.cwd(), "public", "piso", `piso-${mood}.png`));
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)], mood).toEqual([frames * 20, 20]);
+    }
+  });
+});
+
+describe("what Piso says on its own", () => {
+  const moment: QuipMoment = { now: new Date("2026-12-07T03:00:00Z"), role: "requester", waiting: 0, night: false };
+  const every = [
+    ...quipsFor(moment), ...quipsFor({ ...moment, night: true }), ...quipsFor({ ...moment, petted: true }),
+    ...quipsFor({ ...moment, cheered: true }), ...quipsFor({ ...moment, waiting: 2, role: "custodian" }),
+  ];
+
+  it("has many lines, each short, in both languages, with a mood Piso can do", () => {
+    expect(quipsFor(moment).length).toBeGreaterThan(30);
+    for (const quip of every) {
+      expect(quip.en.trim() && quip.tl.trim(), quip.en).toBeTruthy();
+      expect(Math.max(quip.en.length, quip.tl.length), quip.en).toBeLessThanOrEqual(60);
+      if (quip.mood) expect(MOODS, quip.en).toHaveProperty(quip.mood);
+    }
+  });
+
+  it("sleep-talks at night, purrs when petted, and does not repeat itself", () => {
+    expect(quipsFor({ ...moment, night: true }).every((quip) => quip.mood === "sleepy" || quip.mood === "yawn")).toBe(true);
+    expect(quipsFor({ ...moment, petted: true }).some((quip) => quip.mood === "purr")).toBe(true);
+    const said: string[] = [];
+    for (let i = 0; i < 10; i++) said.unshift(pickQuip(moment, said).en);
+    expect(new Set(said).size).toBe(10);
+    expect(quipText(pickQuip(moment, [], () => 0), "tl")).toBe(quipsFor(moment)[0].tl);
+  });
+
+  it("knows Friday and payday in Manila", () => {
+    // Friday 15 January 2027, 9 am in Manila
+    const lines = quipsFor({ ...moment, now: new Date("2027-01-15T01:00:00Z") }).map((quip) => quip.en);
+    expect(lines).toEqual(expect.arrayContaining(["It's Friday! ♪", "Payday! ♪", "Good morning!"]));
+  });
+});

@@ -38,5 +38,37 @@
   "sleepy": {
     "frames": 8,
     "ms": 3200
+  },
+  "purr": {
+    "frames": 6,
+    "ms": 1200
+  },
+  "wave": {
+    "frames": 6,
+    "ms": 1080
+  },
+  "wink": {
+    "frames": 6,
+    "ms": 1320
+  },
+  "dance": {
+    "frames": 8,
+    "ms": 1360
+  },
+  "box": {
+    "frames": 8,
+    "ms": 2400
+  },
+  "think": {
+    "frames": 6,
+    "ms": 1800
+  },
+  "sneeze": {
+    "frames": 7,
+    "ms": 1260
+  },
+  "butterfly": {
+    "frames": 10,
+    "ms": 2200
   }
 }

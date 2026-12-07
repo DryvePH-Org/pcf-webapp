@@ -1,6 +1,7 @@
 import { cn } from "@/lib/utils";
 
-// The PCF logo: the cat icon, pixel sharp at any size. The living, walking Piso is the pet (components/piso).
+// The PCF logo: Chewy's face (scripts/generate-icons.py), pixel sharp at any size. The walking Chewy is the pet
+// (components/piso).
 export function PcfLogo({ className }: { className?: string }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element

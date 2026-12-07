@@ -2,7 +2,7 @@ import type { PisoMood } from "@/components/piso/piso";
 import type { Lang } from "@/lib/flow-text";
 import type { Role } from "@/lib/permissions";
 
-// What Piso says: who it is, what is waiting for this person right now, and how it can help.
+// What Chewy (the cat, Piso in the code) says: who it is, what is waiting for this person right now, and how it can help.
 export type PisoState = {
   // things only this person can move on (the same counts as the menu badges), and the page with the most of them
   waiting: number;
@@ -14,7 +14,7 @@ export type PisoState = {
 };
 
 export const pisoHello = (lang: Lang) =>
-  lang === "en" ? "Hi! I'm Piso, your petty cat assistant." : "Hi! Ako si Piso, ang petty cat assistant mo.";
+  lang === "en" ? "Hi! I'm Chewy, your petty cat assistant." : "Hi! Ako si Chewy, ang petty cat assistant mo.";
 
 export const pisoAsk = (lang: Lang) => (lang === "en" ? "How can I help you?" : "Paano kita matutulungan?");
 

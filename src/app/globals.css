@@ -158,7 +158,7 @@
   }
 }
 
-/* Piso, the PCF cat: a strip of pixel frames played one after another (see components/piso/piso.tsx). */
+/* Chewy (Piso in the code), the PCF cat: a strip of pixel frames played one after another (see components/piso/piso.tsx). */
 @keyframes piso-play {
   from { background-position: 0 0; }
   to { background-position: 100% 0; }
