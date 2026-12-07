@@ -75,7 +75,24 @@ begin
  assert refused,'a submitted liquidation is closed to the bot';
 end $$;
 
--- 6. The bot's working tables are private.
+-- 6. A photo is only kept in a draft that is still open (phase 76).
+do $$
+declare d uuid; refused boolean;
+begin
+ insert into telegram_liq_drafts(chat_id,profile_id,status) values(9801,'98000000-0000-4000-8000-000000000001','draft') returning id into d;
+ insert into telegram_liq_lines(draft_id,receipt_path) values(d,'x/y/a.jpg');
+ update telegram_liq_drafts set status='cancelled' where id=d;
+ refused:=false;
+ begin insert into telegram_liq_lines(draft_id,receipt_path) values(d,'x/y/b.jpg'); exception when others then refused:=sqlerrm='telegram_liq_draft_closed'; end;
+ assert refused,'a photo for a cancelled draft is refused';
+ update telegram_liq_drafts set status='submitted' where id=d;
+ refused:=false;
+ begin insert into telegram_liq_lines(draft_id,receipt_path) values(d,'x/y/c.jpg'); exception when others then refused:=sqlerrm='telegram_liq_draft_closed'; end;
+ assert refused,'a photo for a filed draft is refused';
+ assert (select count(*) from telegram_liq_lines where draft_id=d)=1,'only the photo sent while it was open is kept';
+end $$;
+
+-- 7. The bot's working tables are private.
 do $$
 begin
  assert not has_table_privilege('authenticated','public.telegram_liq_drafts','select'),'drafts are not readable by users';

@@ -5,7 +5,7 @@ import { safeDbMessage } from "@/lib/db-error";
 import { extractPhilippineReceipt } from "@/lib/receipt-extraction";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-import type { LiqDeps, LiqDraft, LiqLine, Outstanding, ReadWhere } from "./liquidation-flow";
+import { liqWords, type LiqDeps, type LiqDraft, type LiqLine, type Outstanding, type ReadWhere } from "./liquidation-flow";
 
 // The tables here are private to the server and are not in the generated types.
 const db = () => createAdminClient() as unknown as SupabaseClient;
@@ -82,7 +82,10 @@ export const telegramLiquidationStore: LiqDeps["store"] = {
   async begin(input) {
     // the advance is opened first, so a refusal leaves nothing behind
     const liquidationId = input.voucherId ? await openLiquidation(input.profileId, input.voucherId) : null;
-    await db().from("telegram_liq_drafts").update({ status: "cancelled", updated_at: new Date().toISOString() }).eq("chat_id", input.chatId).in("status", OPEN);
+    // Never cancels the chat's open draft: the photos of an album arrive as separate messages at the same moment, each
+    // finds no draft and opens one. Cancelling the one just opened, or failing on the chat's one-open-draft rule, is
+    // how two of B-0074's three photos were never kept. openDraft has already dropped a stale draft; a draft still
+    // open here was just opened by another photo, so this photo joins it.
     const { data, error } = await db()
       .from("telegram_liq_drafts")
       .insert({
@@ -97,6 +100,10 @@ export const telegramLiquidationStore: LiqDeps["store"] = {
       })
       .select("*")
       .single();
+    if (error?.code === "23505") {
+      const open = await db().from("telegram_liq_drafts").select("*").eq("chat_id", input.chatId).in("status", OPEN).maybeSingle();
+      if (open.data) return { ...toDraft(open.data), joined: true };
+    }
     if (error || !data) throw new Error("Could not save the liquidation.");
     return toDraft(data);
   },
@@ -123,7 +130,8 @@ export const telegramLiquidationStore: LiqDeps["store"] = {
 
   async addLine(input) {
     const { data, error } = await db().from("telegram_liq_lines").insert({ id: input.id, draft_id: input.draftId, particulars: input.particulars, amount: input.amount, receipt_path: input.receiptPath, reading: input.reading, media_group_id: input.mediaGroupId ?? null, message_id: input.messageId ?? null }).select("*").single();
-    if (error || !data) throw new Error("Could not save the receipt.");
+    if (error?.message.includes("telegram_liq_draft_closed")) throw new Error(liqWords.closed);
+    if (error || !data) throw new Error("Hindi na-save ang resibo. I-send ulit ang larawan.");
     return toLine(data);
   },
 

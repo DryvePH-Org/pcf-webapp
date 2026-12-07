@@ -21,6 +21,8 @@ export type LiqDraft = {
   message_id: number | null;
   pending_file: string | null;
   pending_caption: string | null;
+  // begin found a draft another message of the same moment had just opened (an album arrives as several messages)
+  joined?: boolean;
 };
 export type LiqDraftPatch = Partial<{ department: string; status: LiqStatus; edit_line: string | null; message_id: number | null }>;
 export type LiqLine = {
@@ -45,7 +47,8 @@ export type LiqDeps = {
   store: {
     outstanding(profileId: string): Promise<Outstanding[]>;
     openDraft(chatId: number): Promise<LiqDraft | null>;
-    // starts a draft; with a voucher it also opens (or finds) that advance's liquidation
+    // starts a draft; with a voucher it also opens (or finds) that advance's liquidation. When a draft is already open in
+    // the chat it is returned as it is (joined), never replaced, so photos sent together all land in the same one.
     begin(input: { chatId: number; profileId: string; voucherId: string | null; pendingFile: string | null; pendingCaption: string | null }): Promise<LiqDraft>;
     choose(draft: LiqDraft, profileId: string, voucherId: string): Promise<LiqDraft>;
     updateDraft(id: string, patch: LiqDraftPatch): Promise<LiqDraft>;
@@ -121,6 +124,7 @@ export const liqWords = {
   waitPhoto: "📸 Larawan ang hinihintay ko. Mag-send ng larawan, o /cancel para ihinto ang liquidation.",
   asFile: "I-send ang resibo bilang <b>larawan</b> (photo), hindi bilang file.",
   noPhoto: "Hindi ko ma-download ang larawan. Subukan ulit.",
+  closed: "Hindi na-save ang larawang ito: sarado na ang liquidation nang dumating ito. Tingnan ang huling mensahe ko, at i-send ulit kung kailangan.",
   sendPhoto: "📸 Mag-send ng larawan ng resibo para magdagdag.",
   choosing: "Pumili muna ng voucher sa itaas, saka ako magpapatuloy.",
   done: "Naipasa na ang liquidation na ito.",
@@ -302,6 +306,7 @@ async function open(deps: Deps, person: Person, chatId: number, pending: { file:
     return draft;
   }
   const draft = await deps.liq.store.begin({ ...base, voucherId: null });
+  if (draft.joined) return draft;
   await showPicker(deps, draft, list);
   return null;
 }
@@ -371,13 +376,22 @@ async function addReceipt(deps: Deps, person: Person, draft: LiqDraft, fileId: s
   if (album && deps.liq.auto) {
     const first = await deps.liq.auto.joinGroup(draft.id, album.groupId);
     if (caption.trim()) await deps.liq.auto.saveGroupCaption(draft.id, album.groupId, caption, album.messageId);
-    await deps.liq.store.addLine({ draftId: draft.id, id: lineId, particulars: "", amount: null, receiptPath: path, reading: false, mediaGroupId: album.groupId, messageId: album.messageId });
+    try {
+      await deps.liq.store.addLine({ draftId: draft.id, id: lineId, particulars: "", amount: null, receiptPath: path, reading: false, mediaGroupId: album.groupId, messageId: album.messageId });
+    } catch (error) {
+      return void (await deps.tg.send(draft.chat_id, failure(error)));
+    }
     await applyGroupCaptions(deps, draft.id);
     if (first) await deps.tg.send(draft.chat_id, liqWords.albumReceived);
     return;
   }
   const said = splitCaption(caption);
-  const line = await deps.liq.store.addLine({ draftId: draft.id, id: lineId, particulars: said.particulars, amount: said.amount, receiptPath: path, reading: said.amount === null });
+  let line: LiqLine;
+  try {
+    line = await deps.liq.store.addLine({ draftId: draft.id, id: lineId, particulars: said.particulars, amount: said.amount, receiptPath: path, reading: said.amount === null });
+  } catch (error) {
+    return void (await deps.tg.send(draft.chat_id, failure(error)));
+  }
   // ask for what is missing about this receipt; the newest picture is the one being talked about
   let next = draft;
   if (!said.particulars) next = await deps.liq.store.updateDraft(draft.id, { status: "editing_particulars", edit_line: line.id });
@@ -409,8 +423,10 @@ export async function handlePhoto(deps: Deps, person: Person, message: TgMessage
       return void (await deps.tg.send(chatId, failure(error)));
     }
     if (!draft) return;
-    // the only advance: the first photo is added at once
-    return startWithPhoto(deps, person, draft, photo.file_id, caption, albumOf(message));
+    // another photo sent at the same moment is still waiting for the advance to be chosen
+    if (draft.status === "choosing") return void (await deps.tg.send(chatId, liqWords.choosing));
+    // the only advance, or the draft another photo of this album has just opened: the photo is added at once
+    return addReceipt(deps, person, draft, photo.file_id, caption, albumOf(message));
   }
   if (draft.status === "choosing") return void (await deps.tg.send(chatId, liqWords.choosing));
   // a new receipt ends a half-done "add a picture" or "split"
@@ -436,11 +452,6 @@ async function attachPhoto(deps: Deps, person: Person, draft: LiqDraft, line: Li
     return void (await deps.tg.send(draft.chat_id, failure(error)));
   }
   await showCard(deps, person, await settle());
-}
-
-async function startWithPhoto(deps: Deps, person: Person, draft: LiqDraft, fileId: string, caption: string, album?: { groupId: string; messageId: number }) {
-  const first = draft.pending_file ?? fileId;
-  await addReceipt(deps, person, draft, first, draft.pending_file ? (draft.pending_caption ?? "") : caption, draft.pending_file ? undefined : album);
 }
 
 // /liquidate

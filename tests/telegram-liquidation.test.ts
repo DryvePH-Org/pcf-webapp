@@ -26,6 +26,7 @@ function world(options: { outstanding?: Outstanding[]; department?: string; read
     seq: 0,
     message: 500,
     read: options.read ?? "",
+    drafts: 0,
   };
   const outstanding = options.outstanding ?? [V1];
   const open = () => (state.draft?.open ? state.draft : null);
@@ -56,10 +57,12 @@ function world(options: { outstanding?: Outstanding[]; department?: string; read
         outstanding: async () => outstanding,
         openDraft: async () => open(),
         begin: async (input) => {
-          if (state.draft) state.draft.open = false;
+          // like the unique index on a chat's open draft: a draft already open is joined, never replaced
+          if (state.draft?.open) return { ...state.draft, joined: true };
           state.lines = [];
+          state.drafts++;
           state.draft = {
-            id: "dddddddd-0000-4000-8000-000000000001", chat_id: input.chatId, profile_id: input.profileId, voucher_id: input.voucherId,
+            id: `dddddddd-0000-4000-8000-${String(state.drafts).padStart(12, "0")}`, chat_id: input.chatId, profile_id: input.profileId, voucher_id: input.voucherId,
             liquidation_id: input.voucherId ? "eeeeeeee-0000-4000-8000-000000000001" : null, department: options.department ?? "Operations",
             status: input.voucherId ? "draft" : "choosing", edit_line: null, message_id: null, pending_file: input.pendingFile, pending_caption: input.pendingCaption, open: true,
           };
@@ -73,6 +76,8 @@ function world(options: { outstanding?: Outstanding[]; department?: string; read
         updateDraft: async (_id, patch) => patchDraft(patch),
         lines: async () => state.lines,
         addLine: async (input) => {
+          // like the database: a photo is only kept in the chat's open draft
+          if (!state.draft?.open || state.draft.id !== input.draftId) throw new Error(liqWords.closed);
           const line: LiqLine = { id: input.id, particulars: input.particulars, amount: input.amount, receipt_path: input.receiptPath, read_amount: null, reading: input.reading, extra_photos: [] };
           state.lines.push(line);
           return line;
@@ -164,6 +169,23 @@ describe("filing a liquidation in the chat", () => {
     expect(w.state.submitted[0].lines[0].receipt_path).toContain("eeeeeeee-0000-4000-8000-000000000001/");
     expect(w.state.notified).toEqual(["eeeeeeee-0000-4000-8000-000000000001"]);
     expect(w.last().text).toContain("Naipasa na ang liquidation");
+  });
+
+  it("photos sent together before any draft is open all land in the one draft (B-0074)", async () => {
+    const w = world({ read: "" });
+    const album = (id: number, caption?: string) =>
+      w.send({ message: { message_id: id, chat: { id: CHAT, type: "private" }, media_group_id: "album-1", caption, photo: [{ file_id: `f${id}`, width: 1280, height: 960 }] } } as Omit<TgUpdate, "update_id">);
+    await Promise.all([album(11, "parking 50"), album(12), album(13)]);
+    expect(w.state.draft!.open).toBe(true);
+    expect(w.state.lines).toHaveLength(3);
+    expect(w.state.uploads).toHaveLength(3);
+  });
+
+  it("photos sent together while the advance is not chosen yet: the others are told to wait", async () => {
+    const w = world({ outstanding: [V1, V2] });
+    await Promise.all([w.photo("gas 450"), w.photo("hose 300")]);
+    expect(w.state.draft!.status).toBe("choosing");
+    expect(w.state.sent.map((m) => m.text)).toContain(liqWords.choosing);
   });
 
   it("a second tap on Submit files nothing twice", async () => {
