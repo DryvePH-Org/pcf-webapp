@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { PcfLogo } from "@/components/layout/pcf-logo";
-import { PisoPet } from "@/components/piso/piso-pet";
+import { ChewyPet } from "@/components/chewy/chewy-pet";
 
 import { NavPills } from "@/components/layout/nav-pills";
 import { NotificationBell } from "@/components/layout/notification-bell";
@@ -77,8 +77,8 @@ export function SidebarNav({
         ))}
       </nav>
 
-      {/* Piso's floor: it lives here, just above you */}
-      <PisoPet role={user.role} badges={badges} className="mx-3 mt-2" />
+      {/* Chewy's floor: it lives here, just above you */}
+      <ChewyPet role={user.role} badges={badges} className="mx-3 mt-2" />
       <div className="border-t border-sidebar-border p-3">
         <UserMenu user={user} />
       </div>

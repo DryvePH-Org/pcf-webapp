@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Draws Chewy (Piso in the code), the PCF cat, orange and white, as chunky full-body pixel art: one strip of 20 x 20 frames per mood, in public/piso.
+"""Draws Chewy, the PCF cat, orange and white, as chunky full-body pixel art: one strip of 20 x 20 frames per mood, in public/chewy.
 
-Piso is built from parts (body, eyes, mouth, paws, tail, props), so every frame is a whole cat and only the part
-that moves changes between frames. The app plays a strip with CSS steps. Run: python3 scripts/draw-piso.py
+Chewy is built from parts (body, eyes, mouth, paws, tail, props), so every frame is a whole cat and only the part
+that moves changes between frames. The app plays a strip with CSS steps. Run: python3 scripts/draw-chewy.py
 """
 import json
 from pathlib import Path
@@ -152,7 +152,7 @@ PROPS = {
     "puff": shape(["x.x", ".x.", "x.x"], "-"),
     "fly_open": shape(["x.x", "xKx", "x.x"], "P"),
     "fly_shut": shape(["...", "xKx", "..."], "P"),
-    # a cardboard box Piso sits in: it covers the body from the chest down
+    # a cardboard box Chewy sits in: it covers the body from the chest down
     "box": shape(["bbbbbbbbbbbbbbbbb", "bBBBBBBBBBBBBBBBb", "bBBBBBBBBBBBBBBBb", "bBBBbbbbbbbbbBBBb", "bBBBBBBBBBBBBBBBb", "bBBBBBBBBBBBBBBBb", "bbbbbbbbbbbbbbbbb"], "b"),
 }
 
@@ -185,7 +185,7 @@ def loaf(extras=()):
     return img
 
 
-# Each mood: its frames and how long each frame shows (ms). The app reads public/piso/moods.json.
+# Each mood: its frames and how long each frame shows (ms). The app reads src/components/chewy/moods.json.
 MOODS = {
     # sitting: a slow tail swish and one blink; only the tail and eyelids move
     "idle": (300, [cat(), cat(), cat(), cat(tail="mid"), cat(tail="up"), cat(tail="up"), cat(tail="mid"), cat(), cat(), cat(eyes="closed"), cat(), cat()]),
@@ -241,22 +241,22 @@ MOODS = {
     # ah… ah… choo!
     "sneeze": (180, [cat(eyes="closed"), cat(eyes="closed", mouth="small", dy=-1), cat(eyes="closed", mouth="yawn", dy=-1),
                      cat(eyes="closed", mouth="small", extras=(("puff", 0, 2), ("puff", 16, 3))), cat(eyes="wide", extras=(("puff", 0, 1),)), cat(), cat()]),
-    # a butterfly flits past; Piso watches it, and has a go
+    # a butterfly flits past; Chewy watches it, and has a go
     "butterfly": (220, [cat(eyes="left", extras=(("fly_open", 1, 2),)), cat(eyes="left", extras=(("fly_shut", 4, 1),)), cat(eyes="up", extras=(("fly_open", 8, 0),)),
                         cat(eyes="right", tail="mid", extras=(("fly_shut", 12, 1),)), cat(eyes="right", tail="up", extras=(("fly_open", 16, 2),)),
                         cat(eyes="right", tail="up", wave="b", extras=(("fly_shut", 16, 0),)), cat(eyes="right", tail="mid", extras=(("fly_open", 13, 0),)),
                         cat(eyes="up", extras=(("fly_shut", 8, 0),)), cat(eyes="happy", extras=(("fly_open", 3, 1),)), cat(eyes="happy")]),
 }
 
-out = Path(__file__).resolve().parent.parent / "public" / "piso"
-for old in out.glob("piso-*.png"):
+out = Path(__file__).resolve().parent.parent / "public" / "chewy"
+for old in out.glob("chewy-*.png"):
     old.unlink()
 timing = {}
 for mood, (ms, frames) in MOODS.items():
     strip = Image.new("RGBA", (W * len(frames), H), (0, 0, 0, 0))
     for i, img in enumerate(frames):
         strip.paste(img, (i * W, 0))
-    strip.save(out / f"piso-{mood}.png")
+    strip.save(out / f"chewy-{mood}.png")
     timing[mood] = {"frames": len(frames), "ms": ms * len(frames)}
     print(mood, len(frames), "frames")
-(Path(__file__).resolve().parent.parent / "src" / "components" / "piso" / "moods.json").write_text(json.dumps(timing, indent=2) + "\n")
+(Path(__file__).resolve().parent.parent / "src" / "components" / "chewy" / "moods.json").write_text(json.dumps(timing, indent=2) + "\n")

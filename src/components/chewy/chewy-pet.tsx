@@ -7,29 +7,29 @@ import { FlowSteps, useFlowLang } from "@/components/dashboard/flow-card";
 import { ResponsiveDialog } from "@/components/shared/responsive-dialog";
 import type { NavIndicators } from "@/lib/nav-indicators";
 import type { Role } from "@/lib/permissions";
-import { pisoAsk, pisoHello, pisoHelps, pisoSays, type PisoState } from "@/lib/piso";
-import type { Quip, QuipMoment } from "@/lib/piso-quips";
+import { chewyAsk, chewyHello, chewyHelps, chewySays, type ChewyState } from "@/lib/chewy";
+import type { Quip, QuipMoment } from "@/lib/chewy-quips";
 import { isQuiet } from "@/lib/quiet-hours";
 import { cn } from "@/lib/utils";
 
-import { PISO_HAPPY_EVENT } from "./celebrate";
+import { CHEWY_HAPPY_EVENT } from "./celebrate";
 import MOODS from "./moods.json";
-import { Piso, moodMs, type PisoMood } from "./piso";
+import { Chewy, moodMs, type ChewyMood } from "./chewy";
 
-// Piso lives here: a strip of floor in the app's frame (the bottom of the sidebar, or the top bar on smaller screens).
+// Chewy lives here: a strip of floor in the app's frame (the bottom of the sidebar, or the top bar on smaller screens).
 // Left alone it potters about: strolls, looks around, yawns, licks a paw, bats a peso coin, chases a butterfly, sits
 // in a box. Now and then it says something in a little bubble. When something waits for you it sits up with a "!",
 // at night it naps, it hops when you finish something, a stroke (or a long press) makes it purr, and a tap gets a
 // heart and what it has to say.
 //
 // It is kept light: only timers, no frame loop; nothing runs while the tab is in the background or while this copy
-// of Piso is hidden (the sidebar on a phone, the top bar on a computer); the animation is CSS; the lines it says are
+// of Chewy is hidden (the sidebar on a phone, the top bar on a computer); the animation is CSS; the lines it says are
 // loaded the first time it speaks.
-const PISO_PX = 40;
-// the cat is called Chewy now (it was Piso): everyone meets it once more
+const CHEWY_PX = 40;
+// a new key since the cat was renamed from Chewy to Chewy, so everyone meets it once more
 const GREETED_KEY = "pcf:chewy-greeted";
-// what Piso does next when it is free, and how often (out of 100)
-const PASTIMES: [PisoMood, number][] = [
+// what Chewy does next when it is free, and how often (out of 100)
+const PASTIMES: [ChewyMood, number][] = [
   ["walk", 30], ["look", 10], ["groom", 10], ["play", 10], ["yawn", 8],
   ["butterfly", 10], ["box", 8], ["think", 5], ["sneeze", 5], ["dance", 4],
 ];
@@ -42,7 +42,7 @@ const STROKE_PX = 60;
 const HOLD_MS = 450;
 const PURR_AFTER_MS = 900;
 
-function pickPastime(): PisoMood {
+function pickPastime(): ChewyMood {
   let roll = Math.random() * 100;
   for (const [mood, weight] of PASTIMES) {
     roll -= weight;
@@ -51,7 +51,7 @@ function pickPastime(): PisoMood {
   return "walk";
 }
 
-function stateFrom(badges: NavIndicators, now: Date): PisoState {
+function stateFrom(badges: NavIndicators, now: Date): ChewyState {
   const busiest = Object.entries(badges).sort((a, b) => b[1].action - a[1].action)[0];
   return {
     waiting: Object.values(badges).reduce((sum, item) => sum + item.action, 0),
@@ -66,35 +66,35 @@ let preloaded = false;
 function preloadStrips() {
   if (preloaded) return;
   preloaded = true;
-  for (const mood of Object.keys(MOODS)) new Image().src = `/piso/piso-${mood}.png`;
+  for (const mood of Object.keys(MOODS)) new Image().src = `/chewy/chewy-${mood}.png`;
 }
 
-// what Piso says, and where: the middle of Piso and the room the bubble has, all measured from the left of the floor
+// what Chewy says, and where: the middle of Chewy and the room the bubble has, all measured from the left of the floor
 type Bubble = { text: string; center: number; min: number; max: number };
 
-export function PisoPet({ role, badges, bubble = "above", className }: { role: Role; badges: NavIndicators; bubble?: "above" | "below"; className?: string }) {
+export function ChewyPet({ role, badges, bubble = "above", className }: { role: Role; badges: NavIndicators; bubble?: "above" | "below"; className?: string }) {
   const lang = useFlowLang();
   const floor = useRef<HTMLDivElement>(null);
   const walker = useRef<HTMLDivElement>(null);
   const [x, setX] = useState(0);
   const [walkMs, setWalkMs] = useState(0);
   const [facingLeft, setFacingLeft] = useState(false);
-  // what Piso is busy with right now (a stroll, a yawn, a hop); null when it just sits
-  const [activity, setActivity] = useState<PisoMood | null>(null);
+  // what Chewy is busy with right now (a stroll, a yawn, a hop); null when it just sits
+  const [activity, setActivity] = useState<ChewyMood | null>(null);
   const [purring, setPurring] = useState(false);
   const [saying, setSaying] = useState<Bubble | null>(null);
   const [open, setOpen] = useState(false);
   const [flow, setFlow] = useState(false);
   const [now, setNow] = useState(() => new Date());
-  // false while the tab is in the background: Piso rests then, and so does the page
+  // false while the tab is in the background: Chewy rests then, and so does the page
   const [awake, setAwake] = useState(true);
 
   const state = stateFrom(badges, now);
-  const says = pisoSays(state, lang);
-  // something to say, or asleep: Piso stays put; otherwise it potters about now and then
+  const says = chewySays(state, lang);
+  // something to say, or asleep: Chewy stays put; otherwise it potters about now and then
   const settled = says.mood !== "idle";
-  const mood: PisoMood = purring ? "purr" : (activity ?? says.mood);
-  // only the copy of Piso on screen does anything (the other one is display: none)
+  const mood: ChewyMood = purring ? "purr" : (activity ?? says.mood);
+  // only the copy of Chewy on screen does anything (the other one is display: none)
   const shown = () => Boolean(floor.current?.offsetParent);
 
   // the clock decides when it is night
@@ -115,9 +115,9 @@ export function PisoPet({ role, badges, bubble = "above", className }: { role: R
     idle(preloadStrips);
   }, []);
 
-  // a short moment (a hop, a heart), then back to whatever Piso was doing
+  // a short moment (a hop, a heart), then back to whatever Chewy was doing
   const moment = useRef(0);
-  function play(next: PisoMood, ms: number) {
+  function play(next: ChewyMood, ms: number) {
     window.clearTimeout(moment.current);
     setActivity(next);
     moment.current = window.setTimeout(() => setActivity(null), ms);
@@ -125,22 +125,22 @@ export function PisoPet({ role, badges, bubble = "above", className }: { role: R
 
   // ---------------------------------------------------------------- the bubble
   const recent = useRef<string[]>([]);
-  const quips = useRef<typeof import("@/lib/piso-quips") | null>(null);
+  const quips = useRef<typeof import("@/lib/chewy-quips") | null>(null);
   const hush = useRef(0);
   async function speak(extra: Partial<QuipMoment> = {}) {
     const container = floor.current;
     const cat = walker.current;
     if (!container || !cat || !shown()) return;
-    quips.current ??= await import("@/lib/piso-quips");
+    quips.current ??= await import("@/lib/chewy-quips");
     const { pickQuip, quipText } = quips.current;
     const quip: Quip = pickQuip({ now: new Date(), role, waiting: state.waiting, night: state.night, ...extra }, recent.current);
     recent.current = [quip.en, ...recent.current].slice(0, 12);
-    // over Piso in the sidebar and kept inside it; under Piso on a phone and kept inside the screen
+    // over Chewy in the sidebar and kept inside it; under Chewy on a phone and kept inside the screen
     const box = container.getBoundingClientRect();
-    const piso = cat.getBoundingClientRect();
+    const chewy = cat.getBoundingClientRect();
     const gutter = 12;
     const [min, max] = bubble === "above" ? [box.left, box.right] : [gutter, window.innerWidth - gutter];
-    setSaying({ text: quipText(quip, lang), center: piso.left + piso.width / 2 - box.left, min: min - box.left, max: max - box.left });
+    setSaying({ text: quipText(quip, lang), center: chewy.left + chewy.width / 2 - box.left, min: min - box.left, max: max - box.left });
     if (quip.mood && !extra.petted && !purring) play(quip.mood, Math.max(moodMs(quip.mood), 1500));
     window.clearTimeout(hush.current);
     hush.current = window.setTimeout(() => setSaying(null), BUBBLE_MS);
@@ -152,7 +152,7 @@ export function PisoPet({ role, badges, bubble = "above", className }: { role: R
     speakNow.current = speak;
   });
 
-  // the bubble is placed once its width is known: centred on Piso, inside its room, the arrow pointing at Piso
+  // the bubble is placed once its width is known: centred on Chewy, inside its room, the arrow pointing at Chewy
   const bubbleEl = useRef<HTMLDivElement>(null);
   const arrowEl = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
@@ -164,7 +164,7 @@ export function PisoPet({ role, badges, bubble = "above", className }: { role: R
     arrowEl.current.style.left = `${Math.min(Math.max(saying.center - left, 12), width - 12) - 4}px`;
   }, [saying]);
 
-  // now and then, very randomly, Piso says something (rarer at night, never while the menu is open)
+  // now and then, very randomly, Chewy says something (rarer at night, never while the menu is open)
   useEffect(() => {
     if (!awake || open) return;
     let timer = window.setTimeout(function chatter() {
@@ -186,8 +186,8 @@ export function PisoPet({ role, badges, bubble = "above", className }: { role: R
       play("happy", 1800);
       if (Math.random() < 0.5) void speakNow.current({ cheered: true });
     };
-    window.addEventListener(PISO_HAPPY_EVENT, hop);
-    return () => window.removeEventListener(PISO_HAPPY_EVENT, hop);
+    window.addEventListener(CHEWY_HAPPY_EVENT, hop);
+    return () => window.removeEventListener(CHEWY_HAPPY_EVENT, hop);
   }, []);
 
   // ---------------------------------------------------------------- petting
@@ -240,9 +240,9 @@ export function PisoPet({ role, badges, bubble = "above", className }: { role: R
     }
   }
 
-  // the floor can shrink (a phone turned, a window narrowed): Piso stays on it
+  // the floor can shrink (a phone turned, a window narrowed): Chewy stays on it
   useEffect(() => {
-    const keep = () => setX((at) => Math.min(at, Math.max(0, (floor.current?.clientWidth ?? 0) - PISO_PX)));
+    const keep = () => setX((at) => Math.min(at, Math.max(0, (floor.current?.clientWidth ?? 0) - CHEWY_PX)));
     const watcher = new ResizeObserver(keep);
     if (floor.current) watcher.observe(floor.current);
     return () => watcher.disconnect();
@@ -258,7 +258,7 @@ export function PisoPet({ role, badges, bubble = "above", className }: { role: R
     const next = () => {
       if (!shown()) return sit();
       const pastime = pickPastime();
-      const room = Math.max(0, (floor.current?.clientWidth ?? 0) - PISO_PX);
+      const room = Math.max(0, (floor.current?.clientWidth ?? 0) - CHEWY_PX);
       if (pastime === "walk" && room >= 12) {
         setX((from) => {
           const to = Math.round(Math.random() * room);
@@ -274,7 +274,7 @@ export function PisoPet({ role, badges, bubble = "above", className }: { role: R
         });
         return;
       }
-      const busy: PisoMood = pastime === "walk" ? "look" : pastime;
+      const busy: ChewyMood = pastime === "walk" ? "look" : pastime;
       setActivity(busy);
       timer = window.setTimeout(() => {
         setActivity(null);
@@ -289,13 +289,13 @@ export function PisoPet({ role, badges, bubble = "above", className }: { role: R
     };
   }, [awake, settled, open, purring]);
 
-  // the first time someone opens the app on this device, Piso says hello and introduces itself
+  // the first time someone opens the app on this device, Chewy says hello and introduces itself
   useEffect(() => {
     let met = true;
     try {
       met = window.localStorage.getItem(GREETED_KEY) === "1";
     } catch {
-      // without storage Piso does not insist
+      // without storage Chewy does not insist
     }
     if (met || !floor.current?.offsetParent) return;
     const timer = window.setTimeout(() => {
@@ -330,16 +330,16 @@ export function PisoPet({ role, badges, bubble = "above", className }: { role: R
   const chip = "inline-flex min-h-8 items-center rounded-full border px-3 text-xs font-medium hover:bg-muted";
   const bubbleText = (
     <>
-      <p className="font-semibold">{pisoHello(lang)}</p>
+      <p className="font-semibold">{chewyHello(lang)}</p>
       <p className="mt-1 text-muted-foreground">{says.text}</p>
       {says.link ? (
         <Link href={says.link.href} onClick={() => setOpen(false)} className="tap-link mt-1 inline-block font-semibold underline underline-offset-4">
           {says.link.label}
         </Link>
       ) : null}
-      <p className="mt-3 font-medium">{pisoAsk(lang)}</p>
+      <p className="mt-3 font-medium">{chewyAsk(lang)}</p>
       <div className="mt-1.5 flex flex-wrap gap-1.5">
-        {pisoHelps(role, lang).map((help) => (
+        {chewyHelps(role, lang).map((help) => (
           <Link key={help.href} href={help.href} onClick={() => setOpen(false)} className={chip}>
             {help.label}
           </Link>
@@ -385,10 +385,10 @@ export function PisoPet({ role, badges, bubble = "above", className }: { role: R
           aria-expanded={open}
           aria-label={lang === "en" ? "Chewy, your petty cat assistant" : "Si Chewy, ang petty cat assistant mo"}
           title={lang === "en" ? "Chewy. Tap to talk, stroke to pet" : "Si Chewy. I-tap para kausapin, haplusin para alagaan"}
-          // a finger on Piso pets it; it does not scroll or select the page
+          // a finger on Chewy pets it; it does not scroll or select the page
           className="block touch-none select-none rounded-md outline-none [-webkit-touch-callout:none] focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <Piso mood={mood} flip={facingLeft && mood === "walk"} decorative />
+          <Chewy mood={mood} flip={facingLeft && mood === "walk"} decorative />
         </button>
       </div>
 
@@ -420,7 +420,7 @@ export function PisoPet({ role, badges, bubble = "above", className }: { role: R
           aria-label="Chewy"
           className={cn(
             "z-50 rounded-2xl border bg-popover p-3 text-sm text-popover-foreground shadow-lg",
-            // in the sidebar the bubble spans the floor above Piso; in the top bar it drops below, across the screen
+            // in the sidebar the bubble spans the floor above Chewy; in the top bar it drops below, across the screen
             bubble === "above" ? "absolute -inset-x-1 bottom-full mb-2" : "fixed inset-x-4 top-[calc(3.5rem+env(safe-area-inset-top)+0.5rem)] mx-auto max-w-sm",
           )}
         >

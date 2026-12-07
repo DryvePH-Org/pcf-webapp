@@ -51,7 +51,7 @@ export function LangToggle() {
 }
 
 // The person's own part of the flow at a glance, in English or Tagalog (the choice is remembered on this device).
-// Piso's "How it works" button opens it.
+// Chewy's "How it works" button opens it.
 export function FlowSteps({ role, current = null }: { role: Role; current?: number | null }) {
   const lang = useFlowLang();
   const flow = ROLE_FLOW[role];

@@ -1,24 +1,24 @@
-import type { PisoMood } from "@/components/piso/piso";
+import type { ChewyMood } from "@/components/chewy/chewy";
 import type { Lang } from "@/lib/flow-text";
 import type { Role } from "@/lib/permissions";
 
-// What Chewy (the cat, Piso in the code) says: who it is, what is waiting for this person right now, and how it can help.
-export type PisoState = {
+// What Chewy says: who it is, what is waiting for this person right now, and how it can help.
+export type ChewyState = {
   // things only this person can move on (the same counts as the menu badges), and the page with the most of them
   waiting: number;
   waitingHref: string | null;
   // a requester whose cash is out and whose receipts are not in yet
   receiptsDue: boolean;
-  // 9 pm to 7 am in Manila: Piso naps when nothing waits
+  // 9 pm to 7 am in Manila: Chewy naps when nothing waits
   night: boolean;
 };
 
-export const pisoHello = (lang: Lang) =>
+export const chewyHello = (lang: Lang) =>
   lang === "en" ? "Hi! I'm Chewy, your petty cat assistant." : "Hi! Ako si Chewy, ang petty cat assistant mo.";
 
-export const pisoAsk = (lang: Lang) => (lang === "en" ? "How can I help you?" : "Paano kita matutulungan?");
+export const chewyAsk = (lang: Lang) => (lang === "en" ? "How can I help you?" : "Paano kita matutulungan?");
 
-export function pisoSays(state: PisoState, lang: Lang): { mood: PisoMood; text: string; link: { href: string; label: string } | null } {
+export function chewySays(state: ChewyState, lang: Lang): { mood: ChewyMood; text: string; link: { href: string; label: string } | null } {
   const en = lang === "en";
   if (state.receiptsDue) {
     return {
@@ -38,7 +38,7 @@ export function pisoSays(state: PisoState, lang: Lang): { mood: PisoMood; text: 
 }
 
 // The shortcuts under "How can I help you?": the things this person does most, in their words.
-export function pisoHelps(role: Role, lang: Lang): { href: string; label: string }[] {
+export function chewyHelps(role: Role, lang: Lang): { href: string; label: string }[] {
   const en = lang === "en";
   const ask = { href: "/requests/new", label: en ? "Ask for a budget" : "Humingi ng budget" };
   const liquidate = { href: "/liquidations", label: en ? "Liquidate my cash" : "Mag-liquidate" };

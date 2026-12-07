@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { celebrate } from "@/components/piso/celebrate";
+import { celebrate } from "@/components/chewy/celebrate";
 
 import { approveLiquidationWithoutSheet } from "@/actions/liquidations";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";

@@ -1,9 +1,9 @@
 import type { LucideIcon } from "lucide-react";
 
-import { Piso } from "@/components/piso/piso";
+import { Chewy } from "@/components/chewy/chewy";
 import { Card } from "@/components/ui/card";
 
-// Nothing here yet: Piso naps where the list would be. The page's own icon is kept for the reader.
+// Nothing here yet: Chewy naps where the list would be. The page's own icon is kept for the reader.
 export function EmptyState({
   icon: Icon,
   title,
@@ -16,7 +16,7 @@ export function EmptyState({
   return (
     <Card className="border border-dashed border-border bg-card/50 ring-0">
       <div className="flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
-        <Piso mood="sleepy" decorative className="size-20" />
+        <Chewy mood="sleepy" decorative className="size-20" />
         <div className="space-y-1">
           <p className="flex items-center justify-center gap-1.5 text-sm font-medium">
             <Icon className="size-4 text-muted-foreground" aria-hidden />

@@ -1,6 +1,6 @@
 'use client';
 import { toast } from 'sonner';
-import { celebrate } from "@/components/piso/celebrate";
+import { celebrate } from "@/components/chewy/celebrate";
 import { useState } from 'react';
 import { usePending } from '@/lib/use-single-flight';
 import { useRouter } from 'next/navigation';

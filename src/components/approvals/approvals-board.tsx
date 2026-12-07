@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CircleCheck, ExternalLink, Flag, Undo2 } from "lucide-react";
 import { toast } from "sonner";
-import { celebrate } from "@/components/piso/celebrate";
+import { celebrate } from "@/components/chewy/celebrate";
 
 import { approveVoucher, flagVoucher, returnVoucher } from "@/actions/vouchers";
 import type { ApprovalItem } from "@/components/approvals/types";

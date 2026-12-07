@@ -1,7 +1,7 @@
 """Generate the app icons and logo: Chewy's face, light orange and white, as 32 x 32 pixel art.
 
 Every icon is this one grid scaled up by whole pixels (nearest neighbour), so it stays sharp at any size; the 16 px
-favicon is the one size made smaller. The same cat walks about the app (scripts/draw-piso.py).
+favicon is the one size made smaller. The same cat walks about the app (scripts/draw-chewy.py).
 Run with: python3 scripts/generate-icons.py
 """
 

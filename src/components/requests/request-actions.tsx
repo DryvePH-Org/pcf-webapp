@@ -5,7 +5,7 @@ import { useId, useState } from "react";
 import { usePending } from "@/lib/use-single-flight";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { celebrate } from "@/components/piso/celebrate";
+import { celebrate } from "@/components/chewy/celebrate";
 import { approveAndReleaseRequest, approveRequestAsApprover, cancelBudgetRequest, editBudgetRequest, reviewBudgetRequest } from "@/actions/budget-requests";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

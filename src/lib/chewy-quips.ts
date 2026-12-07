@@ -1,11 +1,11 @@
-import type { PisoMood } from "@/components/piso/piso";
+import type { ChewyMood } from "@/components/chewy/chewy";
 import type { Lang } from "@/lib/flow-text";
 import type { Role } from "@/lib/permissions";
 
-// What Piso says on its own, now and then, in a little bubble: chatter, not instructions (what needs doing is in the
-// menu a tap opens). A line can come with something to do (a wave, a wink). This file is loaded only when Piso first
+// What Chewy says on its own, now and then, in a little bubble: chatter, not instructions (what needs doing is in the
+// menu a tap opens). A line can come with something to do (a wave, a wink). This file is loaded only when Chewy first
 // speaks, so it adds nothing to the first load of a page.
-export type Quip = { en: string; tl: string; mood?: PisoMood };
+export type Quip = { en: string; tl: string; mood?: ChewyMood };
 
 export type QuipMoment = {
   now: Date;
@@ -13,7 +13,7 @@ export type QuipMoment = {
   // things only this person can move on (the menu badges)
   waiting: number;
   night: boolean;
-  // Piso was just petted
+  // Chewy was just petted
   petted?: boolean;
   // something was just finished in the app (cash released, a liquidation filed)
   cheered?: boolean;

@@ -5,7 +5,7 @@ import { useGuardedTransition } from "@/lib/use-single-flight";
 import { useRouter } from "next/navigation";
 import { CircleCheck, Lock, Send, XCircle } from "lucide-react";
 import { toast } from "sonner";
-import { celebrate } from "@/components/piso/celebrate";
+import { celebrate } from "@/components/chewy/celebrate";
 
 import {
   approveReplenishment,

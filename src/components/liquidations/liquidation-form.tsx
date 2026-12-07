@@ -9,7 +9,7 @@ import { usePending } from "@/lib/use-single-flight";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { celebrate } from "@/components/piso/celebrate";
+import { celebrate } from "@/components/chewy/celebrate";
 import { saveLiquidation } from "@/actions/liquidations";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ActionBar } from "@/components/shared/action-bar";
