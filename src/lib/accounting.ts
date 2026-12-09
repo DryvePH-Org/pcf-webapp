@@ -112,7 +112,7 @@ export function normalizeAccountingFilters(
       .slice(0, field === "q" ? 150 : 300);
   if (
     filters.book &&
-    !["operations", "buying", "selling", "lmr", "dryve"].includes(filters.book) &&
+    !["operations", "buying", "selling", "lmr", "dryve", "docs", "admin_bank"].includes(filters.book) &&
     !/^fund:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(filters.book)
   )
     error = "Choose an available workbook.";

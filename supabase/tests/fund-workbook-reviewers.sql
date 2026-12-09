@@ -18,7 +18,7 @@ insert into fund_custodians(fund_id,custodian_id) values
 ('99000000-0000-4000-8000-000000000010','99000000-0000-4000-8000-000000000002');
 -- a workbook assigned to the first custodian
 update sheet_workbooks set enabled=true,custodian_id='99000000-0000-4000-8000-000000000001',fund_id='99000000-0000-4000-8000-000000000010',
-  catalog='[{"sheetId":1,"title":"T","expenseTags":["MEALS","FUEL"]}]'::jsonb,active_sheet_id=1 where id='selling';
+  catalog='[{"sheetId":1,"title":"T","expenseTags":["MEALS","FUEL"]}]'::jsonb,active_sheet_id=1 where id='lmr';
 
 do $$
 declare tags text[];

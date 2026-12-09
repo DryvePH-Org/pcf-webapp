@@ -2,7 +2,7 @@
 // spreadsheet: every bot has its own webhook URL and secret (server settings),
 // and the database enforces the same list (grokbot_target in migration phase 42).
 // Adding a sheet means adding it here AND in that SQL function, on purpose.
-export type GrokbotBook = "buying" | "dryve" | "operations";
+export type GrokbotBook = "buying" | "dryve" | "operations" | "docs" | "admin_bank" | "selling";
 
 export type GrokbotTarget = {
   book: GrokbotBook;
@@ -56,6 +56,36 @@ export const GROKBOT_TARGETS = {
     env: { url: "GROKBOT_OPERATIONS_WEBHOOK_URL", secret: "GROKBOT_OPERATIONS_WEBHOOK_SECRET" },
     routine: "docs/GROKBOT_OPERATIONS_ROUTINE.md",
     layout: { companies: [], extraChecks: ["input_vat_preserved"], skippedChecks: [], markerAmountColumn: 12, minSnapshotRows: 60 },
+  },
+  // MAD PCF - DOCS (Hannah Libres). One continuous tab; same B:O columns as Operations.
+  docs: {
+    book: "docs",
+    spreadsheet_id: "187vEl_ooBUpCFX1cS-Mv71e8fxw2iX_yoQRWwn4tDhs",
+    sheet_id: 178942171,
+    sheet_title: "PCF REPLENISHMENT #1",
+    env: { url: "GROKBOT_DOCS_WEBHOOK_URL", secret: "GROKBOT_DOCS_WEBHOOK_SECRET" },
+    routine: "docs/GROKBOT_DOCS_ROUTINE.md",
+    layout: { companies: [], extraChecks: ["input_vat_preserved"], skippedChecks: [], markerAmountColumn: 12, minSnapshotRows: 95 },
+  },
+  // MAD PCF - ADMIN & BANK (Elli Garcia). A copy of the DOCS template, so its tab has the same numeric ID in another spreadsheet.
+  admin_bank: {
+    book: "admin_bank",
+    spreadsheet_id: "1TLF8ww0Fq91KbZOMvVyVfpc1ZpOStFmVDejZxMKARWo",
+    sheet_id: 178942171,
+    sheet_title: "PCF REPLENISHMENT #1",
+    env: { url: "GROKBOT_ADMIN_BANK_WEBHOOK_URL", secret: "GROKBOT_ADMIN_BANK_WEBHOOK_SECRET" },
+    routine: "docs/GROKBOT_ADMIN_BANK_ROUTINE.md",
+    layout: { companies: [], extraChecks: ["input_vat_preserved"], skippedChecks: [], markerAmountColumn: 12, minSnapshotRows: 96 },
+  },
+  // MAD PCF - SELLING (Sweet Yapit). Columns A:M with no voucher column: the voucher number leads PARTICULARS as "[SEL-0001] ...".
+  selling: {
+    book: "selling",
+    spreadsheet_id: "1z1T0-G2bQeB6guIiJbkPQiOGw78-LFxDzplBMcCiqQ4",
+    sheet_id: 1264318836,
+    sheet_title: "REPLENISHMENT#15 - DECEMBER 2026",
+    env: { url: "GROKBOT_SELLING_WEBHOOK_URL", secret: "GROKBOT_SELLING_WEBHOOK_SECRET" },
+    routine: "docs/GROKBOT_SELLING_ROUTINE.md",
+    layout: { companies: [], extraChecks: ["input_vat_preserved"], skippedChecks: [], markerAmountColumn: 10, minSnapshotRows: 101 },
   },
 } as const satisfies Record<GrokbotBook, GrokbotTarget>;
 

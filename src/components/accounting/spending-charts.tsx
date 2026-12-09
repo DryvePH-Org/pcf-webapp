@@ -21,6 +21,8 @@ const workbookColors: Record<string, string> = {
   selling: "bg-emerald-500",
   lmr: "bg-amber-500",
   dryve: "bg-cyan-500",
+  docs: "bg-rose-500",
+  admin_bank: "bg-sky-500",
 };
 export function SpendingCharts({
   report,

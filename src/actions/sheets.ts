@@ -7,7 +7,7 @@ import type { SheetsDatabase } from '@/lib/sheets/types';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { safeDbMessage } from '@/lib/db-error';
 import { CLOSED_BOOK_MESSAGE, isBookOpen } from '@/lib/sheets/open-books';
-const assignment=z.object({id:z.enum(['operations','buying','selling','lmr','dryve']),custodian:z.uuid().nullable(),fund:z.uuid().nullable(),sheet:z.number().int().nonnegative().nullable(),enabled:z.boolean()});
+const assignment=z.object({id:z.enum(['operations','buying','selling','lmr','dryve','docs','admin_bank']),custodian:z.uuid().nullable(),fund:z.uuid().nullable(),sheet:z.number().int().nonnegative().nullable(),enabled:z.boolean()});
 export async function configureWorkbook(input:z.input<typeof assignment>) {
  const user=await getCurrentUser();if(!user||!['admin','accounting'].includes(user.role))return {ok:false,error:'Accounting access required.'};
  const parsed=assignment.safeParse(input);if(!parsed.success)return {ok:false,error:'Check the assignment.'};

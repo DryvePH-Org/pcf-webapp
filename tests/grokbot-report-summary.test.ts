@@ -45,8 +45,8 @@ describe('summarizeReport', () => {
 });
 
 describe('open workbooks', () => {
-  it('opens only the workbooks that have their own Grokbot (MAD Buying and DRYVE)', () => {
-    for (const id of ['buying', 'dryve', 'operations']) expect(isBookOpen(id)).toBe(true);
-    for (const id of ['selling', 'lmr', '']) expect(isBookOpen(id)).toBe(false);
+  it('opens only the workbooks that have their own Grokbot', () => {
+    for (const id of ['buying', 'dryve', 'operations', 'docs', 'admin_bank', 'selling']) expect(isBookOpen(id)).toBe(true);
+    for (const id of ['lmr', '']) expect(isBookOpen(id)).toBe(false);
   });
 });

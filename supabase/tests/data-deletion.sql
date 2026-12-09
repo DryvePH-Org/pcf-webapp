@@ -40,7 +40,7 @@ do $$ declare p jsonb; op uuid; denied boolean:=false; begin
  assert (select count(*) from funds)=0,'reset removes funds';
  assert (select count(*) from categories)=0,'reset removes categories';
  assert (select count(*) from profiles)=2,'accounts preserved';
- assert (select count(*) from sheet_workbooks)=5,'workbooks preserved';
+ assert (select count(*) from sheet_workbooks)=7,'workbooks preserved';
  assert exists(select 1 from audit_log where entity_type='data_deletion'),'deletion audit retained';
 end $$;
 rollback;

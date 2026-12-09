@@ -5,6 +5,8 @@ const text = (cell?: Cell) =>
     .toUpperCase();
 /** The cash-ledger subtotal can be unlabeled (Dryve) or use a singular label.
  * Prefer its self-bounded SUM in OUT over a later cash-on-hand summary label.
+ * The MAD Docs and Admin & Bank sheets end the ledger with a plain "TOTAL" in the IN column beside a
+ * per-cycle sum in OUT (N87 `=sum(N31:N40)`), which is not self-bounded.
  */
 export function findLedgerBoundary(
   grid: Cell[][],
@@ -32,7 +34,8 @@ export function findLedgerBoundary(
   const labelled = grid.findIndex(
     (row, index) =>
       index > header &&
-      row.some((cell) => /^TOTAL DISBURSEMENTS?$/.test(text(cell))),
+      (row.some((cell) => /^TOTAL DISBURSEMENTS?$/.test(text(cell))) ||
+        (out > 0 && text(row[out - 1]) === "TOTAL")),
   );
   if (labelled >= 0) return labelled;
   return grid.findIndex(
