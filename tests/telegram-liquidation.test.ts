@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { handleUpdate, type Deps, type Markup, type Person, type TgUpdate } from "@/lib/telegram/flow";
-import { liqWords, parseParts, pickPhoto, splitCaption, type LiqDraft, type LiqLine, type Outstanding } from "@/lib/telegram/liquidation-flow";
+import { autoFileLiquidations, liqWords, parseParts, pickPhoto, splitCaption, type LiqDeps, type LiqDraft, type LiqLine, type Outstanding } from "@/lib/telegram/liquidation-flow";
 
 const CHAT = 2002;
 const PERSON: Person = { id: "22222222-0000-4000-8000-000000000001", name: "Pedro Reyes" };
@@ -12,7 +12,7 @@ const V2: Outstanding = { voucher_id: "bbbb2222-0000-4000-8000-000000000002", pc
 
 type Sent = { text: string; markup?: Markup; id: number; seq: number };
 
-function world(options: { outstanding?: Outstanding[]; department?: string; read?: string; submitFails?: string } = {}) {
+function world(options: { outstanding?: Outstanding[]; department?: string; read?: string; submitFails?: string; auto?: boolean } = {}) {
   const state = {
     seen: new Set<number>(),
     draft: null as (LiqDraft & { open: boolean; claimed?: boolean }) | null,
@@ -78,7 +78,7 @@ function world(options: { outstanding?: Outstanding[]; department?: string; read
         addLine: async (input) => {
           // like the database: a photo is only kept in the chat's open draft
           if (!state.draft?.open || state.draft.id !== input.draftId) throw new Error(liqWords.closed);
-          const line: LiqLine = { id: input.id, particulars: input.particulars, amount: input.amount, receipt_path: input.receiptPath, read_amount: null, reading: input.reading, extra_photos: [] };
+          const line: LiqLine = { id: input.id, particulars: input.particulars, amount: input.amount, receipt_path: input.receiptPath, read_amount: null, reading: input.reading, extra_photos: [], media_group_id: input.mediaGroupId ?? null, message_id: input.messageId ?? null };
           state.lines.push(line);
           return line;
         },
@@ -122,6 +122,22 @@ function world(options: { outstanding?: Outstanding[]; department?: string; read
       },
     },
   };
+  if (options.auto) {
+    const groups = new Map<string, { media_group_id: string; caption: string; caption_message_id: number | null }>();
+    const auto: NonNullable<LiqDeps["auto"]> = {
+      touch: async () => undefined,
+      joinGroup: async (_d, id) => (groups.has(id) ? false : (groups.set(id, { media_group_id: id, caption: "", caption_message_id: null }), true)),
+      saveGroupCaption: async (_d, id, caption, messageId) => void groups.set(id, { media_group_id: id, caption, caption_message_id: messageId }),
+      groups: async () => [...groups.values()],
+      due: async () => (state.draft?.open ? [state.draft] : []),
+      readStored: async () => state.read,
+      markFiled: async () => undefined,
+      markAsked: async () => undefined,
+      undo: async () => undefined,
+    };
+    deps.liq.auto = auto;
+    deps.store.profileOf = async () => PERSON;
+  }
   let n = 1;
   const send = (update: Omit<TgUpdate, "update_id">) => handleUpdate({ update_id: n++, ...update } as TgUpdate, deps);
   const chat = { id: CHAT, type: "private" };
@@ -179,6 +195,19 @@ describe("filing a liquidation in the chat", () => {
     expect(w.state.draft!.open).toBe(true);
     expect(w.state.lines).toHaveLength(3);
     expect(w.state.uploads).toHaveLength(3);
+  });
+
+  it("an album of three with one caption, sent before any draft is open, is filed with all three receipts", async () => {
+    const w = world({ auto: true });
+    const album = (id: number, caption?: string) =>
+      w.send({ message: { message_id: id, chat: { id: CHAT, type: "private" }, media_group_id: "album-2", caption, photo: [{ file_id: `f${id}`, width: 1280, height: 960 }] } } as Omit<TgUpdate, "update_id">);
+    await Promise.all([album(21, "parking 60, gas 200, toll 40"), album(22), album(23)]);
+    expect(w.state.sent.filter((m) => m.text === liqWords.albumReceived)).toHaveLength(1);
+    expect(await autoFileLiquidations(w.deps)).toEqual({ filed: 1, asked: 0 });
+    expect(w.state.submitted).toHaveLength(1);
+    // each photo gets its own part of the caption, in the order the photos were sent
+    const byPhoto = [...w.state.submitted[0].lines].sort((a, b) => (a.message_id ?? 0) - (b.message_id ?? 0));
+    expect(byPhoto.map((l) => [l.message_id, l.particulars, l.amount])).toEqual([[21, "parking", 60], [22, "gas", 200], [23, "toll", 40]]);
   });
 
   it("photos sent together while the advance is not chosen yet: the others are told to wait", async () => {
