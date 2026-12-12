@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { PcfLogo } from "@/components/layout/pcf-logo";
 import { ChewyPet } from "@/components/chewy/chewy-pet";
+import { PetProvider } from "@/components/chewy/pet-context";
 
 import { NotificationBell } from "@/components/layout/notification-bell";
 import { BottomTabBar } from "@/components/layout/bottom-tab-bar";
@@ -14,13 +15,14 @@ import { markNavSeen, refreshNavIndicators } from "@/actions/nav-indicators";
 import { mobileNavFor, navGroupsFor } from "@/lib/navigation";
 import type { NavIndicators } from "@/lib/nav-indicators";
 import type { Role } from "@/lib/permissions";
+import type { PetSettings } from "@/lib/pet";
 
 export function AppShell({
   user,
   badges: pendingBadges,
   children,
 }: {
-  user: { full_name: string; role: Role };
+  user: { full_name: string; role: Role; pet: PetSettings };
   // arrives after the page has started to show; empty until then
   badges?: Promise<NavIndicators>;
   children: React.ReactNode;
@@ -68,6 +70,7 @@ export function AppShell({
   const { primary, overflow } = mobileNavFor(user.role);
 
   return (
+    <PetProvider initial={user.pet}>
     <div className="min-h-svh bg-background">
       <SidebarNav groups={groups} user={user} badges={badges} />
 
@@ -96,5 +99,6 @@ export function AppShell({
 
       <BottomTabBar primary={primary} overflow={overflow} badges={badges} />
     </div>
+    </PetProvider>
   );
 }

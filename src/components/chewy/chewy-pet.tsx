@@ -10,11 +10,14 @@ import type { Role } from "@/lib/permissions";
 import { chewyAsk, chewyHello, chewyHelps, chewySays, type ChewyState } from "@/lib/chewy";
 import type { Quip, QuipMoment } from "@/lib/chewy-quips";
 import { isQuiet } from "@/lib/quiet-hours";
+import type { PetSettings } from "@/lib/pet";
+import { stripUrl } from "@/lib/pet-colors";
 import { cn } from "@/lib/utils";
 
 import { CHEWY_HAPPY_EVENT } from "./celebrate";
 import MOODS from "./moods.json";
 import { Chewy, moodMs, type ChewyMood } from "./chewy";
+import { usePet } from "./pet-context";
 
 // Chewy lives here: a strip of floor in the app's frame (the bottom of the sidebar, or the top bar on smaller screens).
 // Left alone it potters about: strolls, looks around, yawns, licks a paw, bats a peso coin, chases a butterfly, sits
@@ -25,14 +28,20 @@ import { Chewy, moodMs, type ChewyMood } from "./chewy";
 // It is kept light: only timers, no frame loop; nothing runs while the tab is in the background or while this copy
 // of Chewy is hidden (the sidebar on a phone, the top bar on a computer); the animation is CSS; the lines it says are
 // loaded the first time it speaks.
+// 40 pixels, or 80 for a big pet in the side menu
 const CHEWY_PX = 40;
 // a new key since the cat was renamed from Chewy to Chewy, so everyone meets it once more
 const GREETED_KEY = "pcf:chewy-greeted";
-// what Chewy does next when it is free, and how often (out of 100)
+// what Chewy does next when it is free, and how often (weights; the owner can switch moves off)
 const PASTIMES: [ChewyMood, number][] = [
   ["walk", 30], ["look", 10], ["groom", 10], ["play", 10], ["yawn", 8],
   ["butterfly", 10], ["box", 8], ["think", 5], ["sneeze", 5], ["dance", 4],
+  ["stretch", 6], ["rollover", 4], ["chase", 4], ["jump", 4], ["snack", 4], ["count", 5], ["peek", 3],
 ];
+// how long it sits between moves, by its owner's choice of energy
+const SIT_FOR = { calm: 2.2, normal: 1, playful: 0.45 } as const;
+// how long between bubbles, by its owner's choice of chattiness
+const TALK_EVERY = { often: 0.4, sometimes: 1, never: Infinity } as const;
 // how long a bubble stays, and the quiet between bubbles (very random on purpose)
 const BUBBLE_MS = 5500;
 const firstBubbleIn = () => 20_000 + Math.random() * 40_000;
@@ -42,14 +51,20 @@ const STROKE_PX = 60;
 const HOLD_MS = 450;
 const PURR_AFTER_MS = 900;
 
-function pickPastime(): ChewyMood {
-  let roll = Math.random() * 100;
-  for (const [mood, weight] of PASTIMES) {
-    roll -= weight;
-    if (roll < 0) return mood;
+// a move the owner has left on, or null when every one is off (then it just sits)
+export function pickPastime(off: readonly string[], roll = Math.random()): ChewyMood | null {
+  const allowed = PASTIMES.filter(([mood]) => !off.includes(mood));
+  const total = allowed.reduce((sum, [, weight]) => sum + weight, 0);
+  let left = roll * total;
+  for (const [mood, weight] of allowed) {
+    left -= weight;
+    if (left < 0) return mood;
   }
-  return "walk";
+  return allowed.at(-1)?.[0] ?? null;
 }
+
+// two ways to nap; one a night, the same all night
+const napFor = (now: Date): ChewyMood => (now.getDate() % 2 ? "curl" : "sleepy");
 
 function stateFrom(badges: NavIndicators, now: Date): ChewyState {
   const busiest = Object.entries(badges).sort((a, b) => b[1].action - a[1].action)[0];
@@ -61,19 +76,26 @@ function stateFrom(badges: NavIndicators, now: Date): ChewyState {
   };
 }
 
-// Every strip downloaded once, while the browser is idle, so a new mood never shows an empty frame on first use.
-let preloaded = false;
-function preloadStrips() {
-  if (preloaded) return;
-  preloaded = true;
-  for (const mood of Object.keys(MOODS)) new Image().src = `/chewy/chewy-${mood}.png`;
+// Every strip of this pet downloaded once, while the browser is idle, so a new mood never shows an empty frame.
+const preloaded = new Set<string>();
+function preloadStrips(species: PetSettings["species"]) {
+  if (preloaded.has(species)) return;
+  preloaded.add(species);
+  for (const mood of Object.keys(MOODS)) new Image().src = stripUrl(mood, species);
 }
 
 // what Chewy says, and where: the middle of Chewy and the room the bubble has, all measured from the left of the floor
 type Bubble = { text: string; center: number; min: number; max: number };
 
-export function ChewyPet({ role, badges, bubble = "above", className }: { role: Role; badges: NavIndicators; bubble?: "above" | "below"; className?: string }) {
+export function ChewyPet({ role, badges, bubble = "above", canBeBig = false, className }: { role: Role; badges: NavIndicators; bubble?: "above" | "below"; canBeBig?: boolean; className?: string }) {
   const lang = useFlowLang();
+  const { pet, openSettings } = usePet();
+  // the latest settings, for timers that started earlier
+  const petNow = useRef<PetSettings>(pet);
+  useEffect(() => {
+    petNow.current = pet;
+  });
+  const px = canBeBig && pet.size === "big" ? CHEWY_PX * 2 : CHEWY_PX;
   const floor = useRef<HTMLDivElement>(null);
   const walker = useRef<HTMLDivElement>(null);
   const [x, setX] = useState(0);
@@ -93,7 +115,7 @@ export function ChewyPet({ role, badges, bubble = "above", className }: { role: 
   const says = chewySays(state, lang);
   // something to say, or asleep: Chewy stays put; otherwise it potters about now and then
   const settled = says.mood !== "idle";
-  const mood: ChewyMood = purring ? "purr" : (activity ?? says.mood);
+  const mood: ChewyMood = purring ? "purr" : (activity ?? (says.mood === "sleepy" ? napFor(now) : says.mood));
   // only the copy of Chewy on screen does anything (the other one is display: none)
   const shown = () => Boolean(floor.current?.offsetParent);
 
@@ -112,8 +134,8 @@ export function ChewyPet({ role, badges, bubble = "above", className }: { role: 
 
   useEffect(() => {
     const idle = window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 3000));
-    idle(preloadStrips);
-  }, []);
+    idle(() => preloadStrips(pet.species));
+  }, [pet.species]);
 
   // a short moment (a hop, a heart), then back to whatever Chewy was doing
   const moment = useRef(0);
@@ -133,7 +155,7 @@ export function ChewyPet({ role, badges, bubble = "above", className }: { role: 
     if (!container || !cat || !shown()) return;
     quips.current ??= await import("@/lib/chewy-quips");
     const { pickQuip, quipText } = quips.current;
-    const quip: Quip = pickQuip({ now: new Date(), role, waiting: state.waiting, night: state.night, ...extra }, recent.current);
+    const quip: Quip = pickQuip({ now: new Date(), role, waiting: state.waiting, night: state.night, species: petNow.current.species, ...extra }, recent.current);
     recent.current = [quip.en, ...recent.current].slice(0, 12);
     // over Chewy in the sidebar and kept inside it; under Chewy on a phone and kept inside the screen
     const box = container.getBoundingClientRect();
@@ -166,14 +188,15 @@ export function ChewyPet({ role, badges, bubble = "above", className }: { role: 
 
   // now and then, very randomly, Chewy says something (rarer at night, never while the menu is open)
   useEffect(() => {
-    if (!awake || open) return;
+    const every = TALK_EVERY[pet.chat];
+    if (!awake || open || !pet.enabled || every === Infinity) return;
     let timer = window.setTimeout(function chatter() {
       // not over a dialog someone is using
       if (shown() && !document.querySelector("[role=dialog], [role=alertdialog]")) void speakNow.current();
-      timer = window.setTimeout(chatter, nextBubbleIn() * (isQuiet(new Date()) ? 3 : 1));
-    }, firstBubbleIn());
+      timer = window.setTimeout(chatter, nextBubbleIn() * every * (isQuiet(new Date()) ? 3 : 1));
+    }, firstBubbleIn() * every);
     return () => window.clearTimeout(timer);
-  }, [awake, open]);
+  }, [awake, open, pet.chat, pet.enabled]);
 
   // the menu and the bubble never show together
   useEffect(() => {
@@ -183,8 +206,10 @@ export function ChewyPet({ role, badges, bubble = "above", className }: { role: 
   // a hop (and sometimes a cheer) for every celebration in the app
   useEffect(() => {
     const hop = () => {
-      play("happy", 1800);
-      if (Math.random() < 0.5) void speakNow.current({ cheered: true });
+      // a hop, or now and then a party
+      if (Math.random() < 0.4) play("celebrate", moodMs("celebrate"));
+      else play("happy", 1800);
+      if (petNow.current.chat !== "never" && Math.random() < 0.5) void speakNow.current({ cheered: true });
     };
     window.addEventListener(CHEWY_HAPPY_EVENT, hop);
     return () => window.removeEventListener(CHEWY_HAPPY_EVENT, hop);
@@ -208,8 +233,8 @@ export function ChewyPet({ role, badges, bubble = "above", className }: { role: 
     }
     setPurring(true);
     stroke.current.pets += 1;
-    // the first pet, then every third one, gets a word
-    if (stroke.current.pets % 3 === 1 && !open) void speak({ petted: true });
+    // the first pet, then every third one, gets a word (unless its owner asked for quiet)
+    if (stroke.current.pets % 3 === 1 && !open && pet.chat !== "never") void speak({ petted: true });
   }
   function onPointerMove(event: ReactPointerEvent) {
     const s = stroke.current;
@@ -242,23 +267,25 @@ export function ChewyPet({ role, badges, bubble = "above", className }: { role: 
 
   // the floor can shrink (a phone turned, a window narrowed): Chewy stays on it
   useEffect(() => {
-    const keep = () => setX((at) => Math.min(at, Math.max(0, (floor.current?.clientWidth ?? 0) - CHEWY_PX)));
+    const keep = () => setX((at) => Math.min(at, Math.max(0, (floor.current?.clientWidth ?? 0) - px)));
     const watcher = new ResizeObserver(keep);
     if (floor.current) watcher.observe(floor.current);
+    keep();
     return () => watcher.disconnect();
-  }, []);
+  }, [px, pet.enabled]);
 
   // left alone: sit a while, then do something, then sit again
   useEffect(() => {
-    if (!awake || settled || open || purring || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!awake || settled || open || purring || !pet.enabled || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     let timer = 0;
     const sit = () => {
-      timer = window.setTimeout(next, 4000 + Math.random() * 6000);
+      timer = window.setTimeout(next, (4000 + Math.random() * 6000) * SIT_FOR[petNow.current.energy]);
     };
     const next = () => {
       if (!shown()) return sit();
-      const pastime = pickPastime();
-      const room = Math.max(0, (floor.current?.clientWidth ?? 0) - CHEWY_PX);
+      const pastime = pickPastime(petNow.current.moves_off);
+      if (!pastime) return sit();
+      const room = Math.max(0, (floor.current?.clientWidth ?? 0) - px);
       if (pastime === "walk" && room >= 12) {
         setX((from) => {
           const to = Math.round(Math.random() * room);
@@ -287,7 +314,7 @@ export function ChewyPet({ role, badges, bubble = "above", className }: { role: 
       // stop pottering, but let a heart or a hop that just started finish
       setActivity((current) => (current && PASTIMES.some(([pastime]) => pastime === current) ? null : current));
     };
-  }, [awake, settled, open, purring]);
+  }, [awake, settled, open, purring, pet.enabled, px]);
 
   // the first time someone opens the app on this device, Chewy says hello and introduces itself
   useEffect(() => {
@@ -330,7 +357,7 @@ export function ChewyPet({ role, badges, bubble = "above", className }: { role: 
   const chip = "inline-flex min-h-8 items-center rounded-full border px-3 text-xs font-medium hover:bg-muted";
   const bubbleText = (
     <>
-      <p className="font-semibold">{chewyHello(lang)}</p>
+      <p className="font-semibold">{chewyHello(lang, pet.name, pet.species)}</p>
       <p className="mt-1 text-muted-foreground">{says.text}</p>
       {says.link ? (
         <Link href={says.link.href} onClick={() => setOpen(false)} className="tap-link mt-1 inline-block font-semibold underline underline-offset-4">
@@ -354,12 +381,25 @@ export function ChewyPet({ role, badges, bubble = "above", className }: { role: 
         >
           {lang === "en" ? "How it works" : "Paano ito gumagana"}
         </button>
+        <button
+          type="button"
+          className={chip}
+          onClick={() => {
+            setOpen(false);
+            openSettings();
+          }}
+        >
+          {lang === "en" ? `Customize ${pet.name}` : `Ayusin si ${pet.name}`}
+        </button>
       </div>
     </>
   );
 
+  // switched off by its owner: no pet, no floor (it comes back from the name menu)
+  if (!pet.enabled) return null;
+
   return (
-    <div ref={floor} className={cn("relative h-10 min-w-10 print:hidden", className)}>
+    <div ref={floor} className={cn("relative min-w-10 print:hidden", px > CHEWY_PX ? "h-20" : "h-10", className)}>
       <div
         ref={walker}
         className="absolute bottom-0 left-0"
@@ -383,12 +423,12 @@ export function ChewyPet({ role, badges, bubble = "above", className }: { role: 
           onPointerLeave={onPointerUp}
           onContextMenu={(event) => event.preventDefault()}
           aria-expanded={open}
-          aria-label={lang === "en" ? "Chewy, your petty cat assistant" : "Si Chewy, ang petty cat assistant mo"}
-          title={lang === "en" ? "Chewy. Tap to talk, stroke to pet" : "Si Chewy. I-tap para kausapin, haplusin para alagaan"}
+          aria-label={lang === "en" ? chewyHello("en", pet.name, pet.species).replace("Hi! I'm ", "").replace(".", "") : `Si ${pet.name}`}
+          title={lang === "en" ? `${pet.name}. Tap to talk, stroke to pet` : `Si ${pet.name}. I-tap para kausapin, haplusin para alagaan`}
           // a finger on Chewy pets it; it does not scroll or select the page
           className="block touch-none select-none rounded-md outline-none [-webkit-touch-callout:none] focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <Chewy mood={mood} flip={facingLeft && mood === "walk"} decorative />
+          <Chewy mood={mood} flip={facingLeft && mood === "walk"} decorative className={px > CHEWY_PX ? "size-20" : undefined} />
         </button>
       </div>
 
@@ -417,7 +457,7 @@ export function ChewyPet({ role, badges, bubble = "above", className }: { role: 
       {open ? (
         <div
           role="dialog"
-          aria-label="Chewy"
+          aria-label={pet.name}
           className={cn(
             "z-50 rounded-2xl border bg-popover p-3 text-sm text-popover-foreground shadow-lg",
             // in the sidebar the bubble spans the floor above Chewy; in the top bar it drops below, across the screen

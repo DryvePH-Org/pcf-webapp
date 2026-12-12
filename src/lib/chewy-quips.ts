@@ -1,6 +1,7 @@
 import type { ChewyMood } from "@/components/chewy/chewy";
 import type { Lang } from "@/lib/flow-text";
 import type { Role } from "@/lib/permissions";
+import type { PetSpecies } from "@/lib/pet";
 
 // What Chewy says on its own, now and then, in a little bubble: chatter, not instructions (what needs doing is in the
 // menu a tap opens). A line can come with something to do (a wave, a wink). This file is loaded only when Chewy first
@@ -17,6 +18,8 @@ export type QuipMoment = {
   petted?: boolean;
   // something was just finished in the app (cash released, a liquidation filed)
   cheered?: boolean;
+  // the kind of pet its owner chose (a cat unless they changed it)
+  species?: PetSpecies;
 };
 
 const CHEERS: Quip[] = [
@@ -120,12 +123,50 @@ function byTime(now: Date): Quip[] {
   return out;
 }
 
-// Every line that fits this moment, in this person's language.
+// Lines only a cat says; a dog, a bunny or a parrot says its own instead.
+const CAT_ONLY = new Set([
+  "Meow.", "Petty cash, not petty cats.", "Nine lives, one fund.", "Purr-fectly balanced.", "Thinking about fish.",
+  "*licks paw thoughtfully*", "I'm a cat of numbers.", "Debits on the left, cats on the right.", "Zzz… fish… so many fish…",
+  "Prrrr…", "I'm a happy cat.",
+]);
+
+const OWN: Record<Exclude<PetSpecies, "cat">, { any: Quip[]; petted: Quip[] }> = {
+  dog: {
+    any: [
+      { en: "Woof!", tl: "Aw aw!", mood: "wave" },
+      { en: "Who's a good fund? You are!", tl: "Sino ang mabait na fund? Ikaw!", mood: "happy" },
+      { en: "I fetched the receipts. Mostly.", tl: "Kinuha ko ang mga resibo. Halos lahat.", mood: "wink" },
+      { en: "Thinking about treats.", tl: "Iniisip ko ang treats.", mood: "think" },
+    ],
+    petted: [{ en: "Tail wags intensify.", tl: "Ang lakas ng kawag ng buntot ko.", mood: "purr" }, { en: "Good human!", tl: "Mabait na tao!", mood: "love" }],
+  },
+  bunny: {
+    any: [
+      { en: "*twitches nose*", tl: "*kumikibot ang ilong*", mood: "look" },
+      { en: "Hop, hop, audit.", tl: "Talon, talon, audit.", mood: "jump" },
+      { en: "Thinking about carrots.", tl: "Iniisip ko ang carrots.", mood: "think" },
+    ],
+    petted: [{ en: "*happy bunny flop*", tl: "*masayang higa ng kuneho*", mood: "love" }, { en: "So soft. Like me.", tl: "Ang lambot. Tulad ko.", mood: "purr" }],
+  },
+  parrot: {
+    any: [
+      { en: "Squawk! Receipts! Receipts!", tl: "Squawk! Resibo! Resibo!", mood: "alert" },
+      { en: "Polly wants a voucher.", tl: "Gusto ni Polly ng voucher.", mood: "wink" },
+      { en: "I repeat: keep the receipt.", tl: "Uulitin ko: itago ang resibo.", mood: "think" },
+    ],
+    petted: [{ en: "*fluffs feathers*", tl: "*pinapalobo ang balahibo*", mood: "purr" }, { en: "Pretty bird. That's me.", tl: "Magandang ibon. Ako 'yan.", mood: "love" }],
+  },
+};
+
+// Every line that fits this moment, in this person's language, for this kind of pet.
 export function quipsFor(moment: QuipMoment): Quip[] {
-  if (moment.petted) return PETTED;
+  const species = moment.species ?? "cat";
+  const own = species === "cat" ? null : OWN[species];
+  const fits = (lines: Quip[]) => (own ? lines.filter((quip) => !CAT_ONLY.has(quip.en)) : lines);
+  if (moment.petted) return [...fits(PETTED), ...(own?.petted ?? [])];
   if (moment.cheered) return CHEERS;
-  if (moment.night) return NIGHT;
-  return [...ANY, ...TIPS, ...(BY_ROLE[moment.role] ?? []), ...byTime(moment.now), ...(moment.waiting > 0 ? WAITING : [])];
+  if (moment.night) return fits(NIGHT);
+  return [...fits(ANY), ...(own?.any ?? []), ...TIPS, ...fits(BY_ROLE[moment.role] ?? []), ...byTime(moment.now), ...(moment.waiting > 0 ? WAITING : [])];
 }
 
 // A line not said lately. `recent` holds the English text of the last few lines; `roll` is Math.random by default.

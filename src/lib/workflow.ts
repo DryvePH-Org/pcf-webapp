@@ -61,6 +61,7 @@ type WorkflowFunctions = {
       close_replenishment_with_handover: { Args: { p_id: string; p_on: string; p_amount: number; p_note: string | null }; Returns: undefined };
       admin_preview_liquidation_reopen: { Args: { p_actor: string; p_id: string }; Returns: { pcv: string; owner: string; status: string; spent: number; blockers: string[]; in_sheet: boolean } };
       admin_reopen_liquidation: { Args: { p_actor: string; p_id: string; p_mode: string; p_reason: string }; Returns: { pcv: string; in_sheet: boolean; mode: string } };
+      set_my_pet: { Args: { p_pet: Json }; Returns: undefined };
       admin_preview_request_amount: {
         Args: { p_actor: string; p_id: string };
         Returns: { request_no: string; owner: string; status: string; amount: number; pcv: string | null; released: boolean; liquidation_status: string | null; spent: number | null; blockers: string[] };

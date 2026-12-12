@@ -1,6 +1,7 @@
 import type { ChewyMood } from "@/components/chewy/chewy";
 import type { Lang } from "@/lib/flow-text";
 import type { Role } from "@/lib/permissions";
+import { SPECIES_NOUN, type PetSpecies } from "@/lib/pet";
 
 // What Chewy says: who it is, what is waiting for this person right now, and how it can help.
 export type ChewyState = {
@@ -13,8 +14,10 @@ export type ChewyState = {
   night: boolean;
 };
 
-export const chewyHello = (lang: Lang) =>
-  lang === "en" ? "Hi! I'm Chewy, your petty cat assistant." : "Hi! Ako si Chewy, ang petty cat assistant mo.";
+// "petty cat" is Chewy's joke; another animal is a petty cash pup, bunny or parrot
+const assistant = (species: PetSpecies) => (species === "cat" ? "petty cat" : `petty cash ${SPECIES_NOUN[species]}`);
+export const chewyHello = (lang: Lang, name = "Chewy", species: PetSpecies = "cat") =>
+  lang === "en" ? `Hi! I'm ${name}, your ${assistant(species)} assistant.` : `Hi! Ako si ${name}, ang ${assistant(species)} assistant mo.`;
 
 export const chewyAsk = (lang: Lang) => (lang === "en" ? "How can I help you?" : "Paano kita matutulungan?");
 

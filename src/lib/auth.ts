@@ -3,12 +3,15 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 
 import { canAccessRoute, type Role } from "@/lib/permissions";
+import { readPet, type PetSettings } from "@/lib/pet";
 import { createClient } from "@/lib/supabase/server";
 
 export type CurrentUser = {
   id: string;
   full_name: string;
   role: Role;
+  // their pet in the app (Chewy unless they changed it)
+  pet: PetSettings;
 };
 
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
@@ -24,7 +27,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("id, full_name, role, is_active")
+    .select("id, full_name, role, is_active, pet")
     .eq("id", userId)
     .single();
 
@@ -34,6 +37,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     id: profile.id,
     full_name: profile.full_name,
     role: profile.role,
+    pet: readPet(profile.pet),
   };
 });
 

@@ -39,6 +39,42 @@
     "frames": 8,
     "ms": 3200
   },
+  "curl": {
+    "frames": 8,
+    "ms": 3360
+  },
+  "stretch": {
+    "frames": 8,
+    "ms": 1840
+  },
+  "rollover": {
+    "frames": 8,
+    "ms": 1600
+  },
+  "chase": {
+    "frames": 10,
+    "ms": 1400
+  },
+  "jump": {
+    "frames": 8,
+    "ms": 1120
+  },
+  "snack": {
+    "frames": 7,
+    "ms": 1820
+  },
+  "count": {
+    "frames": 8,
+    "ms": 2080
+  },
+  "peek": {
+    "frames": 8,
+    "ms": 1760
+  },
+  "celebrate": {
+    "frames": 8,
+    "ms": 1200
+  },
   "purr": {
     "frames": 6,
     "ms": 1200

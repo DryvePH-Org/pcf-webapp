@@ -78,7 +78,7 @@ export function SidebarNav({
       </nav>
 
       {/* Chewy's floor: it lives here, just above you */}
-      <ChewyPet role={user.role} badges={badges} className="mx-3 mt-2" />
+      <ChewyPet role={user.role} badges={badges} canBeBig className="mx-3 mt-2" />
       <div className="border-t border-sidebar-border p-3">
         <UserMenu user={user} />
       </div>

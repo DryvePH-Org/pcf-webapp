@@ -1007,6 +1007,7 @@ export type Database = {
           full_name: string
           id: string
           is_active: boolean
+          pet: Json
           role: Database["public"]["Enums"]["user_role"]
         }
         Insert: {
@@ -1014,6 +1015,7 @@ export type Database = {
           full_name: string
           id: string
           is_active?: boolean
+          pet?: Json
           role?: Database["public"]["Enums"]["user_role"]
         }
         Update: {
@@ -1021,6 +1023,7 @@ export type Database = {
           full_name?: string
           id?: string
           is_active?: boolean
+          pet?: Json
           role?: Database["public"]["Enums"]["user_role"]
         }
         Relationships: []

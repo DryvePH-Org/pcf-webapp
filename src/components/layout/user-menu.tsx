@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { useGuardedTransition } from "@/lib/use-single-flight";
-import { ChevronDown, KeyRound, LogOut, MonitorDown } from "lucide-react";
+import { Cat, ChevronDown, KeyRound, LogOut, MonitorDown } from "lucide-react";
 
 import { signOut } from "@/actions/auth";
 import { ChangePasswordDialog } from "@/components/account/change-password-dialog";
+import { usePet } from "@/components/chewy/pet-context";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -40,6 +41,7 @@ export function UserMenu({
   const [pending, startTransition] = useGuardedTransition();
   const { available: canInstall, promptInstall } = useInstallPrompt();
   const [changingPassword, setChangingPassword] = useState(false);
+  const { pet, openSettings } = usePet();
 
   return (
     <>
@@ -94,6 +96,10 @@ export function UserMenu({
           </>
         ) : null}
         <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={openSettings}>
+          <Cat />
+          {pet.enabled ? `My pet (${pet.name})` : "My pet (off)"}
+        </DropdownMenuItem>
         <DropdownMenuItem onClick={() => setChangingPassword(true)}>
           <KeyRound />
           Change password
