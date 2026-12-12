@@ -5,7 +5,8 @@
 // Bump this on every deploy that changes what gets precached, so old caches
 // are cleaned up on activate.
 // v2: the icons and logo are Chewy, orange and white (same file names, so the old ones must go)
-const CACHE_VERSION = "v2";
+// v3: the app icons are the white wallet again (same file names, so the cat icons must go)
+const CACHE_VERSION = "v3";
 const CACHE_NAME = `pcf-shell-${CACHE_VERSION}`;
 const OFFLINE_URL = "/offline.html";
 
