@@ -25,7 +25,7 @@ export default async function LoginPage() {
           className="absolute -top-24 -right-24 size-80 rounded-full bg-primary-foreground/5 blur-3xl"
         />
         <div className="relative flex items-center gap-3">
-          <PcfLogo className="size-12 rounded-xl" />
+          <PcfLogo className="size-10 rounded-xl bg-primary-foreground/10" />
           <div className="leading-tight">
             <p className="font-heading text-base font-semibold">Petty Cash</p>
             <p className="text-xs text-primary-foreground/60">Fund ledger</p>
