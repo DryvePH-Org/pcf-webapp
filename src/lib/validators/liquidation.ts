@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isPositiveMoney, parseMoney } from "@/lib/money";
+import { plateInText } from "@/lib/plate-in-text";
 import { text } from "@/lib/validators/text";
 
 export const liquidationLineSchema = z.object({
@@ -55,6 +56,19 @@ export const submitLiquidationSchema = saveLiquidationSchema
   .refine((value) => value.items.length > 0 || Boolean(value.unspent_reason), {
     message: "Explain why the advance was not spent.",
     path: ["unspent_reason"],
+  })
+  // The sheet has its own column for the plate: it must not hide in the particulars.
+  .superRefine((value, ctx) => {
+    value.items.forEach((item, index) => {
+      const plate = plateInText(item.particulars);
+      if (plate) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["items", index, "particulars"],
+          message: `Particular ${index + 1} has a plate number (${plate}). Remove it from the particulars and put it in the Plate number field.`,
+        });
+      }
+    });
   });
 export const liquidationReviewSchema = z
   .object({

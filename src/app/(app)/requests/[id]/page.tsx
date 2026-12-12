@@ -7,6 +7,7 @@ import { z } from "zod";
 import { PageHeader } from "@/components/layout/page-header";
 import { PrintButton } from "@/components/layout/print-button";
 import { RequestActions } from "@/components/requests/request-actions";
+import { RequestAmountCorrection } from "@/components/admin/request-amount-correction";
 import { CsvExportButton } from "@/components/shared/csv-export-button";
 import { Callout } from "@/components/shared/callout";
 import { FlowSteps, type FlowStep } from "@/components/shared/flow-steps";
@@ -169,7 +170,7 @@ export default async function RequestDetailPage({ params }: { params: Promise<{ 
         <Field label="Purpose of the budget" value={request.purpose} />
         {request.edited_at ? (
           <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
-            <Field label="Changed before approval" value={`Was ${formatPHP(request.original_amount ?? request.amount)} · ${request.original_purpose ?? request.purpose}${request.original_fund_name && request.original_fund_name !== request.fund_name ? ` · ${request.original_fund_name}` : ""}`} />
+            <Field label={request.reviewed_at && request.edited_at > request.reviewed_at ? "Corrected by an administrator" : "Changed before approval"} value={`Was ${formatPHP(request.original_amount ?? request.amount)} · ${request.original_purpose ?? request.purpose}${request.original_fund_name && request.original_fund_name !== request.fund_name ? ` · ${request.original_fund_name}` : ""}`} />
             <Field label="Changed on" value={formatDateTime(request.edited_at)} />
             {request.edit_note ? <div className="sm:col-span-2"><Field label="Why it was changed" value={request.edit_note} /></div> : null}
           </div>
@@ -212,6 +213,10 @@ export default async function RequestDetailPage({ params }: { params: Promise<{ 
       ) : null}
 
       {voucher ? <VoucherLiquidationPanel voucherId={voucher.id} userId={user.id} /> : null}
+
+      {user.role === "admin" && ["awaiting_approver", "approved", "voucher_created"].includes(request.status) ? (
+        <RequestAmountCorrection id={id} requestNo={shortRef(request.request_no)} amount={Number(request.amount)} />
+      ) : null}
 
       <RequestActions
         id={id}

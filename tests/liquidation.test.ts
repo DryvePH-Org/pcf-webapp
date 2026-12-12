@@ -32,6 +32,14 @@ describe("liquidation validation", () => {
     expect(submitLiquidationSchema.safeParse({ ...form, items: [] }).success).toBe(false);
     expect(submitLiquidationSchema.safeParse({ ...form, items: [], unspent_reason: "Purchase cancelled" }).success).toBe(true);
   });
+  it("refuses to submit a plate number in the particulars, but keeps it as a draft", () => {
+    const withPlate = { ...form, items: [{ ...form.items[0], particulars: "Gasoline NAB 1234" }] };
+    expect(saveLiquidationSchema.safeParse(withPlate).success).toBe(true);
+    const sent = submitLiquidationSchema.safeParse(withPlate);
+    expect(sent.success).toBe(false);
+    expect(sent.error?.issues[0]).toMatchObject({ path: ["items", 0, "particulars"] });
+    expect(sent.error?.issues[0].message).toContain("Plate number field");
+  });
   it.each(["0", "-1", "1.001", "NaN", "Infinity"])("rejects invalid line amount %s", amount => { expect(saveLiquidationSchema.safeParse({ ...form, items: [{ ...form.items[0], amount }] }).success).toBe(false); });
   it("rejects more than 20 lines and an overlarge total", () => {
     expect(saveLiquidationSchema.safeParse({ ...form, items: Array(21).fill(form.items[0]) }).success).toBe(false);

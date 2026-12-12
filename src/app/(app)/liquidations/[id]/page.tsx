@@ -25,6 +25,7 @@ import { LiquidationActions } from "@/components/liquidations/liquidation-action
 import { WithdrawLiquidation } from "@/components/liquidations/withdraw-liquidation";
 import { isGrokbotBook, targetForBook } from "@/lib/grokbot/targets";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { departmentChoices } from "@/lib/departments";
 import { prefillFromReads, type ReadResult, type ReadState } from "@/lib/receipt-prefill";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -94,10 +95,13 @@ export default async function LiquidationDetailPage({ params, searchParams }: { 
   const fundLedger = await workflow.from("funds").select("sheet_ledger").eq("id", l.fund_id).maybeSingle();
   if (fundLedger.error) throw new Error(fundLedger.error.message);
   const databaseOnly = fundLedger.data?.sheet_ledger === false;
-  // A requester files the same department each time: start from the last one they used.
-  const lastDepartment = editAccess.data && !l.department
-    ? (await db.from("liquidations").select("department").eq("owner_id", l.owner_id).neq("department", "").order("updated_at", { ascending: false }).limit(1).maybeSingle()).data?.department ?? ""
-    : "";
+  // A requester files the same department each time: start from the last one they used, and offer the departments
+  // already in use (theirs first) to choose from.
+  const departmentRows = editAccess.data
+    ? (await createAdminClient().from("liquidations").select("department, owner_id").neq("department", "").order("updated_at", { ascending: false }).limit(2000)).data ?? []
+    : [];
+  const lastDepartment = departmentRows.find(row => row.owner_id === l.owner_id)?.department ?? "";
+  const departments = departmentChoices(departmentRows, l.owner_id);
   // Sheets with a COMPANY column (DRYVE) ask the custodian to pick it for each expense.
   const fundBook = canReview && flow.flow_version === 2 && !databaseOnly
     ? await createAdminClient().from("sheet_workbooks").select("id").eq("fund_id", l.fund_id).eq("enabled", true).limit(1).maybeSingle()
@@ -258,7 +262,7 @@ export default async function LiquidationDetailPage({ params, searchParams }: { 
         </div>
       ) : null}
     </section>
-    {editAccess.data ? <LiquidationForm employeeName={l.employee_name} key={`${l.id}:${l.status}:${flow.receipt_review_revision}`} received={Number(l.amount_received).toFixed(2)} initial={{ id: l.id, department: l.department || lastDepartment, filing_date: l.filing_date, unspent_reason: l.unspent_reason ?? "", items: rows.map(item => ({ id: item.id, sheet_details: {plate:(item.sheet_details as Record<string,string>|null)?.plate??''}, particulars: item.particulars, amount: (l.department || flow.receipt_review_revision > 0) ? Number(item.amount).toFixed(2) : "", category_id: item.category_id, receipt_path: item.receipt_path ?? "", extra_photos: extraByItem.get(item.id) ?? [], no_receipt_reason: item.no_receipt_reason ?? "" })) }} /> : null}
+    {editAccess.data ? <LiquidationForm employeeName={l.employee_name} departments={departments} key={`${l.id}:${l.status}:${flow.receipt_review_revision}`} received={Number(l.amount_received).toFixed(2)} initial={{ id: l.id, department: l.department || lastDepartment, filing_date: l.filing_date, unspent_reason: l.unspent_reason ?? "", items: rows.map(item => ({ id: item.id, sheet_details: {plate:(item.sheet_details as Record<string,string>|null)?.plate??''}, particulars: item.particulars, amount: (l.department || flow.receipt_review_revision > 0) ? Number(item.amount).toFixed(2) : "", category_id: item.category_id, receipt_path: item.receipt_path ?? "", extra_photos: extraByItem.get(item.id) ?? [], no_receipt_reason: item.no_receipt_reason ?? "" })) }} /> : null}
     {sheetJob && encoding ? (
       <EncodingReport
         title="Google Sheets"

@@ -61,6 +61,11 @@ type WorkflowFunctions = {
       close_replenishment_with_handover: { Args: { p_id: string; p_on: string; p_amount: number; p_note: string | null }; Returns: undefined };
       admin_preview_liquidation_reopen: { Args: { p_actor: string; p_id: string }; Returns: { pcv: string; owner: string; status: string; spent: number; blockers: string[]; in_sheet: boolean } };
       admin_reopen_liquidation: { Args: { p_actor: string; p_id: string; p_mode: string; p_reason: string }; Returns: { pcv: string; in_sheet: boolean; mode: string } };
+      admin_preview_request_amount: {
+        Args: { p_actor: string; p_id: string };
+        Returns: { request_no: string; owner: string; status: string; amount: number; pcv: string | null; released: boolean; liquidation_status: string | null; spent: number | null; blockers: string[] };
+      };
+      admin_correct_request_amount: { Args: { p_actor: string; p_id: string; p_amount: number; p_reason: string }; Returns: { request_no: string; pcv: string | null; before: number; after: number } };
       apply_sheet_edits: { Args: { p_book: string; p_rows: Json }; Returns: { applied: number; flagged: number } };
       set_liquidation_photos: { Args: { p_id: string; p_photos: { item_id: string; path: string }[] }; Returns: undefined };
       set_fund_expense_tags: { Args: { p_fund: string; p_tags: string[] }; Returns: undefined };

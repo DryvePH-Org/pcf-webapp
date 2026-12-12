@@ -4,6 +4,7 @@ import { formatDate } from "@/lib/dates";
 import { ReceiptAttachment } from "./receipt-attachment";
 import { MAX_EXTRA_PICTURES, MorePictures } from "./more-pictures";
 import { applyShared, deriveShared, ownAfterEdit, type PlateAccess } from "@/lib/plate-sharing";
+import { cleanPlate, plateInText, withoutPlate } from "@/lib/plate-in-text";
 import { useEffect, useRef, useState } from "react";
 import { usePending } from "@/lib/use-single-flight";
 import { useRouter } from "next/navigation";
@@ -23,6 +24,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { openLiquidationReceipt, uploadLiquidationReceipt } from "@/lib/liquidation-receipts";
 import { FormModeBanner } from "@/components/shared/form-mode-banner";
 import { NaButton } from "@/components/shared/na-button";
+import { OptionSelect } from "@/components/shared/option-select";
 import { parseMoney } from "@/lib/money";
 import { browserStore, clearBackup, normalizeForm, restorable, saveBackup } from "@/lib/liquidation-backup";
 import {
@@ -41,10 +43,13 @@ export function LiquidationForm({
   initial,
   received,
   employeeName,
+  departments = [],
 }: {
   initial: LiquidationFormValues;
   received: string;
   employeeName: string;
+  // departments already in use, this person's first (the last one they used is already filled in)
+  departments?: string[];
 }) {
   const router = useRouter();
   const [form, setForm] = useState(initial);
@@ -55,6 +60,9 @@ export function LiquidationForm({
   // One plate number for the whole liquidation, typed once; a particular with a different plate keeps its own.
   const [sharedPlate, setSharedPlate] = useState(() => deriveShared(initial.items, plateAccess).shared);
   const [ownPlate, setOwnPlate] = useState<string[]>(() => deriveShared(initial.items, plateAccess).own);
+  // Department: a choice from the list, or typed when it is not there yet.
+  const listed = (value: string) => departments.some((name) => name.toUpperCase() === value.trim().toUpperCase());
+  const [typingDepartment, setTypingDepartment] = useState(() => departments.length === 0 || (initial.department.trim() !== "" && !listed(initial.department)));
   const savedRef = useRef(initial);
   const hydrated = useRef(false);
   const [restored, setRestored] = useState(false);
@@ -145,14 +153,25 @@ export function LiquidationForm({
     setOwnPlate((current) => ownAfterEdit(current, id, plate, sharedPlate));
     updateLine(index, { sheet_details: { plate } });
   }
+  // A plate typed in the particulars goes to the line's Plate number field (unless that already has one).
+  function movePlate(index: number, found: string) {
+    const item = form.items[index];
+    const plate = cleanPlate(found);
+    if (!(item.sheet_details?.plate ?? "").trim()) changeLinePlate(index, plate);
+    updateLine(index, { particulars: withoutPlate(item.particulars, found) });
+  }
   // The buttons are at the bottom of a long form and the message used to appear at the top, out of sight, so
   // the buttons looked dead. Say it in a toast, put it beside the field, and bring it into view.
-  function showError(message: string, field?: PropertyKey) {
+  function showError(message: string, path: PropertyKey[] = []) {
+    const [field, index] = path;
     setError(message);
     setErrorField(typeof field === "string" ? field : null);
     toast.error(message);
     requestAnimationFrame(() => {
-      const input = field === "department" ? document.getElementById("liquidation-department") : null;
+      const line = field === "items" && typeof index === "number" ? form.items[index] : undefined;
+      const input = field === "department"
+        ? document.getElementById("liquidation-department")
+        : line && path[2] === "particulars" ? document.getElementById(`particulars-${line.id}`) : null;
       if (input) {
         input.scrollIntoView({ behavior: "smooth", block: "center" });
         input.focus({ preventScroll: true });
@@ -164,7 +183,7 @@ export function LiquidationForm({
       submit ? submitLiquidationSchema : saveLiquidationSchema
     ).safeParse(form);
     if (!parsed.success) {
-      showError(parsed.error.issues[0].message, parsed.error.issues[0].path[0]);
+      showError(parsed.error.issues[0].message, parsed.error.issues[0].path);
       return;
     }
     if (isBusy()) return;
@@ -195,7 +214,7 @@ export function LiquidationForm({
   function reviewSubmission() {
     const parsed = submitLiquidationSchema.safeParse(form);
     if (!parsed.success) {
-      showError(parsed.error.issues[0].message, parsed.error.issues[0].path[0]);
+      showError(parsed.error.issues[0].message, parsed.error.issues[0].path);
       return;
     }
     setError("");
@@ -270,15 +289,49 @@ export function LiquidationForm({
               </div>
               <div className="space-y-2 sm:col-span-2">
                 <Label htmlFor="liquidation-department">Department <span className="font-normal text-muted-foreground">(needed to submit)</span></Label>
-                <Input
-                  id="liquidation-department"
-                  maxLength={100}
-                  value={form.department}
-                  aria-invalid={errorField === "department"}
-                  onChange={(event) =>
-                    setForm({ ...form, department: event.target.value })
-                  }
-                />
+                {typingDepartment ? (
+                  <>
+                    <Input
+                      id="liquidation-department"
+                      maxLength={100}
+                      value={form.department}
+                      placeholder="Type your department"
+                      aria-invalid={errorField === "department"}
+                      onChange={(event) =>
+                        setForm({ ...form, department: event.target.value })
+                      }
+                    />
+                    {departments.length ? (
+                      <button
+                        type="button"
+                        className="tap-link text-xs underline underline-offset-4"
+                        onClick={() => {
+                          setTypingDepartment(false);
+                          if (!listed(form.department)) setForm({ ...form, department: "" });
+                        }}
+                      >
+                        Choose from the list instead
+                      </button>
+                    ) : null}
+                  </>
+                ) : (
+                  <OptionSelect
+                    id="liquidation-department"
+                    value={departments.find((name) => name.toUpperCase() === form.department.trim().toUpperCase()) ?? ""}
+                    options={[
+                      ...(form.department.trim() ? [] : [{ value: "", label: "Choose your department" }]),
+                      ...departments.map((name) => ({ value: name, label: name })),
+                      { value: "__other", label: "Other (type it)" },
+                    ]}
+                    onValueChange={(value) => {
+                      if (value === "__other") {
+                        setTypingDepartment(true);
+                        setForm({ ...form, department: "" });
+                        requestAnimationFrame(() => document.getElementById("liquidation-department")?.focus());
+                      } else setForm({ ...form, department: value });
+                    }}
+                  />
+                )}
                 {errorField === "department" ? (
                   <p className="text-sm text-destructive">{error}</p>
                 ) : null}
@@ -328,10 +381,26 @@ export function LiquidationForm({
                     id={`particulars-${item.id}`}
                     maxLength={300}
                     value={item.particulars}
+                    aria-describedby={plateInText(item.particulars) ? `particulars-plate-${item.id}` : undefined}
                     onChange={(event) =>
                       updateLine(index, { particulars: event.target.value })
                     }
                   />
+                  {(() => {
+                    const found = plateInText(item.particulars);
+                    if (!found) return null;
+                    const current = (item.sheet_details?.plate ?? "").trim();
+                    return (
+                      <div id={`particulars-plate-${item.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-amber-100 px-3 py-2 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100" role="status">
+                        <span>
+                          This looks like a plate number: <b>{found}</b>. Plate numbers go in the Plate number field, not the particulars.
+                        </span>
+                        <Button type="button" size="sm" variant="outline" onClick={() => movePlate(index, found)}>
+                          {current ? "Remove it from here" : "Move it to Plate number"}
+                        </Button>
+                      </div>
+                    );
+                  })()}
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
