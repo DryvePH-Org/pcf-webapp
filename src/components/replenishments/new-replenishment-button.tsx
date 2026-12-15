@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { usePending } from "@/lib/use-single-flight";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 
-import { createReplenishment } from "@/actions/replenishments";
+import { createReplenishment, listReplenishmentCandidates } from "@/actions/replenishments";
+import { VoucherChecklist, type ChecklistVoucher } from "@/components/replenishments/voucher-checklist";
 import { ResponsiveDialog } from "@/components/shared/responsive-dialog";
 import type { ReplenishmentFundOption } from "@/components/replenishments/types";
 import { Button } from "@/components/ui/button";
@@ -30,6 +31,34 @@ export function NewReplenishmentButton({
   const [fundId, setFundId] = useState(funds[0]?.fund_id ?? "");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending, isBusy] = usePending();
+  // The ready vouchers of the chosen fund; all are ticked, and the custodian unticks the ones this request does not refill.
+  const [vouchers, setVouchers] = useState<ChecklistVoucher[] | null>(null);
+  const [checked, setChecked] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!open || !fundId) return;
+    let current = true;
+    listReplenishmentCandidates(fundId).then((result) => {
+      if (!current) return;
+      if (!result.ok) {
+        setError(result.error);
+        setVouchers([]);
+        return;
+      }
+      const list = result.vouchers.map((row) => ({
+        id: row.voucher_id,
+        pcv_number: row.pcv_number,
+        payee: row.payee,
+        voucher_date: row.voucher_date,
+        amount: row.total_spent,
+      }));
+      setVouchers(list);
+      setChecked(list.map((row) => row.id));
+    });
+    return () => {
+      current = false;
+    };
+  }, [open, fundId]);
 
   const items = funds.map((fund) => ({
     value: fund.fund_id,
@@ -44,7 +73,7 @@ export function NewReplenishmentButton({
     setError(null);
     let leaving = false;
     try {
-      const result = await createReplenishment({ fund_id: fundId });
+      const result = await createReplenishment({ fund_id: fundId, voucher_ids: checked });
       if (!result.ok) {
         setError(result.error);
         return;
@@ -67,7 +96,11 @@ export function NewReplenishmentButton({
   return (
     <>
       <Button
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setVouchers(null);
+          setError(null);
+          setOpen(true);
+        }}
         disabled={funds.length === 0}
         title={
           funds.length === 0
@@ -86,13 +119,17 @@ export function NewReplenishmentButton({
             if (!next) setOpen(false);
           }}
           title="New replenishment"
-          description="This bundles up to 100 oldest vouchers with approved liquidation and completed cash settlement. Flagged vouchers are excluded. The total uses actual expenses. Cash changes only when accounting confirms replenishment received."
+          description="Tick the vouchers this replenishment refills: the ones the cash you are asking for covers. Unticked vouchers wait for the next replenishment. Only approved, settled liquidations are listed, up to 100. The total uses actual expenses. Cash changes only when Accounting confirms the handover."
         >
           <div className="space-y-2">
             <Label htmlFor="replenishment-fund">Fund</Label>
             <Select
               value={fundId}
-              onValueChange={(value) => setFundId(value ?? "")}
+              onValueChange={(value) => {
+                setFundId(value ?? "");
+                setVouchers(null);
+                setError(null);
+              }}
               items={items}
               disabled={funds.length <= 1 || pending}
             >
@@ -113,6 +150,17 @@ export function NewReplenishmentButton({
             </Select>
             {error ? <p className="text-xs text-destructive">{error}</p> : null}
           </div>
+          {vouchers === null ? (
+            <p className="text-sm text-muted-foreground">Loading the vouchers...</p>
+          ) : (
+            <VoucherChecklist
+              vouchers={vouchers}
+              checked={checked}
+              onChange={setChecked}
+              disabled={pending}
+              totalLabel="This replenishment"
+            />
+          )}
           <div className="-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end">
             <Button
               type="button"
@@ -125,7 +173,7 @@ export function NewReplenishmentButton({
             <Button
               type="button"
               onClick={create}
-              disabled={pending || !fundId}
+              disabled={pending || !fundId || checked.length === 0}
             >
               {pending ? "Creating..." : "Create draft"}
             </Button>

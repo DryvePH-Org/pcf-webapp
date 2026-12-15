@@ -76,12 +76,16 @@ export function validateFinancialResult(
   const outgoing = parseMoney(String(report.out_amount));
   const before = signedMoney(report.before_balance);
   const after = signedMoney(report.after_balance);
+  // A moved marker (phase 82) takes its old amount off the sheet as it adds the new one.
+  const replaced = payload.replaces_marker as { approved_amount?: unknown } | undefined;
+  const removed = replaced ? parseMoney(String(replaced.approved_amount)) : 0;
   if (
     incoming === null ||
     outgoing === null ||
     before === null ||
     after === null ||
-    after !== before + incoming - outgoing
+    removed === null ||
+    after !== before + incoming - outgoing - removed
   )
     return false;
   if (payload.event === "pcf.liquidation.approved")
@@ -95,7 +99,9 @@ export function validateFinancialResult(
     incoming === parseMoney(String(payload.approved_amount)) &&
     report.rows_written === 1 &&
     report.replenishment_number === payload.replenishment_number &&
-    checks?.green_marker === true
+    checks?.green_marker === true &&
+    (!payload.covered_vouchers || checks?.marker_after_covered_lines === true) &&
+    (!replaced || checks?.marker_replaced === true)
   );
 }
 

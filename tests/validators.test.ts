@@ -118,8 +118,15 @@ describe('replenishment schemas', () => {
     expect(
       createReplenishmentSchema.safeParse({
         fund_id: '00000000-0000-4000-8000-000000000001',
+        voucher_ids: ['00000000-0000-4000-8000-000000000002'],
       }).success,
     ).toBe(true);
+    expect(
+      createReplenishmentSchema.safeParse({
+        fund_id: '00000000-0000-4000-8000-000000000001',
+        voucher_ids: [],
+      }).success,
+    ).toBe(false);
     expect(replenishmentReviewSchema.safeParse(validReview).success).toBe(true);
     expect(
       createReplenishmentSchema.safeParse({ fund_id: 'main' }).success,

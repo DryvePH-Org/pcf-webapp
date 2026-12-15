@@ -6,6 +6,13 @@ export const replenishmentIdSchema = z.uuid();
 
 export const createReplenishmentSchema = z.object({
   fund_id: z.uuid("Choose a fund."),
+  // The vouchers this request refills; the rest wait for the next replenishment.
+  voucher_ids: z.array(z.uuid()).min(1, "Choose at least one voucher.").max(100, "A replenishment holds at most 100 vouchers."),
+});
+
+export const removeReplenishmentVouchersSchema = z.object({
+  replenishment_id: z.uuid(),
+  voucher_ids: z.array(z.uuid()).min(1, "Choose the vouchers to take out."),
 });
 
 export type CreateReplenishmentValues = z.infer<

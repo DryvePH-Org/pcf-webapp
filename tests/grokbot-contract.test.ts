@@ -112,4 +112,22 @@ it("requires independent dual approval and the next replenishment number", () =>
     grokbotFinancialEvent.safeParse({ ...replenishment, approver_id: id })
       .success,
   ).toBe(false);
+  // phase 82: the covered vouchers, and a marker moved for a request sent back
+  expect(grokbotFinancialEvent.safeParse({ ...replenishment, covered_vouchers: ["B-0062", "B-0085"] }).success).toBe(true);
+  expect(grokbotFinancialEvent.safeParse({ ...replenishment, covered_vouchers: [] }).success).toBe(false);
+  expect(grokbotFinancialEvent.safeParse({ ...replenishment, covered_vouchers: ["B-0062", "B-0062"] }).success).toBe(false);
+  expect(
+    grokbotFinancialEvent.safeParse({
+      ...replenishment,
+      covered_vouchers: ["B-0062"],
+      replaces_marker: { replenishment_number: 1, approved_amount: "1200.00" },
+    }).success,
+  ).toBe(true);
+  expect(
+    grokbotFinancialEvent.safeParse({
+      ...replenishment,
+      covered_vouchers: ["B-0062"],
+      replaces_marker: { replenishment_number: 2, approved_amount: "1200.00" },
+    }).success,
+  ).toBe(false);
 });

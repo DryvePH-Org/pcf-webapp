@@ -99,3 +99,31 @@ it("requires restored ledger evidence for a webapp simulation", () => {
     ),
   ).toBe(false);
 });
+it("requires the marker under its last covered line, and a moved marker reconciled against its old amount", () => {
+  // Buying #15: REP-2026-0019 sent back at ₱32,879.50 and prepared again at ₱29,715.50.
+  const payload = {
+    event: "pcf.replenishment.approved",
+    approved_amount: "29715.50",
+    replenishment_number: 15,
+    covered_vouchers: ["B-0062", "B-0085"],
+    replaces_marker: { replenishment_number: 15, approved_amount: "32879.50" },
+  };
+  const moved = {
+    ...report,
+    before_balance: "37346.00",
+    after_balance: "34182.00",
+    in_amount: "29715.50",
+    out_amount: "0.00",
+    rows_written: 1,
+    replenishment_number: 15,
+    checks: { ...checks, green_marker: true, marker_after_covered_lines: true, marker_replaced: true },
+  };
+  expect(validateFinancialResult(payload, moved)).toBe(true);
+  // the old amount must come off the balance
+  expect(validateFinancialResult(payload, { ...moved, after_balance: "67061.50" })).toBe(false);
+  expect(validateFinancialResult(payload, { ...moved, checks: { ...moved.checks, marker_replaced: false } })).toBe(false);
+  expect(validateFinancialResult(payload, { ...moved, checks: { ...moved.checks, marker_after_covered_lines: false } })).toBe(false);
+  // a new marker (nothing replaced) still needs to sit under its covered lines
+  const fresh = { ...payload, replaces_marker: undefined };
+  expect(validateFinancialResult(fresh, { ...moved, after_balance: "67061.50", checks: { ...moved.checks, marker_replaced: undefined } })).toBe(true);
+});

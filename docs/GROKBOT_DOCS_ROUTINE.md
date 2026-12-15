@@ -2,7 +2,7 @@
 
 Paste this whole document into the Grokbot automation's saved instructions, replacing the previous routine and any temporary override. The webhook delivers the operation data and a scoped completion callback. Protocol version is `pcf.grokbot.v1`.
 
-**Routine version: 2026-12-13.1 (first version for MAD Docs; the same rules as the Buying, DRYVE and Operations bots; voucher numbers carry the fund letters; every run in its own folder; staff-prepared rows, audit rows never overwritten).** There are no temporary overrides in this version. If an older override or bypass note is still saved above or below this routine, it no longer applies; ignore it.
+**Routine version: 2026-12-17.1 (the green marker goes right after the last line it refills, and a marker of a request sent back is moved instead of repeated; first version for MAD Docs; the same rules as the Buying, DRYVE and Operations bots; voucher numbers carry the fund letters; every run in its own folder; staff-prepared rows, audit rows never overwritten).** There are no temporary overrides in this version. If an older override or bypass note is still saved above or below this routine, it no longer applies; ignore it.
 
 **Working with staff edits.** Office staff edit this sheet by hand: they type entries, fix typos, delete rows, and sometimes tidy the audit tab. Adapt to the sheet as it is now instead of expecting it to match earlier runs. Block only for the real problems listed in section 7.4. Everything else that looks unusual is handled by the rules below and reported as a warning.
 
@@ -187,8 +187,10 @@ Its `payload` has the following required fields in addition to the four repeated
 | `approver_id` | UUID of the independent Approver |
 | `custodian_name` | Custodian name, 1–100 characters |
 | `approval_date` | Posting date in `YYYY-MM-DD` format, supplied by the webapp |
+| `covered_vouchers` | List of the voucher numbers this replenishment refills (section 6.1). Jobs queued before routine 2026-12-17.1 do not have it |
+| `replaces_marker` | Optional object with `replenishment_number` and `approved_amount`: a marker already on this tab that this job moves and changes (section 6.2) |
 
-Require `replenishment_number = expected_previous_replenishment_number + 1`. The tab already holds funded markers up to `PCF REPLENISHMENT #3`, so the first pair the app sends is `4` and `3`, producing `PCF REPLENISHMENT #4` in column B. The M6 beginning balance is not a marker. Column D remains empty on this row.
+Require `replenishment_number = expected_previous_replenishment_number + 1`. The tab already holds funded markers up to `PCF REPLENISHMENT #3`, so the first pair the app sends is `4` and `3`, producing `PCF REPLENISHMENT #4` in column B. The M6 beginning balance is not a marker. Column D remains empty on this row. When the job has `replaces_marker`, the check in section 6.2 step 1 replaces this one.
 
 Both `accounting_approved_at` and `approver_approved_at` must be present, and the accounting and approver identities must differ. Post immediately after these two approvals. Subsequent cash-handover updates refer to the same replenishment ID.
 
@@ -221,6 +223,32 @@ The next expense goes on the next available ledger row beneath the marker. Expen
 
 The IN total (Q6) must include the new marker's M amount. Extend Q6's `$M$7:$M$…` range to the ledger boundary when needed.
 
+### 6.1 Where the marker goes
+
+This rule decides the marker row and wins over the general row choice in section 7.2 (including rule 3a). It applies when the payload has `covered_vouchers`.
+
+1. A ledger row belongs to a covered voucher when its voucher, read from column D (`PCF#`), is exactly one of `covered_vouchers`.
+2. Before writing, check that every covered voucher has at least one row on this tab, and that the OUT amounts (N) of all those rows add up exactly to `approved_amount`. If a voucher is missing or the sum differs, block, and list each covered voucher with its rows and its OUT total.
+3. The marker row goes **directly under the lowest row that belongs to a covered voucher**. This is usually not the last filled row: lines of later vouchers may already be below it, and they stay where they are.
+4. If the row directly under that line is empty (an Empty or Leftover row), write the marker there. Otherwise insert one new row there and write the marker into it. Never write over a Transaction row, a Staff divider or a staff subtotal (a lone amount or a `SUM` formula on an otherwise empty row, often colored). Copy row height, borders and number formats from the marker rows above, and check the affected references (section 7.5).
+5. A Staff-prepared marker with this operation's number is used only when it is exactly that row. When staff typed it somewhere else, leave it untouched and add a warning that names its row, so staff remove it by hand.
+6. After writing, every balance formula (O) from the marker down to the last ledger row must refer to the row directly above it, so the lines under the marker now count down from the refilled balance. Rows above the marker that are not covered stay as they are; a later replenishment refills them. List them as a warning.
+7. Report `checks.marker_after_covered_lines: true` only when the marker sits directly under the lowest covered row and the covered OUT total equals `approved_amount`.
+
+A job without `covered_vouchers` (queued before this routine) places its marker the old way.
+
+### 6.2 Moving a marker (`replaces_marker`)
+
+Accounting sometimes sends back an approved replenishment after its marker was written, and the custodian prepares it again with other vouchers. The new job then has `replaces_marker`. Its `replenishment_number` equals the job's own `replenishment_number`.
+
+1. For this job, the greatest funded marker on the tab must equal `replenishment_number` (not `expected_previous_replenishment_number`), and it must be the marker being replaced.
+2. Find the one marker row whose label carries `replaces_marker.replenishment_number` and whose IN (M) equals `replaces_marker.approved_amount`. If there is no such row, or more than one, block.
+3. Capture its before-state (values, formulas, fill, formats) together with the planned target rows, in the `planned` audit event.
+4. Delete that old marker row, then write the marker at the row section 6.1 chooses, with the new `approved_amount` and `approval_date`. When the old row already is that row, keep it and only change its date, custodian and IN amount.
+5. Leave every other row alone, including staff subtotals next to the lines.
+6. Re-point the balance formulas as in section 6.1, step 6. Then reconcile the totals: TOTAL IN changes by `approved_amount` minus `replaces_marker.approved_amount`, and TOTAL OUT does not change.
+7. Report `rows_written: 1`, `in_amount` = the new `approved_amount`, `out_amount: "0.00"`, `before_balance` and `after_balance` = the ledger's ending balance before and after the move (after = before + new amount − old amount), and `checks.marker_replaced: true`, besides the usual checks.
+
 ## 7. Row placement and formulas
 
 ### 7.1 Classify every ledger row
@@ -243,7 +271,7 @@ Input VAT (column L) never decides a row's class and is never written. A row wit
 1. Find the **last Transaction row** in the ledger. If there is none, start at the first ledger row.
 2. Walk down from the row right after it. Each Leftover or Empty row is the next target row. Skip Staff-entry-in-progress rows and keep going.
 3. Use as many target rows as the operation needs: one per liquidation line, one per replenishment marker.
-3a. A **Staff-prepared marker** row whose number equals this operation's `replenishment_number` is the target row for the replenishment marker, wherever it sits below the last Transaction row. Expense lines never use a Staff-prepared marker row or a Staff divider; they go on the Empty or Leftover rows around them.
+3a. The replenishment marker row is chosen by section 6.1. Only for a job without `covered_vouchers`: a **Staff-prepared marker** row whose number equals this operation's `replenishment_number` is the target row for the replenishment marker, wherever it sits below the last Transaction row. Expense lines never use a Staff-prepared marker row or a Staff divider; they go on the Empty or Leftover rows around them.
 4. Never leave an Empty or Leftover row unused **between** the last Transaction row and the rows you write. New entries always continue directly under the latest transaction.
 5. When writing a Leftover row, clear every stray value in its B:K and M:N cells that your entry does not replace (for example an old TIN in K when the new entry has no TIN). Record the cleared before-values in the audit CHANGES column and in the report, and add a warning naming the cells.
 6. If you skipped a Staff-entry-in-progress row, add a warning naming that row so the custodian can check it.

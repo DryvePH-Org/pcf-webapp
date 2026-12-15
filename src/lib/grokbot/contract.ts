@@ -93,6 +93,13 @@ export const grokbotFinancialEvent = z
         approver_id: z.uuid(),
         custodian_name: text({ min: 1, max: 100 }),
         approval_date: z.iso.date(),
+        // The marker goes directly under the last line of these vouchers (phase 82; older jobs have none).
+        covered_vouchers: z.array(text({ min: 1, max: 100 })).min(1).max(100).optional(),
+        // A request Accounting sent back after its marker was written: that marker is moved and its amount changed.
+        replaces_marker: z
+          .object({ replenishment_number: z.number().int().positive(), approved_amount: money })
+          .strict()
+          .optional(),
       })
       .strict(),
   ])
@@ -149,6 +156,19 @@ export const grokbotFinancialEvent = z
         context.addIssue({
           code: "custom",
           message: "The accounting reviewer and approver must be independent.",
+        });
+      if (
+        event.replaces_marker &&
+        event.replaces_marker.replenishment_number !== event.replenishment_number
+      )
+        context.addIssue({
+          code: "custom",
+          message: "Only the marker with this replenishment's own number can be replaced.",
+        });
+      if (event.covered_vouchers && new Set(event.covered_vouchers).size !== event.covered_vouchers.length)
+        context.addIssue({
+          code: "custom",
+          message: "Each covered voucher is named once.",
         });
     }
   });

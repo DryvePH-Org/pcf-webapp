@@ -2049,7 +2049,10 @@ export type Database = {
         Args: { p_voucher_id: string }
         Returns: string
       }
-      create_replenishment: { Args: { p_fund_id: string }; Returns: string }
+      create_replenishment: {
+        Args: { p_fund_id: string; p_voucher_ids?: string[] }
+        Returns: string
+      }
       create_voucher: {
         Args: {
           p_amount: number
@@ -2186,6 +2189,20 @@ export type Database = {
       replace_sheet_mirror: {
         Args: { p_catalog: Json; p_id: string; p_rows: Json; p_token: string }
         Returns: undefined
+      }
+      remove_replenishment_vouchers: {
+        Args: { p_id: string; p_voucher_ids: string[] }
+        Returns: number
+      }
+      replenishment_candidates: {
+        Args: { p_fund_id: string }
+        Returns: {
+          payee: string
+          pcv_number: string
+          total_spent: number
+          voucher_date: string
+          voucher_id: string
+        }[]
       }
       replenishment_fund_options: {
         Args: never

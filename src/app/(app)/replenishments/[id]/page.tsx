@@ -14,6 +14,7 @@ import {
   type ResponsiveListColumn,
 } from "@/components/shared/responsive-list";
 import { ReplenishmentActions } from "@/components/replenishments/replenishment-actions";
+import { RemoveVouchersButton } from "@/components/replenishments/remove-vouchers-button";
 import { ReplenishmentPrint } from "@/components/replenishments/replenishment-print";
 import type { ReplenishmentVoucherRow } from "@/components/replenishments/types";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -72,7 +73,7 @@ export default async function ReplenishmentDetailPage({
   const workflow = supabase as unknown as SupabaseClient<WorkflowDatabase>;
   const receipts = await workflow.from("liquidation_receipt_lines").select("*").in("liquidation_id",liquidationIds);
   if (receipts.error) throw new Error(receipts.error.message);
-  const stages = replenishment as typeof replenishment & {approver_due_at:string|null;approver_id:string|null;approver_approved_at:string|null;paid_by:string|null;paid_at:string|null;handed_over_on:string|null;handed_over_amount:number|null;handover_note:string|null};
+  const stages = replenishment as typeof replenishment & {approver_due_at:string|null;approver_id:string|null;approver_approved_at:string|null;paid_by:string|null;paid_at:string|null;handed_over_on:string|null;handed_over_amount:number|null;handover_note:string|null;marker_number:number|null};
   const profileIds = [
     stages.approver_id,
     stages.paid_by,
@@ -300,6 +301,22 @@ export default async function ReplenishmentDetailPage({
           viewer={{ id: user.id, role: user.role }}
         />
 
+        {(status === "draft" || status === "submitted") && (replenishment.requested_by === user.id || user.role === "admin") ? (
+          <div className="print:hidden">
+            <RemoveVouchersButton
+              replenishmentId={replenishment.id}
+              submitted={status === "submitted"}
+              vouchers={vouchers.map((voucher) => ({
+                id: voucher.id,
+                pcv_number: voucher.pcv_number,
+                payee: voucher.payee,
+                voucher_date: voucher.voucher_date,
+                amount: voucher.amount,
+              }))}
+            />
+          </div>
+        ) : null}
+
         {status === "submitted" ? (
           <Callout tone="info" title="Waiting for Accounting&apos;s review">
             The fund&apos;s budget does not change yet. Nothing moves until the cash is handed over.
@@ -333,6 +350,13 @@ export default async function ReplenishmentDetailPage({
               {replenishment.review_note ?? "This request was rejected."} The
               vouchers were returned to the pool and can be bundled into a new
               request.
+              {stages.marker_number ? (
+                <>
+                  {" "}Its green marker #{stages.marker_number} stays on the Google Sheet. The next approved
+                  replenishment of this fund takes number #{stages.marker_number}, and Grokbot moves that marker
+                  under its last line with the new amount.
+                </>
+              ) : null}
             </AlertDescription>
           </Alert>
         ) : null}

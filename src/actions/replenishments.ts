@@ -22,6 +22,7 @@ import { text } from "@/lib/validators/text";
 import { createClient } from "@/lib/supabase/server";
 import {
   createReplenishmentSchema,
+  removeReplenishmentVouchersSchema,
   replenishmentIdSchema,
   replenishmentReviewSchema,
   type CreateReplenishmentValues,
@@ -85,11 +86,74 @@ export async function createReplenishment(
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("create_replenishment", {
     p_fund_id: parsed.data.fund_id,
+    p_voucher_ids: parsed.data.voucher_ids,
   });
   if (error) return { ok: false, error: safeDbMessage(error) };
 
   revalidateReplenishment();
   return { ok: true, id: data as string };
+}
+
+export type ReplenishmentCandidate = {
+  voucher_id: string;
+  pcv_number: string;
+  payee: string;
+  voucher_date: string;
+  total_spent: string;
+};
+
+// The vouchers of a fund that are ready to be refilled, so the custodian chooses where the request ends.
+export async function listReplenishmentCandidates(
+  fundId: string,
+): Promise<{ ok: true; vouchers: ReplenishmentCandidate[] } | { ok: false; error: string }> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "Sign in to create a replenishment." };
+  if (!canPerform(user.role, "replenishment.create")) {
+    return { ok: false, error: "Only custodians and administrators can create replenishments." };
+  }
+  const parsed = replenishmentIdSchema.safeParse(fundId);
+  if (!parsed.success) return { ok: false, error: "Choose a fund." };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("replenishment_candidates", { p_fund_id: parsed.data });
+  if (error) return { ok: false, error: safeDbMessage(error) };
+  return {
+    ok: true,
+    vouchers: (data ?? []).map((row) => ({
+      voucher_id: row.voucher_id,
+      pcv_number: row.pcv_number,
+      payee: row.payee,
+      voucher_date: row.voucher_date,
+      total_spent: Number(row.total_spent).toFixed(2),
+    })),
+  };
+}
+
+// Takes vouchers out of a draft or submitted request; they wait for the next replenishment.
+export async function removeReplenishmentVouchers(
+  replenishmentId: string,
+  voucherIds: string[],
+): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return actionError("Sign in to change replenishments.");
+  if (!canPerform(user.role, "replenishment.submit")) {
+    return actionError("Only custodians and administrators can change a replenishment.");
+  }
+  const parsed = removeReplenishmentVouchersSchema.safeParse({
+    replenishment_id: replenishmentId,
+    voucher_ids: voucherIds,
+  });
+  if (!parsed.success) return validationError(parsed.error);
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("remove_replenishment_vouchers", {
+    p_id: parsed.data.replenishment_id,
+    p_voucher_ids: parsed.data.voucher_ids,
+  });
+  if (error) return actionError(safeDbMessage(error));
+
+  revalidateReplenishment(parsed.data.replenishment_id);
+  return { ok: true };
 }
 
 export async function submitReplenishment(id: string): Promise<ActionResult> {
