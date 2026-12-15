@@ -72,7 +72,9 @@ begin
  assert refused,'and the withdrawal is refused';
 
  -- a request made after filing keeps it filed: taking it back would put the person over the limit
+ -- (a saved review also marks it reviewed, phase 81: undo both to test the next rule)
  delete from liquidation_receipt_lines where liquidation_id=liq;
+ update liquidations set receipt_reviewed_by=null where id=liq;
  assert liquidation_withdraw_blocker(liq) is null,'clear again';
  second:=create_budget_request(f,'Requester',500,'Next errand');
  assert liquidation_withdraw_blocker(liq) like 'A budget request was made after%','a later request blocks it';

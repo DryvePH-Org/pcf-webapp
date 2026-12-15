@@ -24,12 +24,12 @@ test("a review that differs from the requester names the line and says why appro
   expect(html).toContain("₱2,474.00");
   expect(html).toContain("₱2,644.00");
   expect(html).not.toContain("Line 1: requester reported");
-  expect(html).toContain("Approval needs the two totals to match");
+  expect(html).toContain("becomes the actual spending");
 });
 
 test("a different number of entries is said plainly, and a matching review shows no difference note", () => {
   const more = renderToStaticMarkup(<CustodianReceiptReview {...props} total={3224} initial={[line(1, "750.00"), line(2, "2474.00"), line(3, "10.00")]} />);
   expect(more).toContain("This review has 3 entries, the requester reported 2");
   const same = renderToStaticMarkup(<CustodianReceiptReview {...props} total={3224} initial={[line(1, "750.00"), line(2, "2474.00")]} />);
-  expect(same).not.toContain("Approval needs the two totals to match");
+  expect(same).not.toContain("becomes the actual spending");
 });

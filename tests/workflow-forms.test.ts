@@ -25,6 +25,6 @@ it("requires saving changed receipt review before previewing approval",()=>{
  expect(html).toContain('I verified the receipt and expense details.');
  expect(html).toContain('Supplier TIN or NON VAT');
  expect(html).toContain("Save receipt review");
- expect(html).toContain("You can save this review.");
+ expect(html).toContain("the actual spending.");
  expect(html).not.toContain('Approve and update Google Sheets');
 });
