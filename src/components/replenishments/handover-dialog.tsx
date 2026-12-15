@@ -6,7 +6,6 @@ import { ResponsiveDialog } from "@/components/shared/responsive-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { formatPHP } from "@/lib/money";
 import { parseMoney } from "@/lib/money";
 import { useClickLatch } from "@/lib/use-single-flight";
@@ -14,7 +13,7 @@ import { useClickLatch } from "@/lib/use-single-flight";
 export type HandoverInput = { handedOverOn: string; amount: string; note: string };
 
 // Accounting confirms the cash handover: the day the cash really changed hands (it can be earlier than today when the
-// approvals were recorded late) and how much was handed over. A different amount needs a note.
+// approvals were recorded late, or even earlier than the request) and how much was handed over. No reason is asked.
 export function HandoverDialog({
   open,
   onOpenChange,
@@ -35,7 +34,6 @@ export function HandoverDialog({
   const id = useId();
   const [on, setOn] = useState(today);
   const [amount, setAmount] = useState(Number(total).toFixed(2));
-  const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const { once, release } = useClickLatch();
   const wasPending = useRef(false);
@@ -45,9 +43,7 @@ export function HandoverDialog({
   }, [pending, release]);
 
   const cents = parseMoney(amount);
-  const differs = cents !== null && cents !== Math.round(Number(total) * 100);
   // Accounting sometimes releases the cash before the custodian prepares the request in the app (up to 90 days).
-  const early = Boolean(on) && on < prepared;
   const earliest = new Date(Date.parse(`${prepared}T00:00:00Z`) - 90 * 86400000).toISOString().slice(0, 10);
 
   return (
@@ -67,14 +63,6 @@ export function HandoverDialog({
           <Label htmlFor={`${id}-amount`}>Amount handed over (₱)</Label>
           <Input id={`${id}-amount`} inputMode="decimal" className="text-right tabular-nums" value={amount} disabled={pending} onChange={(event) => { setAmount(event.target.value); setError(null); }} />
         </div>
-        {differs || early ? (
-          <div className="space-y-2">
-            <Label htmlFor={`${id}-note`}>
-              {differs ? `Why is it different from ${formatPHP(total)}?` : "Why did the cash come before this request was prepared?"}
-            </Label>
-            <Textarea id={`${id}-note`} rows={3} maxLength={300} value={note} disabled={pending} placeholder="Example: ₱50 kept for the bank fee." onChange={(event) => { setNote(event.target.value); setError(null); }} />
-          </div>
-        ) : null}
         {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
       </div>
       <div className="-mx-4 -mb-4 mt-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end">
@@ -85,9 +73,7 @@ export function HandoverDialog({
           onClick={() => {
             if (!on) return setError("Choose the day the cash was handed over.");
             if (cents === null || cents <= 0) return setError("Enter the amount handed over, greater than zero with at most two decimals.");
-            if (differs && !note.trim()) return setError("Explain why the amount is different from the approved amount.");
-            if (early && !note.trim()) return setError("Explain why the cash came before this request was prepared.");
-            once(() => onSubmit({ handedOverOn: on, amount: amount.trim(), note: note.trim() }));
+            once(() => onSubmit({ handedOverOn: on, amount: amount.trim(), note: "" }));
           }}
         >
           {pending ? "Working..." : "Confirm cash handed over"}

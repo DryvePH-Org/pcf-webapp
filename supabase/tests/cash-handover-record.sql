@@ -44,26 +44,24 @@ begin
  perform approve_replenishment(rep,true,null);
  perform set_config('request.jwt.claim.sub',acc::text,true);
 
- -- the day cannot be in the future or before the replenishment was prepared
+ -- the day cannot be in the future or months before the replenishment was prepared
  begin perform close_replenishment_with_handover(rep,today+1,700,null); msg:=null; exception when others then msg:=sqlerrm; end;
  assert msg like '%cannot be in the future%','a future day is refused: '||coalesce(msg,'(accepted)');
- begin perform close_replenishment_with_handover(rep,today-30,700,null); msg:=null; exception when others then msg:=sqlerrm; end;
- assert msg like '%before this replenishment was prepared%','a day before it was prepared is refused: '||coalesce(msg,'(accepted)');
+ begin perform close_replenishment_with_handover(rep,today-100,700,null); msg:=null; exception when others then msg:=sqlerrm; end;
+ assert msg like '%more than 90 days%','a day months before it was prepared is refused: '||coalesce(msg,'(accepted)');
  begin perform close_replenishment_with_handover(rep,null,700,null); msg:=null; exception when others then msg:=sqlerrm; end;
  assert msg like '%day the cash was handed over%','a missing day is refused';
 
- -- an amount that is not the approved one needs an explanation
- begin perform close_replenishment_with_handover(rep,today,500,null); msg:=null; exception when others then msg:=sqlerrm; end;
- assert msg like '%different from the approved amount%','a different amount needs a note: '||coalesce(msg,'(accepted)');
+ -- the amount must be a real amount (phase 83: no reason is asked when it differs from the approved one)
  begin perform close_replenishment_with_handover(rep,today,0,'zero'); msg:=null; exception when others then msg:=sqlerrm; end;
  assert msg like '%greater than zero%','a zero amount is refused';
  assert (select status::text from replenishments where id=rep)='approved','refusals closed nothing';
  assert (select handed_over_on is null and handed_over_amount is null from replenishments where id=rep),'refusals recorded nothing';
 
- -- the real day (before today: the cash went out earlier) and a different amount with its note
- perform close_replenishment_with_handover(rep,today,650,'PHP 50 kept for the bank fee');
+ -- a different amount, before the request was prepared, without a reason
+ perform close_replenishment_with_handover(rep,today-30,650,null);
  assert (select status::text from replenishments where id=rep)='closed','it closed';
- assert (select handed_over_on=today and handed_over_amount=650 and handover_note='PHP 50 kept for the bank fee' and paid_by=acc and paid_at is not null from replenishments where id=rep),'the day, the amount, the note and who pressed it are kept';
+ assert (select handed_over_on=today-30 and handed_over_amount=650 and handover_note is null and paid_by=acc and paid_at is not null from replenishments where id=rep),'the day, the amount and who pressed it are kept, with no note';
 
  -- not twice; and only accounting or an administrator
  begin perform close_replenishment_with_handover(rep,today,700,null); msg:=null; exception when others then msg:=sqlerrm; end;

@@ -5,7 +5,7 @@ What changes:
 - **Take vouchers out:** the preparer can remove vouchers from a draft or submitted request. A submitted one goes back to draft.
 - **Sent back after the marker:** when Accounting sends back an approved request whose green marker is already on the sheet, the request that replaces it keeps the same marker number. Grokbot moves that marker and changes its amount, instead of adding a second one.
 - **Marker placement:** Grokbot puts every new marker directly under the last line it refills, even when newer lines are already below.
-- **Early handover:** Accounting can record a handover day up to 90 days before the request was prepared, with a note.
+- **Early handover:** Accounting can record a handover day up to 90 days before the request was prepared. Since phase 83 no reason is asked.
 
 Do the steps in this order. Step 5 must be finished before step 8.
 
@@ -62,7 +62,7 @@ Do the steps in this order. Step 5 must be finished before step 8.
 12. **Accounting** presses **Confirm cash handed to custodian**:
     - amount ₱29,715.50;
     - the day the money was actually released;
-    - a note, for example "Released before the request was made in the app". A note is needed because that day is before the request.
+    - no reason is asked (phase 83).
 13. Press **Refresh now** on the Buying sheet page, and send the Grokbot report to Claude to double-check.
 
 B-0074, B-0077, B-0086, B-0087, B-0088, B-0089 (and B-0082 once its liquidation is approved) are then ready for **#16**.

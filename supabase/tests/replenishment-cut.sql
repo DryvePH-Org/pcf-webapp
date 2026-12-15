@@ -1,5 +1,5 @@
 -- Phase 82: the custodian chooses the vouchers of a replenishment, takes vouchers out before approval, a handover may
--- come before the request, and a request sent back after its marker was written keeps that marker number. Fixtures roll back.
+-- come before the request (no reason asked since phase 83), and a request sent back after its marker was written keeps that marker number. Fixtures roll back.
 begin;
 insert into auth.users(id,email) values
 ('98200000-0000-4000-8000-000000000001','custodian@cut.invalid'),
@@ -87,11 +87,10 @@ begin
  begin perform remove_replenishment_vouchers(rep,array[vs[1]]); msg:=null; exception when others then msg:=sqlerrm; end;
  assert msg like 'Only a draft or submitted replenishment can be changed%','an approved request is not changed: '||coalesce(msg,'(accepted)');
  perform set_config('request.jwt.claim.sub',acc::text,true);
- begin perform close_replenishment_with_handover(rep,today-5,700,null); msg:=null; exception when others then msg:=sqlerrm; end;
- assert msg like '%before this replenishment was prepared%','an earlier day needs a note: '||coalesce(msg,'(accepted)');
- begin perform close_replenishment_with_handover(rep,today-100,700,'early'); msg:=null; exception when others then msg:=sqlerrm; end;
+ begin perform close_replenishment_with_handover(rep,today-100,700,null); msg:=null; exception when others then msg:=sqlerrm; end;
  assert msg like '%more than 90 days%','not months earlier: '||coalesce(msg,'(accepted)');
- perform close_replenishment_with_handover(rep,today-5,700,'Accounting released the cash before the request was made');
+ -- phase 83: no reason is asked
+ perform close_replenishment_with_handover(rep,today-5,700,null);
  assert (select status::text||handed_over_on::text from replenishments where id=rep)='closed'||(today-5)::text,'closed on the real day';
 
  -- 4. A request sent back after its marker was written keeps the marker number for its replacement.
