@@ -29,6 +29,8 @@ export type UserRow = {
   full_name: string;
   email: string;
   role: Role;
+  // an accounting person who can also hold funds as a custodian
+  also_custodian: boolean;
   is_active: boolean;
   joined: string;
   funds: string[];

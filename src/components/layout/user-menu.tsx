@@ -1,10 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { useGuardedTransition } from "@/lib/use-single-flight";
-import { Cat, ChevronDown, KeyRound, LogOut, MonitorDown } from "lucide-react";
+import { ArrowLeftRight, Cat, ChevronDown, KeyRound, LogOut, MonitorDown } from "lucide-react";
+import { toast } from "sonner";
 
 import { signOut } from "@/actions/auth";
+import { switchWorkingRole } from "@/actions/working-role";
 import { ChangePasswordDialog } from "@/components/account/change-password-dialog";
 import { usePet } from "@/components/chewy/pet-context";
 import { Button } from "@/components/ui/button";
@@ -35,10 +38,12 @@ export function UserMenu({
   user,
   compact = false,
 }: {
-  user: { full_name: string; role: Role };
+  user: { full_name: string; role: Role; otherRole: Role | null };
   compact?: boolean;
 }) {
+  const router = useRouter();
   const [pending, startTransition] = useGuardedTransition();
+  const [switching, startSwitch] = useGuardedTransition();
   const { available: canInstall, promptInstall } = useInstallPrompt();
   const [changingPassword, setChangingPassword] = useState(false);
   const { pet, openSettings } = usePet();
@@ -83,9 +88,34 @@ export function UserMenu({
             </span>
             <span className="block text-xs text-muted-foreground">
               {ROLE_LABELS[user.role]}
+              {user.otherRole ? ` (also ${ROLE_LABELS[user.otherRole]})` : null}
             </span>
           </DropdownMenuLabel>
         </DropdownMenuGroup>
+        {user.otherRole ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              disabled={switching}
+              onClick={() =>
+                startSwitch(async () => {
+                  const result = await switchWorkingRole();
+                  if (!result.ok) {
+                    toast.error(result.error);
+                    return;
+                  }
+                  toast.success(`You are working as ${ROLE_LABELS[user.otherRole as Role]}`);
+                  // the page open now may belong to the other role
+                  router.replace("/dashboard");
+                  router.refresh();
+                })
+              }
+            >
+              <ArrowLeftRight />
+              {switching ? "Switching..." : `Work as ${ROLE_LABELS[user.otherRole]}`}
+            </DropdownMenuItem>
+          </>
+        ) : null}
         {canInstall ? (
           <>
             <DropdownMenuSeparator />

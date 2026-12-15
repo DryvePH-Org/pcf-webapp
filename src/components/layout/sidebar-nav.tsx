@@ -22,7 +22,7 @@ export function SidebarNav({
   badges = {},
 }: {
   groups: NavGroup[];
-  user: { full_name: string; role: Role };
+  user: { full_name: string; role: Role; otherRole: Role | null };
   badges?: NavIndicators;
 }) {
   const pathname = usePathname();

@@ -13,7 +13,7 @@ export default async function AdminUsersPage() {
   const [profilesResult, authUsersResult, fundsResult, linksResult] = await Promise.all([
     supabase
       .from("profiles")
-      .select("id, full_name, role, is_active, created_at")
+      .select("id, full_name, role, also_custodian, is_active, created_at")
       .order("full_name"),
     adminClient.auth.admin.listUsers({ page: 1, perPage: 1000 }),
     supabase
@@ -51,6 +51,7 @@ export default async function AdminUsersPage() {
     full_name: profile.full_name,
     email: emails.get(profile.id) ?? "—",
     role: profile.role,
+    also_custodian: profile.also_custodian,
     is_active: profile.is_active,
     joined: formatDate(profile.created_at),
     funds: heldBy.get(profile.id) ?? [],

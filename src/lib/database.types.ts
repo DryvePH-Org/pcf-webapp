@@ -1003,6 +1003,8 @@ export type Database = {
       }
       profiles: {
         Row: {
+          acting_as_custodian: boolean
+          also_custodian: boolean
           created_at: string
           full_name: string
           id: string
@@ -1011,6 +1013,8 @@ export type Database = {
           role: Database["public"]["Enums"]["user_role"]
         }
         Insert: {
+          acting_as_custodian?: boolean
+          also_custodian?: boolean
           created_at?: string
           full_name: string
           id: string
@@ -1019,6 +1023,8 @@ export type Database = {
           role?: Database["public"]["Enums"]["user_role"]
         }
         Update: {
+          acting_as_custodian?: boolean
+          also_custodian?: boolean
           created_at?: string
           full_name?: string
           id?: string

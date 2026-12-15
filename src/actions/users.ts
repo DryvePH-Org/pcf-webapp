@@ -182,6 +182,47 @@ export async function setUserActive(input: {
   return { ok: true };
 }
 
+const setAlsoCustodianSchema = z.object({
+  userId: z.uuid(),
+  on: z.boolean(),
+});
+
+// An accounting person can also be a custodian: they can then be assigned funds and switch to work as custodian.
+// Turning it off needs their funds reassigned first (the database checks it too).
+export async function setAlsoCustodian(input: {
+  userId: string;
+  on: boolean;
+}): Promise<ActionResult> {
+  const admin = await getAdminUser();
+  if (!admin) return actionError("Only administrators can change roles.");
+
+  const parsed = setAlsoCustodianSchema.safeParse(input);
+  if (!parsed.success) return actionError("Choose a person.");
+
+  if (!parsed.data.on) {
+    const held = await heldFunds(parsed.data.userId);
+    if (held.length > 0) {
+      return actionError(heldFundsMessage(held.map((fund) => fund.name)));
+    }
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("profiles")
+    .update({ also_custodian: parsed.data.on })
+    .eq("id", parsed.data.userId)
+    .eq("role", "accounting")
+    .select("id")
+    .maybeSingle();
+
+  if (error) return actionError(safeDbMessage(error));
+  if (!data) return actionError("Only an accounting user can also be a custodian.");
+
+  revalidatePath("/admin/users");
+  revalidatePath("/admin/funds");
+  return { ok: true };
+}
+
 const setCustodianFundsSchema = z.object({
   userId: z.string().uuid(),
   fundIds: z.array(z.string().uuid()).max(200),

@@ -22,7 +22,7 @@ export function AppShell({
   badges: pendingBadges,
   children,
 }: {
-  user: { full_name: string; role: Role; pet: PetSettings };
+  user: { full_name: string; role: Role; otherRole: Role | null; pet: PetSettings };
   // arrives after the page has started to show; empty until then
   badges?: Promise<NavIndicators>;
   children: React.ReactNode;

@@ -13,7 +13,7 @@ export default async function FundAssignmentsPage() {
   const wf = db as unknown as SupabaseClient<WorkflowDatabase>;
   const [funds, custodians, links, approvers, approverLinks, flags] = await Promise.all([
     db.from("funds").select("id,name,amount,per_txn_limit,approval_threshold,is_active").order("name"),
-    db.from("profiles").select("id,full_name").eq("role", "custodian").eq("is_active", true).order("full_name"),
+    db.from("profiles").select("id,full_name").or("role.eq.custodian,also_custodian.is.true").eq("is_active", true).order("full_name"),
     db.from("fund_custodians").select("fund_id,custodian_id"),
     db.from("profiles").select("id,full_name").eq("role", "approver").eq("is_active", true).order("full_name"),
     wf.from("fund_approvers").select("fund_id,approver_id"),

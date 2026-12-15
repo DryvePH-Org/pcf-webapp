@@ -39,6 +39,10 @@ const plateAccess: PlateAccess<LiquidationLine> = {
   set: (line, plate) => ({ ...line, sheet_details: { ...line.sheet_details, plate } }),
 };
 
+function spentOf(form: LiquidationFormValues) {
+  return form.items.reduce((sum, item) => sum + (parseMoney(item.amount) ?? 0), 0);
+}
+
 export function LiquidationForm({
   initial,
   received,
@@ -64,9 +68,13 @@ export function LiquidationForm({
   const listed = (value: string) => departments.some((name) => name.toUpperCase() === value.trim().toUpperCase());
   const [typingDepartment, setTypingDepartment] = useState(() => departments.length === 0 || (initial.department.trim() !== "" && !listed(initial.department)));
   const savedRef = useRef(initial);
+  // what the custodian sees: the amount last saved to the app
+  const [savedSpent, setSavedSpent] = useState(() => spentOf(initial));
   const hydrated = useRef(false);
   const [restored, setRestored] = useState(false);
   const [auto, setAuto] = useState<"idle" | "saving" | "saved" | "kept">("idle");
+  // why the latest changes are not in the app yet (shown on every screen size: a phone hid it, see B-0087)
+  const [keptReason, setKeptReason] = useState("");
   const [autoAt, setAutoAt] = useState("");
   useEffect(() => {
     // after the first paint, so the page and the browser agree on what was drawn
@@ -98,6 +106,9 @@ export function LiquidationForm({
       if (isBusy() || uploading !== null) return;
       const parsed = saveLiquidationSchema.safeParse(form);
       if (!parsed.success) {
+        const issue = parsed.error.issues[0];
+        const [field, index] = issue.path;
+        setKeptReason(field === "items" && typeof index === "number" ? `Line ${index + 1}: ${issue.message}` : issue.message);
         setAuto("kept");
         return;
       }
@@ -105,14 +116,18 @@ export function LiquidationForm({
       try {
         const result = await saveLiquidation(parsed.data, false, true);
         if (!result.ok) {
+          setKeptReason(result.error);
           setAuto("kept");
           return;
         }
+        setKeptReason("");
         savedRef.current = form;
+        setSavedSpent(spentOf(form));
         setAuto("saved");
         setAutoAt(new Date().toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" }));
         clearBackup(browserStore(), form.id);
       } catch {
+        setKeptReason("The app could not be reached.");
         setAuto("kept");
       }
     }, 1500);
@@ -199,6 +214,7 @@ export function LiquidationForm({
         return;
       }
       savedRef.current = form;
+      setSavedSpent(spentOf(form));
       clearBackup(browserStore(), form.id);
       if (submit) celebrate("Submitted to the custodian");
       else toast.success("Liquidation draft saved");
@@ -241,6 +257,7 @@ export function LiquidationForm({
                   setSharedPlate(again.shared);
                   setOwnPlate(again.own);
                   savedRef.current = initial;
+                  setSavedSpent(spentOf(initial));
                   clearBackup(browserStore(), initial.id);
                   setRestored(false);
                 }}
@@ -623,15 +640,20 @@ export function LiquidationForm({
                 </div>
               ))}
             </dl>
-            <p role="status" aria-live="polite" className="hidden text-xs text-muted-foreground sm:block">
-              {auto === "saving"
-                ? "Saving…"
-                : auto === "saved"
-                  ? `Saved automatically at ${autoAt}. You can leave and come back to it.`
-                  : auto === "kept"
-                    ? "Not saved to the server yet (a line is still incomplete). What you typed is kept on this device."
+            {auto === "kept" ? (
+              <p role="status" aria-live="polite" className="text-xs text-amber-700 dark:text-amber-400">
+                Not saved to the app yet: {keptReason || "a line is still incomplete."} The app still shows{" "}
+                <MoneyText value={savedSpent / 100} /> spent until this is fixed. What you typed is kept on this device.
+              </p>
+            ) : (
+              <p role="status" aria-live="polite" className="hidden text-xs text-muted-foreground sm:block">
+                {auto === "saving"
+                  ? "Saving…"
+                  : auto === "saved"
+                    ? `Saved automatically at ${autoAt}. You can leave and come back to it.`
                     : "Your work is saved automatically as you type."}
-            </p>
+              </p>
+            )}
             <div className="flex flex-wrap justify-end gap-2">
               <Button type="submit" variant="outline" disabled={disabled}>
                 {pending ? "Saving…" : "Save draft"}

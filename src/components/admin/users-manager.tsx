@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { Plus, Users } from "lucide-react";
 import { toast } from "sonner";
 
-import { removeUser, setUserActive, updateUserRole } from "@/actions/users";
+import { removeUser, setAlsoCustodian, setUserActive, updateUserRole } from "@/actions/users";
 import { AssignFundsDialog } from "@/components/admin/assign-funds-dialog";
 import { ResetPasswordDialog } from "@/components/admin/reset-password-dialog";
 import type { FundAssignmentOption, UserRow } from "@/components/admin/types";
@@ -117,7 +117,7 @@ export function UsersManager({
     {
       key: "funds",
       header: "Funds",
-      cell: (user) => <FundsCell user={user} onAssign={() => setAssigning(user)} />,
+      cell: (user) => <FundsCell user={user} onAssign={() => setAssigning(user)} onChanged={() => router.refresh()} />,
     },
     {
       key: "status",
@@ -239,8 +239,8 @@ export function UsersManager({
                 )}
               </div>
 
-              {user.role === "custodian" ? (
-                <FundsCell user={user} onAssign={() => setAssigning(user)} />
+              {user.role === "custodian" || user.role === "accounting" ? (
+                <FundsCell user={user} onAssign={() => setAssigning(user)} onChanged={() => router.refresh()} />
               ) : null}
 
               <p className="text-xs text-muted-foreground">
@@ -340,16 +340,35 @@ export function UsersManager({
 function FundsCell({
   user,
   onAssign,
+  onChanged,
 }: {
   user: UserRow;
   onAssign: () => void;
+  onChanged: () => void;
 }) {
-  if (user.role !== "custodian") {
+  const holdsFunds = user.role === "custodian" || (user.role === "accounting" && user.also_custodian);
+  if (user.role === "accounting" && user.is_active) {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        {holdsFunds ? <FundList user={user} onAssign={onAssign} /> : null}
+        <AlsoCustodianButton user={user} onChanged={onChanged} />
+      </div>
+    );
+  }
+  if (!holdsFunds) {
     return <span className="text-muted-foreground">—</span>;
   }
 
   return (
     <div className="flex flex-wrap items-center gap-2">
+      <FundList user={user} onAssign={onAssign} />
+    </div>
+  );
+}
+
+function FundList({ user, onAssign }: { user: UserRow; onAssign: () => void }) {
+  return (
+    <>
       <span className={user.funds.length ? "text-sm" : "text-sm text-muted-foreground"}>
         {user.funds.length ? user.funds.join(", ") : "No funds assigned"}
       </span>
@@ -358,7 +377,34 @@ function FundsCell({
           {user.funds.length ? "Change" : "Assign"}
         </Button>
       ) : null}
-    </div>
+    </>
+  );
+}
+
+// An accounting person can also be a custodian: they hold funds and switch roles from their menu.
+function AlsoCustodianButton({ user, onChanged }: { user: UserRow; onChanged: () => void }) {
+  const [pending, startTransition] = useGuardedTransition();
+  const on = !user.also_custodian;
+
+  return (
+    <Button
+      variant={on ? "outline" : "ghost"}
+      size="sm"
+      disabled={pending}
+      onClick={() =>
+        startTransition(async () => {
+          const result = await setAlsoCustodian({ userId: user.id, on });
+          if (!result.ok) {
+            toast.error(result.error);
+            return;
+          }
+          toast.success(on ? `${user.full_name} can now also be a custodian` : `${user.full_name} is accounting only`);
+          onChanged();
+        })
+      }
+    >
+      {pending ? "Saving..." : on ? "Make also a custodian" : "Remove custodian role"}
+    </Button>
   );
 }
 

@@ -263,6 +263,12 @@ export async function sendDailyDigest() {
       const scope = person.id ? fundsInScope(role, person.id, personal.fund) : [];
       const own = scope === "all" ? stats : mergeStats(scope.map((fundId) => byFund.get(fundId)).filter((value): value is DigestStats => Boolean(value)));
       const items = [...(role === "requester" ? [] : digestItemsFor(role, own)), ...(person.id ? personalItems(person.id, role, personal) : [])];
+      // an accounting person who also holds funds hears what their custodian work needs in those funds
+      const held = role === "accounting" && person.id ? fundsInScope("custodian", person.id, personal.fund) : [];
+      if (held !== "all" && held.length > 0) {
+        const theirs = mergeStats(held.map((fundId) => byFund.get(fundId)).filter((value): value is DigestStats => Boolean(value)));
+        items.push(...digestItemsFor("custodian", theirs).filter((item) => !items.some((shown) => shown.path === item.path)));
+      }
       if (items.length === 0) continue;
       recipients += 1;
       await notify({

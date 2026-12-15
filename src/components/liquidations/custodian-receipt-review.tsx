@@ -302,7 +302,7 @@ function ReceiptReviewForm({
       toast.success(
         sum === Math.round(total * 100)
           ? "Receipt review saved. Prepare the Google Sheets preview next."
-          : "Review saved. Reconcile the reviewed total with the reported spending before approval.",
+          : "Review saved. The reviewed total is now the actual spending. Prepare the Google Sheets preview next.",
       );
       try {
         window.localStorage.removeItem(storageKey);
@@ -712,7 +712,7 @@ function ReceiptReviewForm({
                 );
               })
             )}
-            <p>Approval needs the two totals to match. If the receipts are right and the requester’s figures are wrong, send it back to the requester to correct.</p>
+            <p>When you save, the reviewed total <MoneyText value={sum / 100} /> becomes the actual spending, and the change is kept in the history. If the requester’s figures are right instead, fix the entries here first.</p>
           </div>
         )}
         {reviewedByOther && !dirty ? (
@@ -729,7 +729,7 @@ function ReceiptReviewForm({
           </p>
           {!matches ? (
             <p className="text-xs text-muted-foreground">
-              You can save this review. Reconcile <MoneyText value={Math.abs(sum / 100 - total)} /> with the requester’s actual spending before approval.
+              Saving makes <MoneyText value={sum / 100} /> the actual spending.
             </p>
           ) : null}
           {dirty ? <p className="text-xs text-muted-foreground">Unsaved changes. Save before preparing the approval preview.</p> : null}

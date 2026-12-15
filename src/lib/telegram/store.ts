@@ -62,7 +62,7 @@ export const telegramStore: Deps["store"] = {
     const [funds, links, people] = await Promise.all([
       db().from("funds").select("id, name").eq("is_active", true).order("name"),
       db().from("fund_custodians").select("fund_id, custodian_id"),
-      db().from("profiles").select("id, full_name").eq("role", "custodian").eq("is_active", true).order("full_name"),
+      db().from("profiles").select("id, full_name").or("role.eq.custodian,also_custodian.is.true").eq("is_active", true).order("full_name"),
     ]);
     if (funds.error || links.error || people.error) throw new Error("Could not read the funds.");
     const names = new Map((people.data ?? []).map((row) => [row.id, row.full_name]));

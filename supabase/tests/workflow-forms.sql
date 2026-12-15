@@ -93,7 +93,8 @@ do $$ declare req uuid; second uuid; voucher uuid; liquidation uuid; replenishme
  update liquidations set total_spent=500 where id=liquidation;
  update liquidation_items set amount=250 where id=line;
  perform save_custodian_receipts(liquidation,rev,jsonb_build_array(jsonb_build_object('particulars','Fuel','amount',450,'supplier','Supplier','tin','NON VAT','tag','CE - FUEL','expense_date',current_date,'receipt_path',path,'physical_checked',true)));
- assert (select receipt_reviewed_by is null from liquidations where id=liquidation),'mismatched review saves without approval readiness';
+ assert (select total_spent=450 and receipt_reviewed_by=auth.uid() from liquidations where id=liquidation),'the reviewed lines decide the actual spending (phase 81)';
+ assert exists(select 1 from audit_log where entity_type='liquidations' and entity_id=liquidation and (old_data->>'total_spent')::numeric=500 and (new_data->>'total_spent')::numeric=450),'the changed actual spending is on record';
  select receipt_review_revision into rev from liquidations where id=liquidation;
  perform save_custodian_receipts(liquidation,rev,jsonb_build_array(
   jsonb_build_object('particulars','Fuel','amount',250,'supplier','Supplier','tin','NON VAT','tag','CE - FUEL','expense_date',current_date,'receipt_path',path,'physical_checked',true),

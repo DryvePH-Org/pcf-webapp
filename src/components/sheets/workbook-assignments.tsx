@@ -11,7 +11,7 @@ export async function WorkbookAssignments() {
     db
       .from("profiles")
       .select("id,full_name")
-      .eq("role", "custodian")
+      .or("role.eq.custodian,also_custodian.is.true")
       .eq("is_active", true)
       .order("full_name"),
     db.from("funds").select("id,name").eq("is_active", true).order("name"),

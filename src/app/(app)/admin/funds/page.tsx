@@ -20,7 +20,8 @@ export default async function AdminFundsPage() {
     supabase
       .from("profiles")
       .select("id, full_name, is_active")
-      .eq("role", "custodian")
+      // accounting people who are also custodians hold funds too
+      .or("role.eq.custodian,also_custodian.is.true")
       .order("full_name"),
     supabase.from("fund_custodians").select("fund_id, custodian_id"),
     workflow.from("fund_expense_tags").select("fund_id, tag, position").order("position"),

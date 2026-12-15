@@ -9,7 +9,10 @@ import { createClient } from "@/lib/supabase/server";
 export type CurrentUser = {
   id: string;
   full_name: string;
+  // the role they are working in (an accounting person who is also a custodian switches between the two)
   role: Role;
+  // the other role they can switch to, if any
+  otherRole: Role | null;
   // their pet in the app (Chewy unless they changed it)
   pet: PetSettings;
 };
@@ -27,16 +30,20 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("id, full_name, role, is_active, pet")
+    .select("id, full_name, role, is_active, pet, also_custodian, acting_as_custodian")
     .eq("id", userId)
     .single();
 
   if (!profile || !profile.is_active) return null;
 
+  // The same rule as app_role() in the database.
+  const both = profile.role === "accounting" && profile.also_custodian;
+  const asCustodian = both && profile.acting_as_custodian;
   return {
     id: profile.id,
     full_name: profile.full_name,
-    role: profile.role,
+    role: asCustodian ? "custodian" : profile.role,
+    otherRole: both ? (asCustodian ? "accounting" : "custodian") : null,
     pet: readPet(profile.pet),
   };
 });

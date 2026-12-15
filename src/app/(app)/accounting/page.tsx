@@ -45,7 +45,7 @@ export default async function AccountingPage({
   const [normalized, workbooks, profiles, databaseFunds] = await Promise.all([
     loadAccountingFilters(params),
     db.from("sheet_workbooks").select("*").order("name"),
-    db.from("profiles").select("id,full_name,role").order("full_name"),
+    db.from("profiles").select("id,full_name,role,also_custodian").order("full_name"),
     // funds that keep their ledger in the app only have no workbook; they are listed as "fund:<id>"
     (db as unknown as SupabaseClient<WorkflowDatabase>).from("funds").select("id,name").eq("sheet_ledger", false).order("name"),
   ]);
@@ -179,6 +179,7 @@ export default async function AccountingPage({
           .filter(
             (person) =>
               person.role === "custodian" ||
+              person.also_custodian ||
               books.some((book) => book.custodian_id === person.id),
           )
           .map((person) => ({ id: person.id, name: person.full_name }))}
