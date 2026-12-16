@@ -61,14 +61,14 @@ begin
  begin perform create_replenishment(dbf,'{}'::uuid[]); msg:=null; exception when others then msg:=sqlerrm; end;
  assert msg like '%at least one voucher%','an empty choice is refused';
 
- -- 2. Vouchers come out of a submitted request, which goes back to draft.
+ -- 2. Vouchers come out of a submitted request, which stays with Accounting (phase 84: no drafts).
  perform submit_replenishment(rep);
  perform set_config('request.jwt.claim.sub',r::text,true);
  begin perform remove_replenishment_vouchers(rep,array[vs[2]]); msg:=null; exception when others then msg:=sqlerrm; end;
  assert msg is not null,'a requester cannot change a replenishment';
  perform set_config('request.jwt.claim.sub',c::text,true);
  assert remove_replenishment_vouchers(rep,array[vs[2]])=700,'the total follows the vouchers left';
- assert (select status::text from replenishments where id=rep)='draft','a submitted request goes back to draft';
+ assert (select status::text from replenishments where id=rep)='submitted','a submitted request stays submitted';
  assert (select replenishment_id from vouchers where id=vs[2]) is null,'the voucher taken out is free again';
  assert not exists(select 1 from replenishment_items where replenishment_id=rep and voucher_id=vs[2]),'its line is gone';
  assert exists(select 1 from audit_log where entity_type='replenishment_items' and action='delete'),'the removal is in the audit log';
@@ -85,7 +85,7 @@ begin
  perform approve_replenishment(rep,true,null);
  perform set_config('request.jwt.claim.sub',c::text,true);
  begin perform remove_replenishment_vouchers(rep,array[vs[1]]); msg:=null; exception when others then msg:=sqlerrm; end;
- assert msg like 'Only a draft or submitted replenishment can be changed%','an approved request is not changed: '||coalesce(msg,'(accepted)');
+ assert msg like 'Only a replenishment Accounting has not reviewed yet can be changed%','an approved request is not changed: '||coalesce(msg,'(accepted)');
  perform set_config('request.jwt.claim.sub',acc::text,true);
  begin perform close_replenishment_with_handover(rep,today-100,700,null); msg:=null; exception when others then msg:=sqlerrm; end;
  assert msg like '%more than 90 days%','not months earlier: '||coalesce(msg,'(accepted)');

@@ -34,6 +34,8 @@ export function NewReplenishmentButton({
   // The ready vouchers of the chosen fund; all are ticked, and the custodian unticks the ones this request does not refill.
   const [vouchers, setVouchers] = useState<ChecklistVoucher[] | null>(null);
   const [checked, setChecked] = useState<string[]>([]);
+  // the request still waiting for Accounting, which the ticked vouchers join
+  const [openRequestNo, setOpenRequestNo] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open || !fundId) return;
@@ -54,6 +56,7 @@ export function NewReplenishmentButton({
       }));
       setVouchers(list);
       setChecked(list.map((row) => row.id));
+      setOpenRequestNo(result.openRequestNo);
     });
     return () => {
       current = false;
@@ -78,7 +81,11 @@ export function NewReplenishmentButton({
         setError(result.error);
         return;
       }
-      toast.success("Replenishment draft created.");
+      toast.success(
+        result.added
+          ? "Vouchers added to the request waiting for Accounting."
+          : "Replenishment sent to Accounting.",
+      );
       leaving = true;
       setOpen(false);
       router.push(`/replenishments/${result.id}`);
@@ -98,6 +105,7 @@ export function NewReplenishmentButton({
       <Button
         onClick={() => {
           setVouchers(null);
+          setOpenRequestNo(null);
           setError(null);
           setOpen(true);
         }}
@@ -119,7 +127,7 @@ export function NewReplenishmentButton({
             if (!next) setOpen(false);
           }}
           title="New replenishment"
-          description="Tick the vouchers this replenishment refills: the ones the cash you are asking for covers. Unticked vouchers wait for the next replenishment. Only approved, settled liquidations are listed, up to 100. The total uses actual expenses. Cash changes only when Accounting confirms the handover."
+          description="Tick the vouchers this replenishment refills: the ones the cash you are asking for covers. Unticked vouchers wait for the next replenishment. Only approved, settled liquidations are listed, up to 100. The total uses actual expenses. The request goes to Accounting at once. Cash changes only when Accounting confirms the handover."
         >
           <div className="space-y-2">
             <Label htmlFor="replenishment-fund">Fund</Label>
@@ -128,6 +136,7 @@ export function NewReplenishmentButton({
               onValueChange={(value) => {
                 setFundId(value ?? "");
                 setVouchers(null);
+                setOpenRequestNo(null);
                 setError(null);
               }}
               items={items}
@@ -150,6 +159,11 @@ export function NewReplenishmentButton({
             </Select>
             {error ? <p className="text-xs text-destructive">{error}</p> : null}
           </div>
+          {openRequestNo ? (
+            <p className="rounded-md border bg-muted/50 p-3 text-sm">
+              {openRequestNo} is still waiting for Accounting. The vouchers you tick are added to it, and its total goes up.
+            </p>
+          ) : null}
           {vouchers === null ? (
             <p className="text-sm text-muted-foreground">Loading the vouchers...</p>
           ) : (
@@ -175,7 +189,11 @@ export function NewReplenishmentButton({
               onClick={create}
               disabled={pending || !fundId || checked.length === 0}
             >
-              {pending ? "Creating..." : "Create draft"}
+              {pending
+                ? "Sending..."
+                : openRequestNo
+                  ? `Add to ${openRequestNo}`
+                  : "Send to Accounting"}
             </Button>
           </div>
         </ResponsiveDialog>

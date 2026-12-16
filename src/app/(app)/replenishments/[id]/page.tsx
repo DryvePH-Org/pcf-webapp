@@ -305,7 +305,6 @@ export default async function ReplenishmentDetailPage({
           <div className="print:hidden">
             <RemoveVouchersButton
               replenishmentId={replenishment.id}
-              submitted={status === "submitted"}
               vouchers={vouchers.map((voucher) => ({
                 id: voucher.id,
                 pcv_number: voucher.pcv_number,

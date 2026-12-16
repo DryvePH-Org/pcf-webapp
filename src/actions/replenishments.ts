@@ -30,7 +30,8 @@ import {
 } from "@/lib/validators/replenishment";
 
 export type CreateReplenishmentResult =
-  | { ok: true; id: string }
+  // added: the vouchers joined the request already waiting for Accounting
+  | { ok: true; id: string; added: boolean }
   | { ok: false; error: string; fieldErrors?: Record<string, string[]> };
 
 function validationError(error: z.ZodError): ActionResult {
@@ -84,14 +85,38 @@ export async function createReplenishment(
   }
 
   const supabase = await createClient();
+  const open = await openReplenishment(supabase, parsed.data.fund_id);
   const { data, error } = await supabase.rpc("create_replenishment", {
     p_fund_id: parsed.data.fund_id,
     p_voucher_ids: parsed.data.voucher_ids,
   });
   if (error) return { ok: false, error: safeDbMessage(error) };
 
-  revalidateReplenishment();
-  return { ok: true, id: data as string };
+  // there is no draft: the request goes to Accounting as soon as it is prepared
+  const id = data as string;
+  const added = open?.id === id;
+  queueNotification("replenishment.submitted", () =>
+    notifyReplenishmentSubmitted(id, user.id, { added }),
+  );
+  revalidateReplenishment(id);
+  return { ok: true, id, added };
+}
+
+// The fund's request Accounting has not reviewed yet; new vouchers join it instead of starting another.
+async function openReplenishment(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  fundId: string,
+): Promise<{ id: string; request_no: string } | null> {
+  const { data } = await supabase
+    .from("replenishments")
+    .select("id, request_no")
+    .eq("fund_id", fundId)
+    .in("status", ["draft", "submitted"])
+    .order("created_at")
+    .order("request_no")
+    .limit(1)
+    .maybeSingle();
+  return data;
 }
 
 export type ReplenishmentCandidate = {
@@ -105,7 +130,10 @@ export type ReplenishmentCandidate = {
 // The vouchers of a fund that are ready to be refilled, so the custodian chooses where the request ends.
 export async function listReplenishmentCandidates(
   fundId: string,
-): Promise<{ ok: true; vouchers: ReplenishmentCandidate[] } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; vouchers: ReplenishmentCandidate[]; openRequestNo: string | null }
+  | { ok: false; error: string }
+> {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "Sign in to create a replenishment." };
   if (!canPerform(user.role, "replenishment.create")) {
@@ -117,8 +145,10 @@ export async function listReplenishmentCandidates(
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("replenishment_candidates", { p_fund_id: parsed.data });
   if (error) return { ok: false, error: safeDbMessage(error) };
+  const open = await openReplenishment(supabase, parsed.data);
   return {
     ok: true,
+    openRequestNo: open?.request_no ?? null,
     vouchers: (data ?? []).map((row) => ({
       voucher_id: row.voucher_id,
       pcv_number: row.pcv_number,
@@ -129,7 +159,7 @@ export async function listReplenishmentCandidates(
   };
 }
 
-// Takes vouchers out of a draft or submitted request; they wait for the next replenishment.
+// Takes vouchers out of a request Accounting has not reviewed yet; they wait for the next replenishment.
 export async function removeReplenishmentVouchers(
   replenishmentId: string,
   voucherIds: string[],

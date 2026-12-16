@@ -287,7 +287,8 @@ export async function notifyVoucherVoided(voucherId: string, actorId: string) {
 
 // ------------------------------------------------------------ replenishments
 
-export async function notifyReplenishmentSubmitted(id: string, actorId: string) {
+// added: the custodian put late vouchers into a request that was already waiting, so its total went up
+export async function notifyReplenishmentSubmitted(id: string, actorId: string, { added = false } = {}) {
   const { request, rows } = await loadReplenishment(id);
   const actor = await nameOf(actorId);
   await notify({
@@ -295,12 +296,16 @@ export async function notifyReplenishmentSubmitted(id: string, actorId: string) 
     entityType: "replenishments",
     entityId: id,
     recipients: await recipientsByRole(["accounting"], { exclude: exclude(actorId) }),
-    subject: `Replenishment ${request.request_no} is waiting for review (${formatPHP(request.total)})`,
+    subject: added
+      ? `More vouchers in ${request.request_no}, now ${formatPHP(request.total)}`
+      : `Replenishment ${request.request_no} is waiting for review (${formatPHP(request.total)})`,
     content: () => ({
       tone: "action",
       heading: `${request.request_no} is waiting for your review`,
       paragraphs: [
-        `${actor} submitted a replenishment request. Please check the vouchers and totals, then approve or reject it.`,
+        added
+          ? `${actor} added late vouchers to this replenishment request. The total is now ${formatPHP(request.total)}. Please check the vouchers and totals, then approve or reject it.`
+          : `${actor} submitted a replenishment request. Please check the vouchers and totals, then approve or reject it.`,
       ],
       rows,
       cta: { label: "Review request", path: `/replenishments/${id}` },

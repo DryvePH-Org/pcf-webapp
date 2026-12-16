@@ -12,14 +12,12 @@ import { Button } from "@/components/ui/button";
 import { usePending } from "@/lib/use-single-flight";
 import { formatPHP } from "@/lib/money";
 
-// The preparer takes vouchers out of a draft or submitted request; they wait for the next replenishment.
+// The preparer takes vouchers out of a request Accounting has not reviewed yet; they wait for the next replenishment.
 export function RemoveVouchersButton({
   replenishmentId,
-  submitted,
   vouchers,
 }: {
   replenishmentId: string;
-  submitted: boolean;
   vouchers: ChecklistVoucher[];
 }) {
   const router = useRouter();
@@ -39,11 +37,7 @@ export function RemoveVouchersButton({
         setError(result.error);
         return;
       }
-      toast.success(
-        submitted
-          ? "Vouchers taken out. The request is a draft again: submit it to Accounting."
-          : "Vouchers taken out. They wait for the next replenishment.",
-      );
+      toast.success("Vouchers taken out. Accounting sees the new total; they wait for the next replenishment.");
       setOpen(false);
       setChecked([]);
       router.refresh();
@@ -67,9 +61,7 @@ export function RemoveVouchersButton({
             if (!next && !pending) setOpen(false);
           }}
           title="Take vouchers out of this request"
-          description={`Tick the vouchers this replenishment does not refill. They go back to the pool and wait for the next replenishment.${
-            submitted ? " The request goes back to draft, and you submit it to Accounting again." : ""
-          }`}
+          description="Tick the vouchers this replenishment does not refill. They go back to the pool and wait for the next replenishment. The request stays with Accounting with the new total."
         >
           <VoucherChecklist
             vouchers={vouchers}

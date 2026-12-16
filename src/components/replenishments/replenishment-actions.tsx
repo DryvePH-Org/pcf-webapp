@@ -268,7 +268,7 @@ export function ReplenishmentActions({
 function describeState(status: ReplenishmentStatus) {
   switch (status) {
     case "draft":
-      return "Bundled vouchers are waiting. Submit when the request is ready.";
+      return "Prepared before requests went straight to Accounting. Submit it to send it to Accounting.";
     case "submitted":
       return "Waiting for accounting to review this request.";
     case "accounting_approved":
