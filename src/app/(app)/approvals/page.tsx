@@ -1,12 +1,14 @@
 import { ClipboardCheck } from "lucide-react";
 
 import { ApprovalsBoard } from "@/components/approvals/approvals-board";
+import { OverdrawQueue, type OverdrawItem } from "@/components/approvals/overdraw-queue";
 import type { ApprovalItem } from "@/components/approvals/types";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { shortRef } from "@/lib/refs";
 
 export default async function ApprovalsPage() {
   const user = await requireUser("/approvals");
@@ -82,6 +84,8 @@ export default async function ApprovalsPage() {
     no_receipt_reason: voucher.no_receipt_reason,
   }));
 
+  const overdraws = user.role === "admin" ? await loadOverdraws(supabase, fundNames) : [];
+
   // Requests that block cash come first; each group is oldest first.
   const waitingSince = (item: ApprovalItem) =>
     item.kind === "pre" ? item.submitted_at : item.released_at;
@@ -105,7 +109,9 @@ export default async function ApprovalsPage() {
         }
       />
 
-      {items.length === 0 ? (
+      {overdraws.length > 0 ? <OverdrawQueue items={overdraws} /> : null}
+
+      {items.length === 0 && overdraws.length > 0 ? null : items.length === 0 ? (
         <EmptyState
           icon={ClipboardCheck}
           title="Queue clear"
@@ -116,4 +122,44 @@ export default async function ApprovalsPage() {
       )}
     </div>
   );
+}
+
+// Payments waiting for an administrator because the fund does not have the cash (oldest first).
+async function loadOverdraws(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  fundNames: Map<string, string>,
+): Promise<OverdrawItem[]> {
+  const { data, error } = await supabase
+    .from("overdraw_approvals")
+    .select("id, kind, fund_id, voucher_id, liquidation_id, amount, cash_on_hand, requested_by, requested_at")
+    .eq("status", "pending")
+    .order("requested_at", { ascending: true });
+  if (error) throw new Error(error.message);
+  if (data.length === 0) return [];
+
+  const voucherIds = data.map((row) => row.voucher_id).filter((id): id is string => Boolean(id));
+  const [{ data: vouchers }, { data: people }] = await Promise.all([
+    voucherIds.length
+      ? supabase.from("vouchers").select("id, pcv_number, payee").in("id", voucherIds)
+      : Promise.resolve({ data: [] as { id: string; pcv_number: string; payee: string }[] }),
+    supabase.from("profiles").select("id, full_name").in("id", [...new Set(data.map((row) => row.requested_by))]),
+  ]);
+
+  return data.map((row) => {
+    const voucher = vouchers?.find((v) => v.id === row.voucher_id);
+    const release = row.kind === "release";
+    return {
+      id: row.id,
+      kind: release ? "release" : "reimbursement",
+      fund_name: fundNames.get(row.fund_id) ?? "—",
+      what: release
+        ? `voucher ${voucher?.pcv_number ?? ""} to ${voucher?.payee ?? "—"}`
+        : `reimbursement on liquidation ${shortRef(row.liquidation_id ?? "")}`,
+      href: release ? `/vouchers/${row.voucher_id}` : `/liquidations/${row.liquidation_id}`,
+      amount: Number(row.amount),
+      cash_on_hand: Number(row.cash_on_hand),
+      requested_by_name: people?.find((p) => p.id === row.requested_by)?.full_name ?? "—",
+      requested_at: row.requested_at,
+    };
+  });
 }

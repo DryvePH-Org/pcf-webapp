@@ -1001,6 +1001,57 @@ export type Database = {
         }
         Relationships: []
       }
+      overdraw_approvals: {
+        Row: {
+          amount: number
+          cash_on_hand: number
+          decided_at: string | null
+          decided_by: string | null
+          decision_note: string | null
+          fund_id: string
+          id: string
+          kind: string
+          liquidation_id: string | null
+          requested_at: string
+          requested_by: string
+          status: string
+          used_at: string | null
+          voucher_id: string | null
+        }
+        Insert: {
+          amount: number
+          cash_on_hand: number
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          fund_id: string
+          id?: string
+          kind: string
+          liquidation_id?: string | null
+          requested_at?: string
+          requested_by: string
+          status?: string
+          used_at?: string | null
+          voucher_id?: string | null
+        }
+        Update: {
+          amount?: number
+          cash_on_hand?: number
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          fund_id?: string
+          id?: string
+          kind?: string
+          liquidation_id?: string | null
+          requested_at?: string
+          requested_by?: string
+          status?: string
+          used_at?: string | null
+          voucher_id?: string | null
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           acting_as_custodian: boolean
@@ -2087,6 +2138,10 @@ export type Database = {
         }
         Returns: string
       }
+      decide_fund_overdraw: {
+        Args: { p_approve: boolean; p_id: string; p_note?: string }
+        Returns: undefined
+      }
       execute_data_deletion: {
         Args: { p_confirmation: string; p_id: string }
         Returns: undefined
@@ -2176,6 +2231,10 @@ export type Database = {
           p_status: string
         }
         Returns: undefined
+      }
+      request_fund_overdraw: {
+        Args: { p_kind: string; p_ref: string }
+        Returns: { id: string; is_new: boolean; status: string }[]
       }
       record_liquidation_settlement: {
         Args: { p_amount: number; p_id: string; p_note?: string }

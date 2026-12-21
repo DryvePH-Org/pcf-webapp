@@ -11,6 +11,7 @@ import { withinLimit } from "@/lib/rate-limit";
 import type { ActionResult } from "@/lib/action-result";
 import { saveLiquidationSchema, submitLiquidationSchema, liquidationReviewSchema, settlementSchema, type LiquidationFormValues } from "@/lib/validators/liquidation";
 import { queueNotification } from "@/lib/notifications/deliver";
+import { askAdminsIfShort } from "@/lib/overdraw";
 import { notifyLiquidation } from "@/lib/notifications/liquidations";
 import type { WorkflowDatabase } from "@/lib/workflow";
 
@@ -130,7 +131,7 @@ export async function recordLiquidationSettlement(input: z.input<typeof settleme
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the settlement." };
   const db = await createClient();
   const { error } = await db.rpc("record_liquidation_settlement", { p_id: parsed.data.id, p_amount: toMoneyNumber(parsed.data.amount), p_note: parsed.data.note });
-  if (error) return { ok: false, error: safeDbMessage(error) };
+  if (error) { const message = await askAdminsIfShort(db, error, "reimbursement", parsed.data.id); refresh(); return { ok: false, error: message }; }
   queueNotification("liquidation.settled", () => notifyLiquidation(parsed.data.id, "liquidation.settled", user.id));
   refresh(); return { ok: true };
 }

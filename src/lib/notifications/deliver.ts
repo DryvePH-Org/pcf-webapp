@@ -47,6 +47,8 @@ export type NotificationEvent =
   | "replenishment.overdue"
   | "replenishment.overdue_admin"
   | "fund.low_balance"
+  | "fund.overdraw_requested"
+  | "fund.overdraw_decided"
   | "fund.assignment_changed"
   | "user.welcome"
   | "user.role_changed"
@@ -117,6 +119,8 @@ const ACTION_EMAIL_EVENTS = new Set<NotificationEvent>([
   "replenishment.approved",
   "replenishment.rejected",
   "fund.low_balance",
+  "fund.overdraw_requested",
+  "fund.overdraw_decided",
   "user.welcome",
   "user.role_changed",
   "user.access_changed",

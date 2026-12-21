@@ -22,6 +22,7 @@ import {
 import { notifyBudgetRequest } from "@/lib/notifications/requests";
 import { mirrorVoucherPhoto } from "@/lib/drive-mirror";
 import { queueNotification } from "@/lib/notifications/deliver";
+import { askAdminsIfShort } from "@/lib/overdraw";
 import { withinLimit, isRepeat, REPEAT_MESSAGE } from "@/lib/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -250,7 +251,11 @@ export async function releaseVoucher(id: string): Promise<ActionResult> {
   const wasLow = before ? await fundIsLow(supabase, before.fund_id) : true;
 
   const { error } = await supabase.rpc("release_voucher", { p_id: id });
-  if (error) return actionError(safeDbMessage(error));
+  if (error) {
+    const message = await askAdminsIfShort(supabase, error, "release", id);
+    revalidateVoucher(id);
+    return actionError(message);
+  }
 
   const nowLow = before ? await fundIsLow(supabase, before.fund_id) : false;
   // A pre-approved voucher has already been reviewed, so approvers aren't
