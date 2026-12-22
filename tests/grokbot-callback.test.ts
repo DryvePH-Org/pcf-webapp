@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 import { beforeEach, expect, it, vi } from "vitest";
 import { GET, POST } from "@/app/api/grokbot/operations/[id]/route";
 vi.mock("@/lib/grokbot/delivery", () => ({ dispatchGrokbot: vi.fn() }));
+// work that runs after the answer is sent is not part of these tests
+vi.mock("next/server", () => ({ after: vi.fn() }));
 const id = "91000000-0000-4000-8000-000000000001";
 const token = "test-callback-token-long-enough-for-validation";
 const { state, update, rpc } = vi.hoisted(() => ({
@@ -211,4 +213,45 @@ it("distinguishes dispatched jobs from owned runner claims without exposing the 
     next_action: "resume_with_saved_runner_or_stop",
   });
   expect(JSON.stringify(owned)).not.toContain(runner);
+});
+
+it("accepts a read of a long, below-zero ledger, and still refuses an oversized financial report", async () => {
+  const runner = "91000000-0000-4000-8000-000000000003";
+  const word = (value: string) => ({ userEnteredValue: { stringValue: value }, effectiveValue: { stringValue: value }, formattedValue: value });
+  const amount = (value: number, formula?: string) => ({
+    userEnteredValue: formula ? { formulaValue: formula } : { numberValue: value },
+    effectiveValue: { numberValue: value },
+    formattedValue: value < 0 ? `(${Math.abs(value).toFixed(2)})` : value.toFixed(2),
+  });
+  const headers = ["#", "TAG", "PCF#", "DATE", "PARTICULAR", "PLATE", "POINT PERSON", "COMPANY / PAYEE", "SI/OR#", "TIN NUMBER", "INPUT VAT", "IN", "OUT", "BALANCE"];
+  const grid: object[][] = [[], [], [], [], [{}, ...headers.map(word)]];
+  grid.push([{}, word("BEGINNING BALANCE"), ...Array.from({ length: 10 }, () => ({})), amount(40000), {}, amount(40000, "=L6+M6-N6")]);
+  let balance = 40000;
+  for (let row = 7; row <= 700; row++) {
+    balance -= 100;
+    grid.push([
+      {}, amount(row - 6), word("NCE - MEALS"), word("B-" + String(row).padStart(4, "0")), word("12/22/2026"),
+      word("Synthetic expense with a description of ordinary length " + row), word("N/A"), word("SAMPLE PERSON"), word("SAMPLE COMPANY INC."),
+      {}, word("000-000-000-000"), {}, {}, amount(100), amount(balance, `=O${row - 1}+L${row}+M${row}-N${row}`),
+    ]);
+  }
+  grid.push([{}, {}, {}, word("PREPARED BY:")]);
+  const report = {
+    verified: true,
+    spreadsheet_id: GROKBOT_BUYING_TARGET.spreadsheet_id,
+    sheet_id: GROKBOT_BUYING_TARGET.sheet_id,
+    checks: { write_scope: true },
+    snapshot: { ...GROKBOT_BUYING_TARGET, grid },
+  };
+  const body = { operation_id: id, status: "completed", runner_id: runner, report };
+  expect(JSON.stringify(body).length).toBeGreaterThan(438_403); // the size the Buying sheet reached on 2026-12-22
+
+  state.record = { ...state.record, kind: "workbook_refresh", status: "running", runner_id: runner, payload: { refresh_token: "91000000-0000-4000-8000-000000000005" } };
+  expect((await POST(request(body), context)).status).toBe(200);
+  const saved = (rpc.mock.calls as unknown as [string, { p_rows: unknown[]; p_tab: { ledger: { ledger_balance: number } } }][]).find(([name]) => name === "apply_grokbot_book_snapshot");
+  expect(saved?.[1].p_rows).toHaveLength(694);
+  expect(saved?.[1].p_tab.ledger.ledger_balance).toBe(-29400);
+
+  state.record = { ...state.record, kind: "liquidation_approved" };
+  expect((await POST(request(body), context)).status).toBe(413);
 });

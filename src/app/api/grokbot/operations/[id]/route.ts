@@ -17,6 +17,11 @@ import { parseExpenseRows } from "@/lib/sheets/parser";
 import { ledgerProblem, summarizeLedger } from "@/lib/sheets/ledger-summary";
 import { latestReplenishmentNumber, sheetExpenseTags } from "@/lib/sheets/grid";
 
+// A financial report is small. A read of the whole ledger grows with the sheet (about 1,200 bytes a row), so it gets room
+// for the 1,000 rows a snapshot may have. The routines name this limit too; the proxy allows 8 MB.
+const REPORT_LIMIT = 200_000;
+const SNAPSHOT_LIMIT = 2_000_000;
+
 // Each operation belongs to one sheet (and one bot); everything below follows from that sheet.
 function targetOf(operation: { spreadsheet_id: string; sheet_id: number }) {
   const target = targetForSpreadsheet(operation.spreadsheet_id, operation.sheet_id);
@@ -124,13 +129,14 @@ export async function POST(
   // Bound streamed requests as well as requests with Content-Length.
   const reader = request.body?.getReader();
   if (!reader) return Response.json({ error: "Missing body" }, { status: 400 });
+  const limit = auth.operation.kind === "workbook_refresh" ? SNAPSHOT_LIMIT : REPORT_LIMIT;
   const chunks: Uint8Array[] = [];
   let length = 0;
   while (true) {
     const { value, done } = await reader.read();
     if (done) break;
     length += value.byteLength;
-    if (length > 200000) {
+    if (length > limit) {
       await reader.cancel();
       return Response.json({ error: "Report too large" }, { status: 413 });
     }

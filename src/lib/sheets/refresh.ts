@@ -33,7 +33,7 @@ export async function refreshWorkbook(book: string, options: { onlyWhenIdle?: bo
         refresh_token: claim.data,
         target: targetEnvelope(target),
         sheet_mutations_allowed: false,
-        task: "Read the complete ledger tab into the A1-based snapshot.grid schema supplied in the webhook instructions. Include all ledger and signoff rows and the expense-type summary formulas. Return spreadsheet_id, sheet_id, verified:true, checks.write_scope:true and snapshot. No sheet mutations, including audit rows.",
+        task: "Read the complete ledger tab into the A1-based snapshot.grid schema supplied in the webhook instructions. Include all ledger and signoff rows and the expense-type summary formulas. Return spreadsheet_id, sheet_id, verified:true, checks.write_scope:true and snapshot. The callback for this read accepts up to 2,000,000 bytes. No sheet mutations, including audit rows.",
       },
     });
     await dispatchGrokbot();
