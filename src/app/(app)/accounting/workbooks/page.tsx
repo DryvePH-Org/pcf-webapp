@@ -8,8 +8,8 @@ export default async function AccountingWorkbooksPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Workbook assignments"
-        description="Choose the custodian, fund, and active worksheet for each PCF workbook."
+        title="Google Sheets assignments"
+        description="Choose who handles each fund's Google Sheet. The tab in use follows the fund's replenishments by itself."
         actions={
           <>
             <Button

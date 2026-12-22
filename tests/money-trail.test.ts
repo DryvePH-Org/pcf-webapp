@@ -154,3 +154,25 @@ describe("a cancelled advance whose cash is not back yet", () => {
     expect(trail.difference).toBe(-1000);
   });
 });
+
+describe("a replenishment whose sheet tab opened before the cash was handed over", () => {
+  const vouchers = [{ id: "v1", pcv_number: "B-1", payee: "Requester", amount: 700 }];
+  const liquidations = [{ voucher_id: "v1", status: "approved", total_spent: 700 }];
+  const base = { fundAmount: 10000, vouchers, liquidations, settlements: [{ voucher_id: "v1", kind: "return" as const, amount: 0 }] };
+
+  it("is not called a mismatch: the sheet holds the cash and the app says why it does not yet", () => {
+    const trail = buildMoneyTrail({ ...base, openTabReplenishments: [{ amount: 700, sentBack: false }], sheet: { balance: 10000, syncedAt: null } });
+    expect(trail).toMatchObject({ recordedCash: 9300, sheetShouldShow: 10000, sheetUnexplained: 0, difference: -700, replenishedAheadTotal: 700 });
+    expect(trail.reasons).toEqual([{ sign: -1, amount: 700, text: expect.stringContaining("Accounting confirms the cash was handed") }]);
+  });
+
+  it("a request sent back after its tab opened is named, and a wrong sheet is still flagged", () => {
+    const trail = buildMoneyTrail({ ...base, openTabReplenishments: [{ amount: 700, sentBack: true }], sheet: { balance: 10050, syncedAt: null } });
+    expect(trail.reasons[0].text).toContain("sent back after its sheet tab was opened");
+    expect(trail.sheetUnexplained).toBe(50);
+  });
+
+  it("once the handover is confirmed the app and the sheet agree", () => {
+    expect(buildMoneyTrail({ fundAmount: 10000, vouchers: [], liquidations: [], settlements: [], openTabReplenishments: [], sheet: { balance: 10000, syncedAt: null } })).toMatchObject({ difference: 0, sheetUnexplained: 0, reasons: [] });
+  });
+});

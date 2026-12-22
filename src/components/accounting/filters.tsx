@@ -199,7 +199,7 @@ export function AccountingFilterForm({
 
               {source === "sheet" ? (
               <div className="min-w-0 space-y-2">
-                <Label htmlFor="accounting-tab">Worksheet</Label>
+                <Label htmlFor="accounting-tab">Sheet tab</Label>
                 <OptionSelect
                   id="accounting-tab"
                   name="tab"
@@ -210,7 +210,7 @@ export function AccountingFilterForm({
                     {
                       value: "",
                       label: book
-                        ? "All worksheets"
+                        ? "All tabs"
                         : "Choose a workbook first",
                     },
                     ...(selected?.catalog ?? []).map((item) => ({
@@ -325,7 +325,7 @@ export function AccountingFilterForm({
                   value="1"
                   defaultChecked={filters.repeats}
                 />
-                Include exact copies from other worksheets
+                Include exact copies from other tabs
               </Label>
             </div>
           </details>

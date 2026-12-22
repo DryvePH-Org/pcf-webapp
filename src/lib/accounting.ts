@@ -123,7 +123,7 @@ export function normalizeAccountingFilters(
   )
     error = "Choose an available custodian.";
   if (filters.tab && !/^\d+$/.test(filters.tab))
-    error = "Choose a valid worksheet.";
+    error = "Choose a valid sheet tab.";
   if (!["", "CE", "NCE", "other"].includes(filters.classification))
     error = "Choose a valid classification.";
   if (!["", "missing", "present"].includes(filters.receipt))

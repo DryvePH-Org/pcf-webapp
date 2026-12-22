@@ -98,6 +98,8 @@ export const dashboard = {
     shouldShow: "It should show",
     oncePending: "once the pending update is written (",
     afterIt: "after it)",
+    includes: "This includes",
+    includesNote: "of replenished cash that the app has not added yet. It is added when Accounting confirms the cash handover.",
     notReadYet: "The balance has not been read from the sheet yet. Refresh the workbook to read it.",
     lastRead: "Last read from the sheet:",
     matches: "✓ It matches what it should show.",

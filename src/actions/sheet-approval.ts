@@ -85,7 +85,7 @@ export async function previewSheetApproval(id: string) {
       picked.active_sheet_id === null
     )
       throw new Error(
-        "Ask Accounting to enable a workbook for this fund and its active worksheet.",
+        "This fund's Google Sheet is not set up for approvals. Ask Accounting to check it under Google Sheets assignments.",
       );
     const w = { data: picked };
     if (!isGrokbotBook(w.data.id))
@@ -99,7 +99,7 @@ export async function previewSheetApproval(id: string) {
       w.data.active_sheet_id !== target.sheet_id
     )
       throw new Error(
-        `Grokbot is set up for the ${target.sheet_title} worksheet. Configure the workbook before approving this sheet update.`,
+        `This fund now uses the tab ${target.sheet_title}, but its settings still name another one. Ask an administrator to check Google Sheets assignments.`,
       );
     if (existing.data?.status === "synced")
       throw new Error(
@@ -119,7 +119,7 @@ export async function previewSheetApproval(id: string) {
       .eq("status", "pending")
       .limit(1);
     if (pendingRollover.error)
-      throw new Error("Could not verify worksheet rollover status.");
+      throw new Error("Could not check whether a new sheet tab is being opened.");
     if (!existing.data && pendingRollover.data?.length)
       throw new Error(
         "Grokbot is opening a new sheet tab for a replenishment of this fund. Try again once that tab is ready.",

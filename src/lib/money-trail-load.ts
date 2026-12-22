@@ -42,9 +42,20 @@ export async function loadMoneyTrails(funds: { id: string; amount: number }[]) {
     voucherIds.length
       ? db.from("cash_settlements").select("voucher_id, kind, amount").in("voucher_id", voucherIds)
       : { data: [], error: null },
-    db.from("sheet_workbooks").select("fund_id, active_sheet_id, catalog, last_synced_at").in("fund_id", fundIds).eq("enabled", true),
+    db.from("sheet_workbooks").select("id, fund_id, active_sheet_id, catalog, last_synced_at").in("fund_id", fundIds).eq("enabled", true),
   ]);
   if (liquidations.error || settlements.error || workbooks.error) throw new Error("Could not read the money trail.");
+
+  // Replenishments whose tab is open in the sheet while the app has not added their cash.
+  const flow = db as unknown as SupabaseClient<WorkflowDatabase>;
+  const books = (workbooks.data ?? []).map((row) => row.id);
+  const tabs = books.length ? await flow.from("grokbot_tabs").select("replenishment_id").in("book", books).not("replenishment_id", "is", null) : { data: [], error: null };
+  if (tabs.error) throw new Error("Could not read the replenishment tabs.");
+  const tabReplenishments = (tabs.data ?? []).flatMap((row) => (row.replenishment_id ? [row.replenishment_id] : []));
+  const openTabs = tabReplenishments.length
+    ? await db.from("replenishments").select("fund_id, status, total").in("id", tabReplenishments).in("status", ["approved", "rejected"])
+    : { data: [], error: null };
+  if (openTabs.error) throw new Error("Could not read the replenishments.");
 
   // Approved liquidations whose sheet update is still waiting or has failed.
   const approvedIds = (liquidations.data ?? []).filter((row) => row.status === "approved").map((row) => row.id);
@@ -86,6 +97,9 @@ export async function loadMoneyTrails(funds: { id: string; amount: number }[]) {
             const voucherId = voucherOfLiquidation.get(liquidationId);
             return voucherId && ids.has(voucherId) ? [voucherId] : [];
           }),
+        openTabReplenishments: (openTabs.data ?? [])
+          .filter((row) => row.fund_id === fund.id)
+          .map((row) => ({ amount: Number(row.total), sentBack: row.status === "rejected" })),
         sheet: workbook
           ? { balance: tab?.ledger?.ledger_balance ?? null, syncedAt: workbook.last_synced_at }
           : null,

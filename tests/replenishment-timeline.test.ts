@@ -6,7 +6,8 @@ const base: TimelineInput = {
   status: "closed", total: "32573.00", preparedBy: "Custodian", preparedAt: "2026-11-20T02:00:00Z",
   reviewedBy: "Accounting", reviewedAt: "2026-11-23T02:30:00Z", reviewNote: null,
   approvedBy: "Approver", approvedAt: "2026-11-23T03:10:00Z",
-  marker: { state: "encoded", number: 13, at: "2026-11-23T03:16:00Z", error: null },
+  keepsSheet: true,
+  marker: { state: "encoded", number: 13, at: "2026-11-23T03:16:00Z", error: null, tab: null, tabTitle: "NOV-DEC 2026" },
   handedOverOn: "2026-11-21", handedOverAmount: "32573.00", handoverNote: null, recordedBy: "Accounting", recordedAt: "2026-11-23T06:00:00Z",
 };
 const states = (input: TimelineInput) => buildReplenishmentTimeline(input).map((step) => `${step.key}:${step.state}`);
@@ -28,8 +29,8 @@ describe("the replenishment timeline", () => {
   });
 
   it("waiting for the approver, and for Accounting before that", () => {
-    expect(states({ ...base, status: "accounting_approved", approvedAt: null, approvedBy: null, marker: null, handedOverOn: null })).toEqual(["prepared:done", "accounting:done", "approver:waiting", "handover:todo", "budget:todo"]);
-    expect(states({ ...base, status: "submitted", reviewedAt: null, reviewedBy: null, approvedAt: null, approvedBy: null, marker: null, handedOverOn: null })).toEqual(["prepared:done", "accounting:waiting", "approver:todo", "handover:todo", "budget:todo"]);
+    expect(states({ ...base, status: "accounting_approved", approvedAt: null, approvedBy: null, marker: null, handedOverOn: null })).toEqual(["prepared:done", "accounting:done", "approver:waiting", "sheet:todo", "handover:todo", "budget:todo"]);
+    expect(states({ ...base, status: "submitted", reviewedAt: null, reviewedBy: null, approvedAt: null, approvedBy: null, marker: null, handedOverOn: null })).toEqual(["prepared:done", "accounting:waiting", "approver:todo", "sheet:todo", "handover:todo", "budget:todo"]);
   });
 
   it("a handover of a different amount shows the approved amount and the reason", () => {
@@ -38,10 +39,21 @@ describe("the replenishment timeline", () => {
   });
 
   it("a marker Grokbot could not write is a stopped step with the reason; a fund without a sheet has no marker step", () => {
-    const stopped = buildReplenishmentTimeline({ ...base, status: "approved", handedOverOn: null, marker: { state: "attention", number: 13, at: null, error: "row 78 is taken" } });
+    const stopped = buildReplenishmentTimeline({ ...base, status: "approved", handedOverOn: null, marker: { state: "attention", number: 13, at: null, error: "row 78 is taken", tab: null, tabTitle: null } });
     expect(stopped.find((s) => s.key === "sheet")).toMatchObject({ state: "stopped" });
     expect(stopped.find((s) => s.key === "sheet")?.detail).toContain("row 78 is taken");
+    expect(buildReplenishmentTimeline({ ...base, status: "approved", keepsSheet: false, marker: null }).some((s) => s.key === "sheet")).toBe(false);
+    // closed before the fund had a sheet: nothing is still to come
     expect(buildReplenishmentTimeline({ ...base, marker: null }).some((s) => s.key === "sheet")).toBe(false);
+  });
+
+  it("names the replenishment's own tab, and says it is coming before the approver approves", () => {
+    const sheet = (input: TimelineInput) => buildReplenishmentTimeline(input).find((s) => s.key === "sheet");
+    const marker = { state: "encoded" as const, number: 16, at: "2026-12-22T11:00:00Z", error: null, tab: "opened" as const, tabTitle: "PCF REPLENISHMENT #16 - DECEMBER 2026" };
+    expect(sheet({ ...base, marker })?.detail).toContain("PCF REPLENISHMENT #16 - DECEMBER 2026 opened");
+    expect(sheet({ ...base, marker: { ...marker, tab: "changed" } })?.detail).toContain("was corrected");
+    expect(sheet({ ...base, status: "approved", marker: { ...marker, state: "encoding", tab: null } })).toMatchObject({ state: "waiting", detail: "Grokbot is opening the new tab" });
+    expect(sheet({ ...base, status: "accounting_approved", approvedAt: null, approvedBy: null, marker: null })).toMatchObject({ state: "todo", detail: "Grokbot opens a new tab by itself when the approver approves" });
   });
 
   it("a rejected replenishment stops at the rejection with its reason", () => {

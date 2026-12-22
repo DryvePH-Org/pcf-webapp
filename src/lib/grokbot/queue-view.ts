@@ -28,7 +28,8 @@ export function friendlyError(error: string | null): string {
   return text.length > 220 ? `${text.slice(0, 217)}…` : text;
 }
 
-export function queueState(op: QueueOp, now = Date.now()): { key: QueueStateKey; label: string; detail: string } {
+// opensTab: the job of a replenishment, which opens the fund's next tab.
+export function queueState(op: QueueOp, now = Date.now(), opensTab = false): { key: QueueStateKey; label: string; detail: string } {
   if (op.status === "completed") return { key: "written", label: STATE_LABELS.written, detail: "In the sheet." };
   if (op.status === "blocked" || op.status === "failed") return { key: "attention", label: STATE_LABELS.attention, detail: friendlyError(op.error) };
   if (isStuck(op, now)) {
@@ -43,7 +44,7 @@ export function queueState(op: QueueOp, now = Date.now()): { key: QueueStateKey;
     return {
       key: "sending",
       label: STATE_LABELS.sending,
-      detail: op.runner_id ? "The bot is writing it now." : "Sent to the bot, waiting for it to start.",
+      detail: op.runner_id ? (opensTab ? "The bot is opening the new tab now. Liquidations of this fund wait until it is ready." : "The bot is writing it now.") : "Sent to the bot, waiting for it to start.",
     };
   if (op.not_before && Date.parse(op.not_before) > now)
     return { key: "retry_wait", label: STATE_LABELS.retry_wait, detail: op.error || "The bot did not start it. It will be tried again soon." };
@@ -84,7 +85,7 @@ export function reportStatus(op: ReportOp, book: ReportBook, now = Date.now()): 
   }
   if (op.status !== "completed") return null;
   if (book?.sync_error && book.last_synced_at && Date.parse(book.last_synced_at) < Date.parse(op.updated_at))
-    return { key: "read_failed", label: REPORT_LABELS.read_failed, detail: "The bot reported back, but the app could not read the sheet yet. Ask Accounting to refresh the sheet." };
+    return { key: "read_failed", label: REPORT_LABELS.read_failed, detail: "The bot reported back, but the app could not read the sheet yet. Ask Accounting to press Read the sheet now." };
   if (book?.last_synced_at && Date.parse(book.last_synced_at) >= Date.parse(op.updated_at))
     return { key: "synced", label: REPORT_LABELS.synced, detail: "The app has read the sheet after this entry." };
   return { key: "reading", label: REPORT_LABELS.reading, detail: "The bot reported back. The app is reading the sheet, so the balance updates shortly." };

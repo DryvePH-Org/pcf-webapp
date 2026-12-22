@@ -2,6 +2,8 @@ import { isBookOpen } from "@/lib/sheets/open-books";
 import { isGrokbotBook } from "@/lib/grokbot/targets";
 import { ReadSheetButton } from "@/components/sheets/read-sheet-button";
 import { readAge } from "@/lib/sheets/read-age";
+import { sheetProblem } from "@/lib/sheets/book-status";
+import { SheetProblem } from "@/components/sheets/sheet-problem";
 import Link from "next/link";
 import { MoneyText } from "@/components/shared/money-text";
 import { ResponsiveList } from "@/components/shared/responsive-list";
@@ -43,16 +45,18 @@ export function WorkbookOverview({
     if (!isBookOpen(row.book.id)) return <Badge variant="outline">Not open yet</Badge>;
     if (row.book.refresh_until)
       return <Badge variant="secondary">Reading the sheet</Badge>;
-    if (row.book.sync_error)
+    const problem = sheetProblem(row.book.sync_error);
+    if (problem?.kind === "failed")
       return <Badge variant="destructive">Sheet read failed</Badge>;
     if (!row.tab)
-      return <Badge variant="outline">Choose active worksheet</Badge>;
+      return <Badge variant="outline">No tab yet</Badge>;
     if (row.ledger?.formula_errors)
       return <Badge variant="destructive">Formula issue</Badge>;
     if (row.ledger?.balanced === false)
       return <Badge variant="destructive">Check subtotal</Badge>;
     if (!row.ledger) return <Badge variant="outline">Not read yet</Badge>;
-    return <Badge variant="secondary">Snapshot available</Badge>;
+    if (problem) return <Badge variant="outline">Read, please check</Badge>;
+    return <Badge variant="secondary">Sheet read</Badge>;
   };
   // When the app last read the sheet. After a quiet stretch it turns amber: hand edits in the sheet since then are not in
   // the app yet, and "Read the sheet now" brings them in.
@@ -65,6 +69,7 @@ export function WorkbookOverview({
           {age.label}
           {age.stale ? ". Edits made by hand in the sheet since then are not in the app yet." : ""}
         </p>
+        <SheetProblem syncError={row.book.sync_error} />
         {canRead && isGrokbotBook(row.book.id) ? <ReadSheetButton book={row.book.id} /> : null}
       </div>
     );
@@ -88,8 +93,8 @@ export function WorkbookOverview({
         <div>
           <h2 className="text-lg font-semibold">Current workbook balances</h2>
           <p className="text-sm text-muted-foreground">
-            Latest synced balances from each active worksheet. Custodian filters
-            use current workbook assignments.
+            Balances from each fund&apos;s current sheet tab, as of its last read. A new
+            tab starts with the balance forwarded from the one before it.
           </p>
         </div>
         <Link
@@ -118,11 +123,11 @@ export function WorkbookOverview({
           },
           {
             key: "worksheet",
-            header: "Active worksheet",
+            header: "Current sheet tab",
             cell: (row) => (
-              <div className="space-y-2">
-                <p className="max-w-44 whitespace-normal">
-                  {row.tab?.title ?? "Not selected"}
+              <div className="w-64 space-y-2 whitespace-normal">
+                <p>
+                  {row.tab?.title ?? "No tab yet"}
                 </p>
                 {source(row)}
                 <p className="text-xs text-muted-foreground">
@@ -179,7 +184,7 @@ export function WorkbookOverview({
               </div>
               <p className="text-sm text-muted-foreground">
                 {people.get(row.book.custodian_id ?? "") ?? "Unassigned"} ·{" "}
-                {row.tab?.title ?? "Active worksheet not selected"}
+                {row.tab?.title ?? "No tab yet"}
               </p>
               <dl className="grid grid-cols-2 gap-3 text-sm">
                 {[
@@ -210,7 +215,7 @@ export function WorkbookOverview({
         )}
       />
       <p className="text-xs text-muted-foreground">
-        Unavailable means the worksheet has no readable value or a formula needs
+        Unavailable means the tab has no readable value or a formula needs
         attention. Ledger balance and cash on hand follow their separate source
         fields.
       </p>

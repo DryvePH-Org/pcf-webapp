@@ -14,6 +14,14 @@ const STATES: Record<EncodingState, { tone: Tone; label: string; icon: LucideIco
   attention: { tone: "danger", label: "Needs attention", icon: CircleAlert, text: "Grokbot stopped before writing. Nothing was changed on the sheet for this entry." },
 };
 
+// A replenishment has its own tab, so its card talks about the tab and not about rows.
+const TAB_STATES: Record<EncodingState, { label: string; text: string }> = {
+  waiting: { label: "Waiting for Grokbot", text: "Queued. Grokbot handles one job at a time, so the new tab opens when the job before it finishes." },
+  encoding: { label: "Grokbot is opening the tab", text: "New liquidations of this fund wait until the tab is ready. This page updates by itself." },
+  encoded: { label: "Tab is ready", text: "" },
+  attention: { label: "Needs attention", text: "Grokbot stopped before the tab was ready. New liquidations of this fund wait until it is. Read the reason, then retry." },
+};
+
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="min-w-0">
@@ -43,8 +51,9 @@ export function EncodingReport({
   kind: "liquidation" | "marker";
   children?: React.ReactNode;
 }) {
-  const meta = STATES[info.state];
   const { summary } = info;
+  // a finished job without a tab is a green marker from before replenishments had their own tab
+  const meta = kind === "marker" && (info.state !== "encoded" || summary.tab) ? { ...STATES[info.state], ...TAB_STATES[info.state] } : STATES[info.state];
   const rows = describeRows(summary.sheetRows);
   const link = sheetUrl && sheetUrl.startsWith("https://docs.google.com/spreadsheets/d/")
     ? `${sheetUrl}${summary.sheetRows[0] ? `&range=B${summary.sheetRows[0]}` : ""}`
@@ -86,7 +95,7 @@ export function EncodingReport({
           </dl>
           {link ? (
             <a className="inline-block text-sm font-medium underline underline-offset-4" href={link} target="_blank" rel="noreferrer">
-              Open the sheet at this entry
+              {summary.tab ? "Open this tab in Google Sheets" : "Open the sheet at this entry"}
             </a>
           ) : null}
         </>

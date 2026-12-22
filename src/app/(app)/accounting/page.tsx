@@ -110,7 +110,7 @@ export default async function AccountingPage({
   );
   const pending = await pendingQuery;
   if (pending.error)
-    throw new Error("Could not read pending worksheet updates.");
+    throw new Error("Could not read the replenishment tabs.");
   const periodLabel =
     filters.date_status === "missing"
       ? "Entries without valid dates"
@@ -130,7 +130,7 @@ export default async function AccountingPage({
     <div className="space-y-6">
       <PageHeader
         title="Accounting"
-        description="Expense records and worksheet balances across every PCF workbook."
+        description="Expense records and sheet balances across every PCF workbook."
         actions={
           <>
             <Button
@@ -322,7 +322,7 @@ export default async function AccountingPage({
         </div>
         {report.hidden_copies ? (
           <p className="text-sm text-muted-foreground">
-            {report.hidden_copies} exact cross-worksheet copies hidden.{" "}
+            {report.hidden_copies} exact copies across tabs hidden.{" "}
             <Link
               className="tap-link underline"
               href={accountingUrl(filters, { repeats: true, page: 1 })}
@@ -518,8 +518,8 @@ export default async function AccountingPage({
         <p className="text-xs text-muted-foreground">
           Totals cover all matching entries. Printing shows this page. CSV
           exports all filtered entries. Consolidation hides exact copies across
-          worksheets only when a dated voucher or receipt reference matches.
-          Repeated lines within one worksheet are retained.
+          sheet tabs only when a dated voucher or receipt reference matches.
+          Repeated lines within one tab are retained.
         </p>
       </section>
       <section id="workbooks" className="scroll-mt-20">
@@ -530,9 +530,9 @@ export default async function AccountingPage({
       {pending.data.length ? (
         <Card>
           <CardHeader>
-            <CardTitle>Pending replenishment encoding</CardTitle>
+            <CardTitle>Replenishment tabs not ready yet</CardTitle>
             <CardDescription>
-              {pending.count} worksheet updates need attention.
+              {pending.count} approved {pending.count === 1 ? "replenishment is" : "replenishments are"} waiting for a new tab in the Google Sheet. Until it is ready, new liquidations of the same fund wait.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -542,10 +542,10 @@ export default async function AccountingPage({
                   className="tap-link text-sm underline"
                   href={`/replenishments/${item.replenishment_id}`}
                 >
-                  {item.target_name ?? "Review replenishment"}
+                  {item.target_name ?? "Open the replenishment"}
                 </Link>
                 <p className="text-sm text-muted-foreground">
-                  {item.error ?? "Waiting for Grokbot encoding"}
+                  {item.error ?? "Grokbot has not finished it yet."}
                 </p>
                 <RolloverRetry id={item.replenishment_id} />
               </div>

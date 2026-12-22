@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/card";
 import { Callout } from "@/components/shared/callout";
 import { EncodingReport } from "@/components/sheets/encoding-report";
+import { RolloverRetry } from "@/components/sheets/rollover-retry";
 import { replenishmentEncoding, unencodedLiquidations } from "@/lib/sheets/encoding";
 import { requireUser } from "@/lib/auth";
 import { formatDate, formatDateTime, todayInAppTz } from "@/lib/dates";
@@ -87,9 +88,9 @@ export default async function ReplenishmentDetailPage({
     categoriesResult,
     profilesResult,
   ] = await Promise.all([
-    supabase
+    workflow
       .from("funds")
-      .select("name, amount")
+      .select("name, amount, sheet_ledger")
       .eq("id", replenishment.fund_id)
       .maybeSingle(),
     supabase
@@ -192,6 +193,7 @@ export default async function ReplenishmentDetailPage({
   const reviewedByName = replenishment.reviewed_by
     ? (profileNames.get(replenishment.reviewed_by) ?? "—")
     : null;
+  const keepsSheet = fundResult.data?.sheet_ledger !== false;
   const markerEncoding = await replenishmentEncoding(id);
   const timeline = buildReplenishmentTimeline({
     status: replenishment.status,
@@ -203,8 +205,9 @@ export default async function ReplenishmentDetailPage({
     reviewNote: replenishment.review_note,
     approvedBy: stages.approver_id ? (profileNames.get(stages.approver_id) ?? "—") : null,
     approvedAt: stages.approver_approved_at,
+    keepsSheet,
     marker: markerEncoding
-      ? { state: markerEncoding.state, number: markerEncoding.summary.replenishmentNumber, at: markerEncoding.updatedAt, error: markerEncoding.error }
+      ? { state: markerEncoding.state, number: markerEncoding.summary.replenishmentNumber, at: markerEncoding.updatedAt, error: markerEncoding.error, tab: markerEncoding.summary.tab, tabTitle: markerEncoding.worksheet ?? null }
       : null,
     handedOverOn: stages.handed_over_on,
     handedOverAmount: stages.handed_over_amount === null ? null : String(stages.handed_over_amount),
@@ -297,6 +300,7 @@ export default async function ReplenishmentDetailPage({
             deadline: status === "accounting_approved" && stages.approver_due_at ? deadlineLabel(new Date(stages.approver_due_at), new Date()) : null,
             created_at: replenishment.created_at,
           }}
+          opensSheetTab={keepsSheet}
           today={todayInAppTz()}
           viewer={{ id: user.id, role: user.role }}
         />
@@ -324,14 +328,14 @@ export default async function ReplenishmentDetailPage({
 
         {status === "accounting_approved" ? (
           <Callout tone="info" title="Accounting approved. Waiting for the approver">
-            After the approver approves, Accounting hands the cash to the custodian. The fund&apos;s budget does not change yet.
+            After the approver approves, {keepsSheet ? "Grokbot opens this replenishment's new tab in the Google Sheet by itself, and " : ""}Accounting hands the cash to the custodian. The fund&apos;s budget does not change yet.
             {stages.approver_due_at ? <> The approver has 24 hours, until {formatDateTime(stages.approver_due_at)}; after that the app reminds them every hour on Telegram.</> : null}
           </Callout>
         ) : null}
 
         {status === "approved" ? (
           <Callout tone="warning" title="Approved. Next: confirm the cash was handed to the custodian">
-            The fund&apos;s budget in the app comes back only when Accounting presses <strong>Confirm cash handed to custodian</strong>. Until then the app still counts the vouchers in this replenishment as cash out. The new Google Sheet tab is opened when the approver approves; the app waits for this confirmation because it follows the real cash.
+            The fund&apos;s budget in the app comes back only when Accounting presses <strong>Confirm cash handed to custodian</strong>. Until then the app still counts the vouchers in this replenishment as cash out.{keepsSheet ? " The new Google Sheet tab does not wait for the cash: Grokbot opens it as soon as the approver approves." : ""}
           </Callout>
         ) : null}
 
@@ -352,8 +356,8 @@ export default async function ReplenishmentDetailPage({
               {stages.marker_number ? (
                 <>
                   {" "}Its number #{stages.marker_number} is kept. The next approved replenishment of this fund
-                  takes number #{stages.marker_number}, and Grokbot corrects what is already on the Google Sheet
-                  instead of adding a second one.
+                  takes number #{stages.marker_number}, and Grokbot corrects what is already in the Google Sheet
+                  instead of opening a second tab.
                 </>
               ) : null}
             </AlertDescription>
@@ -550,10 +554,16 @@ export default async function ReplenishmentDetailPage({
                 workbook={markerEncoding.workbook}
                 worksheet={markerEncoding.worksheet}
                 sheetUrl={markerEncoding.sheetUrl}
-              />
-            ) : status === "approved" || status === "closed" ? (
-              <Callout tone="info" title="The new sheet tab has not been queued yet">
-                Grokbot opens a new tab for this replenishment after Accounting and the Approver have both approved.
+              >
+                {markerEncoding.state === "attention" ? (
+                  user.role === "admin" || user.role === "accounting"
+                    ? <RolloverRetry id={id} />
+                    : <p className="text-sm text-muted-foreground">Accounting can retry it here, and the custodian from the Sheet queue.</p>
+                ) : null}
+              </EncodingReport>
+            ) : status === "approved" && keepsSheet ? (
+              <Callout tone="info" title="The new sheet tab has not been sent to Grokbot yet">
+                This usually takes a few seconds after the approval. Refresh the page; if it stays like this, tell an administrator.
               </Callout>
             ) : null}
 

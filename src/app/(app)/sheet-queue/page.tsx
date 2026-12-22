@@ -67,11 +67,11 @@ export default async function SheetQueuePage() {
     },
     {
       key: "sheet",
-      header: "Fund / workbook",
+      header: "Fund / sheet tab",
       cell: (row) => (
         <div className="space-y-1">
           <p>{row.fund}</p>
-          <p className="text-xs text-muted-foreground">{row.workbook}</p>
+          <p className="text-xs whitespace-normal text-muted-foreground">{row.workbook}{row.tab ? ` · ${row.tab}` : ""}</p>
         </div>
       ),
     },
@@ -85,7 +85,7 @@ export default async function SheetQueuePage() {
     <div className="space-y-6">
       <PageHeader
         title="Sheet queue"
-        description="Approved liquidations and replenishments on their way to the Google Sheet. The bots take one at a time, oldest first, so a busy day never overloads them."
+        description="Approved liquidations on their way to the Google Sheet, and the new tab of each approved replenishment. The bots take one at a time, oldest first, so a busy day never overloads them."
       />
       <AutoRefresh active={active} />
 
@@ -138,6 +138,7 @@ export default async function SheetQueuePage() {
                 <div>
                   <p className="font-medium">{row.title}</p>
                   <p className="text-xs text-muted-foreground">{row.who ? `${row.who} · ` : ""}{row.fund}</p>
+                  {row.tab ? <p className="text-xs text-muted-foreground">{row.tab}</p> : null}
                 </div>
                 <MoneyText value={row.amount} />
               </div>

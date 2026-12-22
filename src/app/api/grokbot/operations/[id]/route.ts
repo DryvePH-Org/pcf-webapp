@@ -1,3 +1,4 @@
+import { READ_WARNING } from "@/lib/sheets/book-status";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -261,7 +262,7 @@ export async function POST(
         if (problem)
           await auth.db
             .from("sheet_workbooks")
-            .update({ sync_error: `The sheet was read and saved, with a warning: ${problem}` })
+            .update({ sync_error: `${READ_WARNING}${problem}` })
             .eq("id", target.book);
         // what accounting changed by hand in the sheet reaches the app (a changed tag is copied; the rest is listed)
         try {

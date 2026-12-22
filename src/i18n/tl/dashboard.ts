@@ -97,6 +97,8 @@ export const dashboard: PartialMessages<typeof en> = {
     shouldShow: "Dapat nakalagay ay",
     oncePending: "kapag naisulat na ang pending na update (",
     afterIt: "pagkatapos)",
+    includes: "Kasama rito ang",
+    includesNote: "na replenishment na hindi pa naidadagdag sa app. Idadagdag ito kapag na-confirm na ng Accounting ang pag-abot ng pera.",
     notReadYet: "Hindi pa nababasa ang balance mula sa sheet. I-refresh ang workbook para mabasa.",
     lastRead: "Huling basa mula sa sheet:",
     matches: "✓ Tugma sa dapat nakalagay.",

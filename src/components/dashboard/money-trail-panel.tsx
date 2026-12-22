@@ -92,6 +92,11 @@ export function MoneyTrailPanel({ trail, m = en.dashboard.trail }: { trail: Mone
             {m.shouldShow} <MoneyText value={expectedSheet} className="font-semibold" />
             {trail.notInSheetTotal > 0 ? <> {m.oncePending}<MoneyText value={trail.sheetShouldShow} /> {m.afterIt}</> : null}.
           </p>
+          {trail.replenishedAheadTotal > 0 ? (
+            <p className="text-muted-foreground">
+              {m.includes} <MoneyText value={trail.replenishedAheadTotal} /> {m.includesNote}
+            </p>
+          ) : null}
           {trail.sheet ? (
             sheetNow === null ? (
               <p className="text-muted-foreground">{m.notReadYet}</p>

@@ -10,6 +10,7 @@ it("says in plain words where a job is", () => {
   expect(queueState(op({ status: "running" }), NOW)).toMatchObject({ key: "sending", detail: "Sent to the bot, waiting for it to start." });
   expect(queueState(op({ status: "running", runner_id: "r" }), NOW)).toMatchObject({ key: "sending", detail: "The bot is writing it now." });
   expect(queueState(op({ status: "completed" }), NOW)).toMatchObject({ key: "written" });
+  expect(queueState(op({ status: "running", runner_id: "r" }), NOW, true).detail).toContain("opening the new tab");
 });
 
 it("a job put back in the queue shows its wait until the time comes", () => {

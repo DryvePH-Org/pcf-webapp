@@ -387,7 +387,7 @@ and when). Vouchers and replenishment forms can be printed.
 - **Not reported back yet** (under Sending) means the bot has the job, and the sheet may already show the entry, but the app cannot show it until the bot tells the app. If this takes more than about 10 minutes the job is sent again by itself.
 - **Reported back, reading the sheet** means the bot has told the app. The app is reading the sheet, and the balance updates shortly.
 - **Reported back, app updated** means the app has read the sheet after this entry, so the balance matches.
-- **Reported back, sheet not read** means the app could not read the sheet. Ask Accounting to refresh it.
+- **Reported back, sheet not read** means the app could not read the sheet. Ask Accounting to press **Read the sheet now**.
 - **Waiting to retry** means the bot did not start the job. It is put back in the queue and tried again after a wait that grows each time. After three tries it needs a person.
 - **Needs attention** shows the reason in plain words. Nothing was written. Press **Retry** to send it again.
 - **Needs attention, "started but has not finished for N minutes"** means a bot took the job and then went quiet for 15 minutes, usually because its Google connection expired. Reconnect Google in the bot first, then press **Retry**. The bot checks the sheet before it writes, so nothing is written twice.
@@ -451,6 +451,13 @@ the old tab anymore.
   (DRYVE and Selling: `REPLENISHMENT#16 - DECEMBER 2026`).
 - **If Accounting sends back a request whose tab is already open**, the request that replaces it keeps the same
   number and tab. Grokbot corrects the amount on it; it does not open a second tab.
+- **There is no tab to choose anywhere in the app.** **Google Sheets assignments** shows the current tab and it
+  changes by itself. The **Sheet queue** shows which tab each entry goes to.
+- **While the new tab is being opened**, new liquidations of that fund wait. This usually takes a few minutes.
+- **The tab does not wait for the cash.** It opens when the approver approves; Accounting confirms the cash later.
+  Until then the sheet shows more cash than the app, and **Where is the money?** names that amount.
+- **If it needs attention**, open the replenishment, read the reason, and press **Retry the sheet tab** (Accounting or
+  an administrator). Custodians retry from the Sheet queue.
 - **Do not make or copy the next tab by hand.** Grokbot stops when a tab with that name already exists.
 - The tabs from before this change stay as they are.
 

@@ -3,15 +3,13 @@ import { WorkbookAssignments } from "@/components/sheets/workbook-assignments";
 import { PageHeader } from "@/components/layout/page-header";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { GrokbotSimulation } from "@/components/sheets/grokbot-simulation";
-import { getGrokbotSimulation } from "@/actions/grokbot";
 export default async function SheetsAssignmentsPage() {
-  const user = await requireUser("/admin/sheets");
+  await requireUser("/admin/sheets");
   return (
     <div className="space-y-6">
       <PageHeader
         title="Google Sheets assignments"
-        description="Choose which workbook and fund each approving custodian handles."
+        description="Choose who handles each fund's Google Sheet. The tab in use follows the fund's replenishments by itself."
         actions={
           <Button
             variant="outline"
@@ -23,7 +21,6 @@ export default async function SheetsAssignmentsPage() {
         }
       />
       <WorkbookAssignments />
-      {user.role === "admin" ? <GrokbotSimulation initial={await getGrokbotSimulation()}/> : null}
     </div>
   );
 }

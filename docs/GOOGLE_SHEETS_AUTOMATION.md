@@ -29,6 +29,6 @@ Accounting and independent Approver approval queue the new tab of that replenish
 
 Operations are dispatched serially. Each run claims a runner UUID before editing. Retries retain the operation identity and reconcile prior results. An uncertain webhook acknowledgement remains active for investigation. Read-only refreshes return a complete bounded snapshot to update the Buying dashboard mirror. Existing historical workbook data remains stored.
 
-Admin Google Sheets settings include a controlled simulation with labeled temporary expense and replenishment entries. It requires the original empty ledger and ₱40,000 beginning balance, verifies encoding, restores its ledger cells and retains audit history.
+The settings page (**Google Sheets assignments**) sets only the custodian, the fund and whether Grokbot is on. The current tab is shown there and follows the fund's replenishments by itself. The old simulation button was removed: it only worked on an empty Buying ledger.
 
 Paste the full instructions in [GROKBOT_BUYING_ROUTINE.md](GROKBOT_BUYING_ROUTINE.md) into the bot's saved routine after changing the protocol. Review blocked, failed and uncertain jobs before retrying them.

@@ -7,7 +7,8 @@
 //   The sheet subtracts only what was actually spent, once a liquidation is approved.
 //
 // So, with F the fund, S what approved liquidations spent and U advances not yet liquidated:
-//   sheet should show        = F - S
+//   sheet should show        = F - S + R, with R the replenished cash its tabs already hold and the app does not:
+//                              a tab opens when the approver approves, the app waits for the cash handover
 //   cash once all is settled = F - S - U
 //   cash the app records     = (that) + reimbursements owed - change still to come back
 export type TrailVoucher = { id: string; pcv_number: string; payee: string; amount: number };
@@ -32,6 +33,8 @@ export type MoneyTrail = {
   // Written to the sheet after the app last read it: the sheet has them, the balance the app holds does not yet.
   notReadBack: TrailItem[];
   notReadBackTotal: number;
+  // Replenished cash that is on the sheet's tabs and not in the app yet: waiting for the handover, or sent back.
+  replenishedAheadTotal: number;
   sheetShouldShow: number;
   sheet: { balance: number | null; syncedAt: string | null } | null;
   // What the sheet last showed minus what it should show; null when it was never read.
@@ -51,6 +54,8 @@ export function buildMoneyTrail(input: {
   settlements: TrailSettlement[];
   notInSheetVoucherIds?: string[];
   notReadBackVoucherIds?: string[];
+  // replenishments with an open tab that are not closed: `sentBack` when they were rejected after the tab opened
+  openTabReplenishments?: { amount: number; sentBack: boolean }[];
   sheet?: { balance: number | null; syncedAt: string | null } | null;
 }): MoneyTrail {
   const liquidationOf = new Map(input.liquidations.map((row) => [row.voucher_id, row]));
@@ -95,7 +100,11 @@ export function buildMoneyTrail(input: {
 
   const cashAfter = fund - spent - notLiquidatedTotal;
   const recorded = cashAfter + owedTotal - changeTotal;
-  const sheetShould = fund - spent;
+  const ahead = (sentBack: boolean) =>
+    (input.openTabReplenishments ?? []).filter((row) => row.sentBack === sentBack).reduce((total, row) => total + cents(row.amount), 0);
+  const waitingHandover = ahead(false);
+  const sentBackTotal = ahead(true);
+  const sheetShould = fund - spent + waitingHandover + sentBackTotal;
   // the balance the app last read does not include what was written since; it will on the next read
   const sheetExpected = sheetShould + notInSheetTotal + notReadBackTotal;
   const sheetNow = input.sheet?.balance === null || input.sheet?.balance === undefined ? null : cents(input.sheet.balance);
@@ -111,6 +120,10 @@ export function buildMoneyTrail(input: {
     reasons.push({ sign: -1, amount: pesos(notInSheetTotal), text: "was approved but is not written to the sheet yet (waiting for Grokbot)." });
   if (notReadBackTotal > 0)
     reasons.push({ sign: -1, amount: pesos(notReadBackTotal), text: "was written to the sheet but not read back yet. It shows in the sheet's balance on the next read." });
+  if (waitingHandover > 0)
+    reasons.push({ sign: -1, amount: pesos(waitingHandover), text: "is replenished cash the sheet already shows. The app adds it when Accounting confirms the cash was handed to the custodian." });
+  if (sentBackTotal > 0)
+    reasons.push({ sign: -1, amount: pesos(sentBackTotal), text: "belongs to a replenishment that was sent back after its sheet tab was opened. The next approved replenishment corrects that tab." });
 
   return {
     fundAmount: pesos(fund),
@@ -127,6 +140,7 @@ export function buildMoneyTrail(input: {
     notInSheetTotal: pesos(notInSheetTotal),
     notReadBack,
     notReadBackTotal: pesos(notReadBackTotal),
+    replenishedAheadTotal: pesos(waitingHandover + sentBackTotal),
     sheetShouldShow: pesos(sheetShould),
     sheet: input.sheet ?? null,
     sheetUnexplained: sheetNow === null ? null : pesos(sheetNow - sheetExpected),
