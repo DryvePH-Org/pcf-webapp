@@ -7,6 +7,7 @@ import { NotificationPreferencesForm } from "@/components/notifications/preferen
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { formatDateTime } from "@/lib/dates";
@@ -18,6 +19,7 @@ const DOT = { info: "bg-sky-500", action: "bg-amber-500", alert: "bg-red-600", s
 
 export default async function NotificationsPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
   const user = await requireUser("/notifications");
+  const m = (await getMessages()).shell;
   const params = await searchParams;
   const parsed = Number(params.page);
   const page = Number.isSafeInteger(parsed) && parsed > 0 ? Math.min(parsed, 1000) : 1;
@@ -34,12 +36,12 @@ export default async function NotificationsPage({ searchParams }: { searchParams
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Notifications"
-        description="Everything that needs you or changed on your work. Opening one marks it as read."
+        title={m.notifications}
+        description={m.notificationsHint}
         actions={(unread.count ?? 0) > 0 ? <MarkAllReadButton /> : undefined}
       />
       {items.length === 0 ? (
-        <EmptyState icon={Bell} title="Nothing yet" description="You will see updates about your requests, vouchers and liquidations here." />
+        <EmptyState icon={Bell} title={m.nothingYet} description={m.nothingYetHint} />
       ) : (
         <ul className="divide-y rounded-xl border bg-card">
           {items.map((item) => (
@@ -61,15 +63,15 @@ export default async function NotificationsPage({ searchParams }: { searchParams
       )}
       {total > PAGE_SIZE ? (
         <div className="flex items-center justify-between text-sm">
-          {page > 1 ? <Link className="underline underline-offset-4" href={`/notifications?page=${page - 1}`}>Newer</Link> : <span />}
-          <span className="text-muted-foreground">Page {page} of {Math.ceil(total / PAGE_SIZE)}</span>
-          {page * PAGE_SIZE < total ? <Link className="underline underline-offset-4" href={`/notifications?page=${page + 1}`}>Older</Link> : <span />}
+          {page > 1 ? <Link className="underline underline-offset-4" href={`/notifications?page=${page - 1}`}>{m.newer}</Link> : <span />}
+          <span className="text-muted-foreground">{m.pageOf(page, Math.ceil(total / PAGE_SIZE))}</span>
+          {page * PAGE_SIZE < total ? <Link className="underline underline-offset-4" href={`/notifications?page=${page + 1}`}>{m.older}</Link> : <span />}
         </div>
       ) : null}
       <Card>
         <CardHeader>
-          <CardTitle>Email</CardTitle>
-          <CardDescription>Choose which emails you get. In-app notifications are always on.</CardDescription>
+          <CardTitle>{m.email}</CardTitle>
+          <CardDescription>{m.emailHint}</CardDescription>
         </CardHeader>
         <CardContent>
           <NotificationPreferencesForm

@@ -68,6 +68,7 @@ test.describe("a custodian files the liquidation for an employee (desktop)", () 
     const page = await context.newPage();
     await page.goto(`/vouchers/${voucherId}`);
     await page.getByRole("button", { name: /File liquidation for/ }).click();
+    await page.getByRole("button", { name: /Normal Liquidation/ }).click();
     await page.waitForURL(/\/liquidations\//);
     formUrl = page.url();
     await page.waitForLoadState("networkidle");

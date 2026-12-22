@@ -14,6 +14,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { NavPills, NavDot } from "@/components/layout/nav-pills";
+import { useMessages } from "@/i18n/client";
 import type { NavIndicators } from "@/lib/nav-indicators";
 import { isNavActive, type NavItem } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
@@ -36,11 +37,12 @@ export function BottomTabBar({
 }) {
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
+  const m = useMessages().shell;
   const columns = primary.length + (overflow.length > 0 ? 1 : 0);
 
   return (
     <nav
-      aria-label="Primary"
+      aria-label={m.primaryNav}
       className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden print:hidden"
     >
       <ul
@@ -68,7 +70,7 @@ export function BottomTabBar({
                   className={cn("size-5", active && "stroke-[2.25]")}
                 />
                 <span className="relative max-w-full truncate px-1">
-                  {item.shortLabel ?? item.label}
+                  {item.shortLabel ? (m.navShort[item.href] ?? item.shortLabel) : (m.nav[item.href] ?? item.label)}
                   <NavDot indicator={badges[item.href]} className="absolute -top-5 -right-1" />
                 </span>
               </Link>
@@ -91,16 +93,16 @@ export function BottomTabBar({
                   <MoreHorizontal className="size-5" />
                   <NavDot indicator={moreIndicator(overflow, badges)} className="absolute -top-1 -right-1" />
                 </span>
-                More
+                {m.more}
               </SheetTrigger>
               <SheetContent
                 side="bottom"
                 className="max-h-[80dvh] overflow-y-auto overscroll-contain rounded-t-2xl"
               >
                 <SheetHeader>
-                  <SheetTitle>More</SheetTitle>
+                  <SheetTitle>{m.more}</SheetTitle>
                   <SheetDescription className="sr-only">
-                    Additional navigation links
+                    {m.moreHint}
                   </SheetDescription>
                 </SheetHeader>
                 <div className="grid min-h-0 grid-cols-2 gap-2 overflow-y-auto px-4 pb-[calc(2rem+env(safe-area-inset-bottom))]">
@@ -117,7 +119,7 @@ export function BottomTabBar({
                       )}
                     >
                       <item.icon className="size-4 text-muted-foreground" />
-                      {item.label}
+                      {m.nav[item.href] ?? item.label}
                       <NavPills indicator={badges[item.href]} />
                     </Link>
                   ))}

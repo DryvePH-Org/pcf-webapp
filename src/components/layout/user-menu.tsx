@@ -3,10 +3,11 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useGuardedTransition } from "@/lib/use-single-flight";
-import { ArrowLeftRight, Cat, ChevronDown, KeyRound, LogOut, MonitorDown } from "lucide-react";
+import { ArrowLeftRight, Cat, Check, ChevronDown, KeyRound, Languages, LogOut, MonitorDown } from "lucide-react";
 import { toast } from "sonner";
 
 import { signOut } from "@/actions/auth";
+import { saveMyLanguage } from "@/actions/language";
 import { switchWorkingRole } from "@/actions/working-role";
 import { ChangePasswordDialog } from "@/components/account/change-password-dialog";
 import { usePet } from "@/components/chewy/pet-context";
@@ -20,7 +21,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ROLE_LABELS, type Role } from "@/lib/permissions";
+import { LANG_NAMES, LANGS } from "@/i18n";
+import { useLang, useMessages } from "@/i18n/client";
+import type { Role } from "@/lib/permissions";
 import { useInstallPrompt } from "@/lib/pwa";
 import { cn } from "@/lib/utils";
 
@@ -47,6 +50,12 @@ export function UserMenu({
   const { available: canInstall, promptInstall } = useInstallPrompt();
   const [changingPassword, setChangingPassword] = useState(false);
   const { pet, openSettings } = usePet();
+  const lang = useLang();
+  const messages = useMessages();
+  const m = messages.account;
+  const roles = messages.common.roles;
+  const s = messages.shell;
+  const [savingLang, startLang] = useGuardedTransition();
 
   return (
     <>
@@ -75,7 +84,7 @@ export function UserMenu({
             {user.full_name}
           </span>
           <span className="text-xs text-muted-foreground">
-            {ROLE_LABELS[user.role]}
+            {roles[user.role]}
           </span>
         </span>
         <ChevronDown className="ml-auto size-3.5 text-muted-foreground" />
@@ -87,8 +96,8 @@ export function UserMenu({
               {user.full_name}
             </span>
             <span className="block text-xs text-muted-foreground">
-              {ROLE_LABELS[user.role]}
-              {user.otherRole ? ` (also ${ROLE_LABELS[user.otherRole]})` : null}
+              {roles[user.role]}
+              {user.otherRole ? ` ${m.alsoRole(roles[user.otherRole])}` : null}
             </span>
           </DropdownMenuLabel>
         </DropdownMenuGroup>
@@ -104,7 +113,7 @@ export function UserMenu({
                     toast.error(result.error);
                     return;
                   }
-                  toast.success(`You are working as ${ROLE_LABELS[user.otherRole as Role]}`);
+                  toast.success(s.workingAs(roles[user.otherRole as Role]));
                   // the page open now may belong to the other role
                   router.replace("/dashboard");
                   router.refresh();
@@ -112,7 +121,7 @@ export function UserMenu({
               }
             >
               <ArrowLeftRight />
-              {switching ? "Switching..." : `Work as ${ROLE_LABELS[user.otherRole]}`}
+              {switching ? s.switching : `${m.workAs} ${roles[user.otherRole]}`}
             </DropdownMenuItem>
           </>
         ) : null}
@@ -121,19 +130,48 @@ export function UserMenu({
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => promptInstall()}>
               <MonitorDown />
-              Install app
+              {m.installApp}
             </DropdownMenuItem>
           </>
         ) : null}
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={openSettings}>
           <Cat />
-          {pet.enabled ? `My pet (${pet.name})` : "My pet (off)"}
+          {pet.enabled ? `${m.myPet} (${pet.name})` : `${m.myPet} (${s.petOff})`}
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => setChangingPassword(true)}>
           <KeyRound />
-          Change password
+          {m.changePassword}
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuLabel className="flex items-center gap-2 text-xs font-normal text-muted-foreground">
+            <Languages className="size-3.5" />
+            {m.language}
+          </DropdownMenuLabel>
+          {LANGS.map((option) => (
+            <DropdownMenuItem
+              key={option}
+              disabled={savingLang}
+              aria-checked={lang === option}
+              role="menuitemradio"
+              onClick={() => {
+                if (option === lang) return;
+                startLang(async () => {
+                  const result = await saveMyLanguage(option);
+                  if (!result.ok) {
+                    toast.error(result.error);
+                    return;
+                  }
+                  router.refresh();
+                });
+              }}
+            >
+              <Check className={cn(lang === option ? "opacity-100" : "opacity-0")} />
+              {LANG_NAMES[option]}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
         <DropdownMenuItem
           variant="destructive"
           disabled={pending}
@@ -144,7 +182,7 @@ export function UserMenu({
           }
         >
           <LogOut />
-          {pending ? "Signing out..." : "Sign out"}
+          {pending ? `${m.signOut}...` : m.signOut}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 
 import { canAccessRoute, type Role } from "@/lib/permissions";
+import { readLang, type Lang } from "@/i18n";
 import { readPet, type PetSettings } from "@/lib/pet";
 import { createClient } from "@/lib/supabase/server";
 
@@ -15,6 +16,10 @@ export type CurrentUser = {
   otherRole: Role | null;
   // their pet in the app (Chewy unless they changed it)
   pet: PetSettings;
+  // their own language; null follows the app's default
+  language: Lang | null;
+  // Quick or Normal, the last liquidation form they picked
+  liquidationMode: "quick" | "normal" | null;
 };
 
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
@@ -30,7 +35,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("id, full_name, role, is_active, pet, also_custodian, acting_as_custodian")
+    .select("id, full_name, role, is_active, pet, also_custodian, acting_as_custodian, language, liquidation_mode")
     .eq("id", userId)
     .single();
 
@@ -45,6 +50,8 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     role: asCustodian ? "custodian" : profile.role,
     otherRole: both ? (asCustodian ? "accounting" : "custodian") : null,
     pet: readPet(profile.pet),
+    language: readLang(profile.language),
+    liquidationMode: profile.liquidation_mode === "quick" || profile.liquidation_mode === "normal" ? profile.liquidation_mode : null,
   };
 });
 

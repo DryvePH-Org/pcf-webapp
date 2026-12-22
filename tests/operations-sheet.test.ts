@@ -99,8 +99,8 @@ describe("the Operations (NEW) sheet layout", () => {
   });
 
   it("is its own target with its own bot settings", () => {
-    const { spreadsheet_id, sheet_id } = GROKBOT_TARGETS.operations;
-    expect(targetForSpreadsheet(spreadsheet_id, sheet_id)?.book).toBe("operations");
+    const { spreadsheet_id } = GROKBOT_TARGETS.operations;
+    expect(targetForSpreadsheet(spreadsheet_id)?.book).toBe("operations");
     expect(GROKBOT_TARGETS.operations.env).not.toEqual(GROKBOT_TARGETS.buying.env);
     expect(GROKBOT_TARGETS.operations.env).not.toEqual(GROKBOT_TARGETS.dryve.env);
   });

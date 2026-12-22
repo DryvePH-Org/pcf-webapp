@@ -1,6 +1,9 @@
+"use client";
+
 import { StatusPill, type Tone } from "@/components/shared/status-pill";
 import { LIQUIDATION_LABELS } from "@/lib/liquidation";
 import { requestStatusLabel } from "@/lib/request-status";
+import { useMessages } from "@/i18n/client";
 
 const REQUEST_TONES: Record<string, Tone> = {
   submitted: "waiting",
@@ -19,17 +22,19 @@ const LIQUIDATION_TONES: Record<string, Tone> = {
 };
 
 export function RequestStatusPill({ status, className }: { status: string; className?: string }) {
+  const words = useMessages().common.requestStatus as Record<string, string>;
   return (
     <StatusPill tone={REQUEST_TONES[status] ?? "neutral"} className={className}>
-      {requestStatusLabel(status)}
+      {words[status] ?? requestStatusLabel(status)}
     </StatusPill>
   );
 }
 
 export function LiquidationStatusPill({ status, className }: { status: string; className?: string }) {
+  const words = useMessages().common.liquidationStatus;
   return (
     <StatusPill tone={LIQUIDATION_TONES[status] ?? "neutral"} className={className}>
-      {LIQUIDATION_LABELS[status] ?? status}
+      {words[status] ?? LIQUIDATION_LABELS[status] ?? status}
     </StatusPill>
   );
 }

@@ -17,7 +17,6 @@ import { Button } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { formatDate, formatDateTime } from "@/lib/dates";
-import { LIQUIDATION_LABELS } from "@/lib/liquidation";
 import { shortRef } from "@/lib/refs";
 import { formatPHP } from "@/lib/money";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -25,11 +24,14 @@ import type { WorkflowDatabase } from "@/lib/workflow";
 import { canAccessRoute, canPerform } from "@/lib/permissions";
 import { requestStatusLabel } from "@/lib/request-status";
 import { createAdminClient } from "@/lib/supabase/admin";
-
-const liquidationLabel = (status: string) => LIQUIDATION_LABELS[status] ?? status;
+import { getMessages } from "@/i18n/server";
+import type { Messages } from "@/i18n";
 
 export default async function RequestDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser("/requests");
+  const msgs = await getMessages();
+  const m = msgs.requests.detail;
+  const liquidationLabel = (status: string) => msgs.common.liquidationStatus[status] ?? status;
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
   const supabase = await createClient();
@@ -99,102 +101,102 @@ export default async function RequestDetailPage({ params }: { params: Promise<{ 
   const released = Boolean(voucher?.released_at);
 
   const steps: FlowStep[] = [
-    { label: "Requested", state: "done", hint: formatDate(request.created_at) },
+    { label: m.stepRequested, state: "done", hint: formatDate(request.created_at) },
     {
-      label: gated ? "Approver review" : "Custodian review",
+      label: gated ? m.stepApproverReview : m.stepCustodianReview,
       state: request.status === "submitted" ? "current" : (request.status === "rejected" && !request.approver_id) || request.status === "cancelled" ? "stopped" : "done",
-      hint: request.status === "rejected" && !request.approver_id ? "Rejected" : request.status === "cancelled" ? "Cancelled" : request.status === "submitted" ? "Waiting" : "Approved",
+      hint: request.status === "rejected" && !request.approver_id ? m.hintRejected : request.status === "cancelled" ? m.hintCancelled : request.status === "submitted" ? m.hintWaiting : m.hintApproved,
     },
     ...(hasApproverStep ? [{
-      label: "Approver approval",
+      label: m.stepApproverApproval,
       state: (request.status === "awaiting_approver" ? "current" : request.status === "rejected" ? "stopped" : request.status === "cancelled" ? "stopped" : "done") as FlowStep["state"],
-      hint: request.status === "awaiting_approver" ? "Waiting" : request.status === "rejected" ? "Rejected" : request.approver_name ?? undefined,
+      hint: request.status === "awaiting_approver" ? m.hintWaiting : request.status === "rejected" ? m.hintRejected : request.approver_name ?? undefined,
     }] : []),
     {
-      label: "Voucher",
+      label: m.stepVoucher,
       state: request.status === "voucher_created" ? "done" : request.status === "approved" ? "current" : "todo",
     },
     {
-      label: "Cash released",
+      label: m.stepCash,
       state: released ? "done" : voucher ? "current" : "todo",
     },
     {
-      label: "Liquidation",
+      label: m.stepLiquidation,
       state: liquidation?.status === "approved" ? "done" : released ? "current" : "todo",
       hint: liquidation ? liquidationLabel(liquidation.status) : undefined,
     },
   ];
 
-  const trail = await loadRequestTrail(supabase, { key: "request", id });
+  const trail = await loadRequestTrail(supabase, { key: "request", id }, msgs.common.trail);
   return (
     <div className="space-y-6 print:space-y-4">
       <RequestTrail steps={trail} />
       <div className="print:hidden">
         <PageHeader
-          title={`Budget request ${shortRef(request.request_no)}`}
-          description={`${request.requester_name} · ${request.fund_name}${fromTelegram ? " · sent by Telegram" : ""}`}
+          title={m.title(shortRef(request.request_no))}
+          description={`${request.requester_name} · ${request.fund_name}${fromTelegram ? m.byTelegram : ""}`}
           actions={
             <>
               <PrintButton />
               <CsvExportButton filename={`${request.request_no}.csv`} header={["Request", "Name", "Fund", "Budget", "Purpose", "Status", "Review note"]} rows={[[request.request_no, request.requester_name, request.fund_name, request.amount, request.purpose, requestStatusLabel(request.status), request.review_note ?? ""]]} />
-              <Button variant="outline" nativeButton={false} render={<Link href="/requests" />}>All requests</Button>
+              <Button variant="outline" nativeButton={false} render={<Link href="/requests" />}>{m.allRequests}</Button>
             </>
           }
         />
       </div>
 
-      {nextStep(request.status, { canManage, canApproverReview, reviewerName: request.reviewer_name, isOwner, gated, approverNames, released, reviewNote: request.review_note, liquidation: liquidation?.status ?? null })}
+      {nextStep(request.status, { canManage, canApproverReview, reviewerName: request.reviewer_name, isOwner, gated, approverNames, released, reviewNote: request.review_note, liquidation: liquidation?.status ?? null }, msgs.requests.next)}
 
       {voucher ? <VoucherLiquidationPanel top voucherId={voucher.id} userId={user.id} /> : null}
 
-      <FlowSteps steps={steps} label="Request progress" />
+      <FlowSteps steps={steps} label={m.progress} />
 
       <section className="space-y-5 rounded-xl border bg-card p-4 sm:p-6 print:rounded-none print:border-black print:bg-white print:text-black">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-xl font-semibold">Budget request</h2>
+            <h2 className="text-xl font-semibold">{m.heading}</h2>
             <p className="font-mono text-sm text-muted-foreground print:text-black" title={request.request_no}>{request.request_no}</p>
           </div>
           <RequestStatusPill status={request.status} className="print:border print:border-black print:bg-white print:text-black" />
         </div>
         <div className="rounded-lg bg-muted/60 p-4">
-          <p className="text-xs font-medium text-muted-foreground print:text-black">Budget requested</p>
+          <p className="text-xs font-medium text-muted-foreground print:text-black">{m.budgetRequested}</p>
           <p className="text-3xl font-semibold tabular-nums">{formatPHP(request.amount)}</p>
         </div>
         <dl className="grid gap-4 sm:grid-cols-2">
-          <Field label="Name" value={request.requester_name} />
-          <Field label="Fund" value={request.fund_name} />
-          <Field label={gated ? "Reviewed by the fund approver" : "Custodians who can review"} value={reviewerNames.join(", ") || "No active reviewer available"} />
-          <Field label="Submitted" value={formatDateTime(request.created_at)} />
+          <Field label={m.name} value={request.requester_name} />
+          <Field label={m.fund} value={request.fund_name} />
+          <Field label={gated ? m.reviewedByApprover : m.custodiansWhoReview} value={reviewerNames.join(", ") || m.noReviewer} />
+          <Field label={m.submitted} value={formatDateTime(request.created_at)} />
         </dl>
-        <Field label="Purpose of the budget" value={request.purpose} />
+        <Field label={m.purpose} value={request.purpose} />
         {request.edited_at ? (
           <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
-            <Field label={request.reviewed_at && request.edited_at > request.reviewed_at ? "Corrected by an administrator" : "Changed before approval"} value={`Was ${formatPHP(request.original_amount ?? request.amount)} · ${request.original_purpose ?? request.purpose}${request.original_fund_name && request.original_fund_name !== request.fund_name ? ` · ${request.original_fund_name}` : ""}`} />
-            <Field label="Changed on" value={formatDateTime(request.edited_at)} />
-            {request.edit_note ? <div className="sm:col-span-2"><Field label="Why it was changed" value={request.edit_note} /></div> : null}
+            <Field label={request.reviewed_at && request.edited_at > request.reviewed_at ? m.correctedByAdmin : m.changedBeforeApproval} value={`${m.was(formatPHP(request.original_amount ?? request.amount), request.original_purpose ?? request.purpose)}${request.original_fund_name && request.original_fund_name !== request.fund_name ? ` · ${request.original_fund_name}` : ""}`} />
+            <Field label={m.changedOn} value={formatDateTime(request.edited_at)} />
+            {request.edit_note ? <div className="sm:col-span-2"><Field label={m.whyChanged} value={request.edit_note} /></div> : null}
           </div>
         ) : null}
         {request.reviewed_at ? (
           <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
-            <Field label="Reviewed by" value={`${request.reviewer_name ?? "—"}${request.reviewed_by === request.requester_id ? " · self-approved (recorded in the audit log)" : ""}`} />
-            <Field label="Reviewed on" value={formatDateTime(request.reviewed_at)} />
-            {request.review_note ? <div className="sm:col-span-2"><Field label="Review note" value={request.review_note} /></div> : null}
+            <Field label={m.reviewedBy} value={`${request.reviewer_name ?? "—"}${request.reviewed_by === request.requester_id ? m.selfApproved : ""}`} />
+            <Field label={m.reviewedOn} value={formatDateTime(request.reviewed_at)} />
+            {request.review_note ? <div className="sm:col-span-2"><Field label={m.reviewNote} value={request.review_note} /></div> : null}
           </div>
         ) : null}
         {request.approver_at ? (
           <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
-            <Field label="Approved by the approver" value={request.approver_name ?? "—"} />
-            <Field label="Approver decided on" value={formatDateTime(request.approver_at)} />
-            {request.approver_note ? <div className="sm:col-span-2"><Field label="Approver note" value={request.approver_note} /></div> : null}
+            <Field label={m.approvedByApprover} value={request.approver_name ?? "—"} />
+            <Field label={m.approverDecidedOn} value={formatDateTime(request.approver_at)} />
+            {request.approver_note ? <div className="sm:col-span-2"><Field label={m.approverNote} value={request.approver_note} /></div> : null}
           </div>
         ) : null}
-        <p className="text-sm text-muted-foreground print:text-black">The custodian approves and releases the cash in one step. A request above the fund&apos;s limit for one release needs the approver first. The approver reviews every advance at the end.</p>
+        <p className="text-sm text-muted-foreground print:text-black">{m.rules}</p>
       </section>
 
       {voucher ? (
         <section className="space-y-3 rounded-xl border p-4 sm:p-6 print:border-black">
-          <h2 className="font-semibold">Linked petty cash voucher</h2>
+          <h2 className="font-semibold">{m.linkedVoucher}</h2>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-1">
               {canAccessRoute(user.role, "/vouchers") && (user.role !== "custodian" || Boolean(assignments?.length)) ? (
@@ -202,7 +204,7 @@ export default async function RequestDetailPage({ params }: { params: Promise<{ 
               ) : (
                 <p className="font-mono font-semibold">{voucher.pcv_number}</p>
               )}
-              <p className="text-sm text-muted-foreground">{voucher.released_at ? `Cash released ${formatDateTime(voucher.released_at)}` : "Cash has not been released yet."}</p>
+              <p className="text-sm text-muted-foreground">{voucher.released_at ? m.cashReleasedOn(formatDateTime(voucher.released_at)) : m.notReleased}</p>
             </div>
             <div className="flex flex-col items-end gap-1.5">
               <span className="text-lg font-semibold tabular-nums">{formatPHP(voucher.amount)}</span>
@@ -235,66 +237,67 @@ export default async function RequestDetailPage({ params }: { params: Promise<{ 
 function nextStep(
   status: string,
   ctx: { canManage: boolean; canApproverReview: boolean; reviewerName: string | null; isOwner: boolean; gated: boolean; approverNames: string[]; released: boolean; reviewNote: string | null; liquidation: string | null },
+  m: Messages["requests"]["next"],
 ) {
   switch (status) {
     case "submitted":
       return ctx.canManage ? (
-        <Callout tone="warning" title="This request needs your review">
-          Check it, change the amount, purpose or fund if needed, then approve and release the cash in one tap. The voucher is made by itself.
+        <Callout tone="warning" title={m.reviewTitle}>
+          {m.reviewBody}
         </Callout>
       ) : (
-        <Callout tone="info" title={ctx.gated ? (ctx.isOwner ? "Waiting for the fund approver to review your request" : "Waiting for the fund approver") : ctx.isOwner ? "Waiting for a custodian to review your request" : "Waiting for custodian review"}>
-          {ctx.gated ? `A custodian's own request is reviewed by the fund approver${ctx.approverNames.length ? `: ${ctx.approverNames.join(", ")}` : ""}.` : ctx.isOwner ? "You will get an email when it is approved or rejected." : "A custodian of this fund reviews it first."}
+        <Callout tone="info" title={ctx.gated ? (ctx.isOwner ? m.waitOwnApprover : m.waitApprover) : ctx.isOwner ? m.waitOwnCustodian : m.waitCustodian}>
+          {ctx.gated ? m.gatedBody(ctx.approverNames.join(", ")) : ctx.isOwner ? m.ownerEmail : m.custodianFirst}
         </Callout>
       );
     case "awaiting_approver":
       return ctx.canApproverReview ? (
-        <Callout tone="warning" title="This request needs your approval">
-          It is above the fund&apos;s limit for one release. {ctx.reviewerName ? `${ctx.reviewerName} (the custodian) already checked it. ` : ""}Approve it so the custodian can release the cash, or reject it with a reason. You can also do this from Telegram.
+        <Callout tone="warning" title={m.approveTitle}>
+          {m.approveBody(ctx.reviewerName)}
         </Callout>
       ) : (
-        <Callout tone="info" title={ctx.isOwner ? "Approved by the custodian. Waiting for the approver" : "Waiting for the approver"}>
-          This request is above the fund&apos;s limit for one release, so an approver approves it after the custodian{ctx.approverNames.length ? `: ${ctx.approverNames.join(", ")}` : ""}. The cash comes after that.
+        <Callout tone="info" title={ctx.isOwner ? m.ownApprovedWait : m.approverWait}>
+          {m.approverWaitBody(ctx.approverNames.join(", "))}
         </Callout>
       );
     case "approved":
       return ctx.canManage ? (
-        <Callout tone="warning" title="Approved. Next: release the cash">
-          Choose Release cash below. The voucher is made by itself.
+        <Callout tone="warning" title={m.releaseTitle}>
+          {m.releaseBody}
         </Callout>
       ) : (
-        <Callout tone="info" title={ctx.gated ? "Approved. The fund approver will prepare your voucher" : "Approved. The custodian will prepare your voucher"}>
-          Cash is handed over only after the voucher is released.
+        <Callout tone="info" title={ctx.gated ? m.approverPrepares : m.custodianPrepares}>
+          {m.cashAfterVoucher}
         </Callout>
       );
     case "rejected":
       return (
-        <Callout tone="danger" title="This request was rejected">
-          {ctx.reviewNote ? <>Reason: {ctx.reviewNote}</> : "No reason was given."}
+        <Callout tone="danger" title={m.rejectedTitle}>
+          {ctx.reviewNote ? <>{m.reason} {ctx.reviewNote}</> : m.noReason}
         </Callout>
       );
     case "cancelled":
-      return <Callout tone="neutral" title="This request was cancelled">It stays in the history and no new voucher can be created from it. If its cash was handed out and not used, open the voucher to see why it was cancelled and when the cash came back.</Callout>;
+      return <Callout tone="neutral" title={m.cancelledTitle}>{m.cancelledBody}</Callout>;
     case "voucher_created":
       if (ctx.released && ctx.liquidation === "flagged") {
-        return <Callout tone="danger" title="The liquidation needs corrections">The custodian sent it back. Open the liquidation below, fix it and submit again.</Callout>;
+        return <Callout tone="danger" title={m.flaggedTitle}>{m.flaggedBody}</Callout>;
       }
       if (ctx.released && ctx.liquidation === "submitted") {
-        return <Callout tone="info" title="Liquidation submitted. Waiting for the custodian">Nothing more to do until they respond.</Callout>;
+        return <Callout tone="info" title={m.liqSubmittedTitle}>{m.liqSubmittedBody}</Callout>;
       }
       if (ctx.released && ctx.liquidation === "approved") {
-        return <Callout tone="success" title="Liquidation approved">The expenses are accepted. Any cash to return or reimburse is settled with the custodian.</Callout>;
+        return <Callout tone="success" title={m.liqApprovedTitle}>{m.liqApprovedBody}</Callout>;
       }
       if (ctx.released && ctx.liquidation === "draft") {
-        return <Callout tone="warning" title="Your liquidation is a draft">Finish it and submit it for review.</Callout>;
+        return <Callout tone="warning" title={m.liqDraftTitle}>{m.liqDraftBody}</Callout>;
       }
       return ctx.released ? (
-        <Callout tone="warning" title="Cash released. Next: file your liquidation">
-          Report what you actually spent and attach the receipts. Use the Liquidation card below.
+        <Callout tone="warning" title={m.fileTitle}>
+          {m.fileBody}
         </Callout>
       ) : (
-        <Callout tone="info" title="Voucher created. Waiting for the cash to be released">
-          The voucher may still need approval before the custodian can hand over the cash.
+        <Callout tone="info" title={m.voucherTitle}>
+          {m.voucherBody}
         </Callout>
       );
     default:

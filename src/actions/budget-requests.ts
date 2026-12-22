@@ -15,6 +15,7 @@ import { REPEAT_MESSAGE, isRepeat, withinLimit } from "@/lib/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 import { createBudgetRequestSchema, editBudgetRequestSchema, reviewBudgetRequestSchema, type CreateBudgetRequestValues, type EditBudgetRequestValues } from "@/lib/validators/budget-request";
 import type { ActionResult } from "@/lib/action-result";
+import { getMessages } from "@/i18n/server";
 
 function refresh(id?: string) {
   revalidatePath("/requests");
@@ -24,10 +25,11 @@ function refresh(id?: string) {
 
 export async function createBudgetRequest(input: CreateBudgetRequestValues): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   const user = await getCurrentUser();
-  if (!user) return { ok: false, error: "Sign in to request a budget." };
+  const m = (await getMessages()).requests.errors;
+  if (!user) return { ok: false, error: m.signInRequest };
   const parsed = createBudgetRequestSchema.safeParse({ ...input, requester_name: user.full_name });
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the form." };
-  if (!(await withinLimit(`request:create:${user.id}`, 20, 60))) return { ok: false, error: "Too many requests. Wait a minute and try again." };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? m.checkForm };
+  if (!(await withinLimit(`request:create:${user.id}`, 20, 60))) return { ok: false, error: m.tooMany };
   // A double-click or a slow connection must not create the same request twice.
   if (await isRepeat(user.id, "request:create", parsed.data)) return { ok: false, error: REPEAT_MESSAGE };
   const supabase = await createClient();
@@ -43,9 +45,10 @@ export async function createBudgetRequest(input: CreateBudgetRequestValues): Pro
 
 export async function reviewBudgetRequest(input: z.input<typeof reviewBudgetRequestSchema>): Promise<ActionResult> {
   const user = await getCurrentUser();
-  if (!user || !canPerform(user.role, "request.review")) return { ok: false, error: "Only a custodian, the fund approver or an administrator can review requests." };
+  const m = (await getMessages()).requests.errors;
+  if (!user || !canPerform(user.role, "request.review")) return { ok: false, error: m.onlyReview };
   const parsed = reviewBudgetRequestSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the review." };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? m.checkReview };
   const supabase = await createClient();
   const { error } = await supabase.rpc("review_budget_request", { p_id: parsed.data.id, p_approve: parsed.data.approve, p_note: parsed.data.note });
   if (error) return { ok: false, error: safeDbMessage(error) };
@@ -57,9 +60,10 @@ export async function reviewBudgetRequest(input: z.input<typeof reviewBudgetRequ
 // The second step for a request that reaches the fund's approval limit: an independent approver.
 export async function approveRequestAsApprover(input: z.input<typeof reviewBudgetRequestSchema>): Promise<ActionResult> {
   const user = await getCurrentUser();
-  if (!user || !["approver", "admin"].includes(user.role)) return { ok: false, error: "Only an approver or an administrator can approve a large request." };
+  const m = (await getMessages()).requests.errors;
+  if (!user || !["approver", "admin"].includes(user.role)) return { ok: false, error: m.onlyApprover };
   const parsed = reviewBudgetRequestSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the review." };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? m.checkReview };
   const db = (await createClient()) as unknown as SupabaseClient<WorkflowDatabase>;
   const { error } = await db.rpc("approve_request_as_approver", { p_id: parsed.data.id, p_approve: parsed.data.approve, p_note: parsed.data.note || null });
   if (error) return { ok: false, error: safeDbMessage(error) };
@@ -70,8 +74,9 @@ export async function approveRequestAsApprover(input: z.input<typeof reviewBudge
 
 export async function cancelBudgetRequest(id: string): Promise<ActionResult> {
   const user = await getCurrentUser();
-  if (!user) return { ok: false, error: "Sign in to cancel a request." };
-  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Request not found." };
+  const m = (await getMessages()).requests.errors;
+  if (!user) return { ok: false, error: m.signInCancel };
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: m.notFound };
   const supabase = await createClient();
   const { error } = await supabase.rpc("cancel_budget_request", { p_id: id });
   if (error) return { ok: false, error: safeDbMessage(error) };
@@ -83,9 +88,10 @@ export async function cancelBudgetRequest(id: string): Promise<ActionResult> {
 // The custodian corrects the amount, purpose or fund before approving. The requester is told what changed.
 export async function editBudgetRequest(input: EditBudgetRequestValues): Promise<ActionResult> {
   const user = await getCurrentUser();
-  if (!user || !canPerform(user.role, "request.review")) return { ok: false, error: "Only a custodian, the fund approver or an administrator can change a request." };
+  const m = (await getMessages()).requests.errors;
+  if (!user || !canPerform(user.role, "request.review")) return { ok: false, error: m.onlyChange };
   const parsed = editBudgetRequestSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the changes." };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? m.checkChanges };
   const db = (await createClient()) as unknown as SupabaseClient<WorkflowDatabase>;
   const { error } = await db.rpc("edit_budget_request", {
     p_id: parsed.data.id, p_amount: toMoneyNumber(parsed.data.amount), p_purpose: parsed.data.purpose,
@@ -102,13 +108,14 @@ export async function editBudgetRequest(input: EditBudgetRequestValues): Promise
 // request goes to the approver instead, and the same button releases it once they approve.
 export async function approveAndReleaseRequest(input: { id: string; note?: string }): Promise<{ ok: true; voucherId: string | null } | { ok: false; error: string }> {
   const user = await getCurrentUser();
-  if (!user || !canPerform(user.role, "voucher.release")) return { ok: false, error: "Only a custodian, the fund approver or an administrator can release cash." };
-  if (!z.uuid().safeParse(input.id).success) return { ok: false, error: "Request not found." };
+  const m = (await getMessages()).requests.errors;
+  if (!user || !canPerform(user.role, "voucher.release")) return { ok: false, error: m.onlyRelease };
+  if (!z.uuid().safeParse(input.id).success) return { ok: false, error: m.notFound };
   const note = (input.note ?? "").trim().slice(0, 300);
-  if (!(await withinLimit(`request:release:${user.id}`, 20, 60))) return { ok: false, error: "Too many attempts. Wait a minute." };
+  if (!(await withinLimit(`request:release:${user.id}`, 20, 60))) return { ok: false, error: m.tooManyAttempts };
   const db = (await createClient()) as unknown as SupabaseClient<WorkflowDatabase>;
   const before = await db.from("budget_requests").select("status, fund_id").eq("id", input.id).maybeSingle();
-  if (!before.data) return { ok: false, error: "Request not found." };
+  if (!before.data) return { ok: false, error: m.notFound };
   const lowBefore = await db.from("fund_balance_v").select("is_low").eq("fund_id", before.data.fund_id).maybeSingle();
   const { data: voucherId, error } = await db.rpc("approve_and_release_request", { p_id: input.id, p_note: note || null });
   if (error) return { ok: false, error: safeDbMessage(error) };

@@ -67,7 +67,9 @@ export function EncodingReport({
         <>
           <p className="text-sm">
             {kind === "marker"
-              ? `Grokbot recorded the green marker${summary.replenishmentNumber ? ` PCF REPLENISHMENT #${String(summary.replenishmentNumber).padStart(2, "0")}` : ""} in the sheet.`
+              ? summary.tab
+                ? `Grokbot ${summary.tab === "opened" ? "opened the sheet tab" : "changed the sheet tab"} of replenishment${summary.replenishmentNumber ? ` #${summary.replenishmentNumber}` : ""}. It starts with the balance forwarded from the tab before it, then the replenished cash.`
+                : `Grokbot recorded the green marker${summary.replenishmentNumber ? ` PCF REPLENISHMENT #${String(summary.replenishmentNumber).padStart(2, "0")}` : ""} in the sheet.`
               : "Grokbot wrote this liquidation to the sheet and read it back to check."}
           </p>
           <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

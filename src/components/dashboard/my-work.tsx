@@ -9,13 +9,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import type { WorkflowDatabase } from "@/lib/workflow";
+import type { Messages } from "@/i18n";
+import { en } from "@/i18n/en";
 import { canPerform, type Role } from "@/lib/permissions";
 import { shortRef } from "@/lib/refs";
 
 type Item = { key: string; href: string; pill: React.ReactNode; title: string; detail: string; amount?: number | string };
 
-// Everything that is waiting on this person, in one place, whatever their role.
-export async function MyWork({ userId, role, approvalCount = 0, replenishmentCount = 0 }: { userId: string; role: Role; approvalCount?: number; replenishmentCount?: number }) {
+// Everything that is waiting on this person, in one place, whatever their role. The words come from the page.
+export async function MyWork({ userId, role, approvalCount = 0, replenishmentCount = 0, m = en.dashboard }: { userId: string; role: Role; approvalCount?: number; replenishmentCount?: number; m?: Messages["dashboard"] }) {
   const db = await createClient();
   const reviewer = canPerform(role, "request.review");
 
@@ -47,8 +49,8 @@ export async function MyWork({ userId, role, approvalCount = 0, replenishmentCou
       key: `l-${l.id}`,
       href: `/liquidations/${l.id}`,
       pill: <LiquidationStatusPill status={l.status} />,
-      title: l.status === "flagged" ? `Fix liquidation ${l.pcv_number}` : l.status === "draft" ? `Finish liquidation ${l.pcv_number}` : `Liquidation ${l.pcv_number}`,
-      detail: l.status === "submitted" ? "Waiting for the custodian" : `Spent so far ${new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" }).format(l.total_spent)}`,
+      title: l.status === "flagged" ? m.fixLiquidation(l.pcv_number) : l.status === "draft" ? m.finishLiquidation(l.pcv_number) : m.liquidationRef(l.pcv_number),
+      detail: l.status === "submitted" ? m.waitingCustodian : m.spentSoFar(new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" }).format(l.total_spent)),
     });
   }
   for (const r of requests.data ?? []) {
@@ -66,21 +68,21 @@ export async function MyWork({ userId, role, approvalCount = 0, replenishmentCou
   const reviewLiquidations = role === "approver" ? approverLiquidations : (toReviewLiquidations?.count ?? 0);
 
   const reviewQueues = [
-    { count: toApproveRequests?.count ?? 0, href: "/requests?status=awaiting_approver", label: "large budget requests to approve" },
-    { count: reviewRequests, href: "/requests?status=submitted", label: "budget requests to review" },
-    { count: reviewLiquidations, href: "/liquidations?status=submitted", label: "liquidations to review" },
-    { count: approvalCount, href: "/approvals", label: "vouchers to approve or review" },
-    { count: replenishmentCount, href: "/replenishments", label: "replenishments to review" },
+    { count: toApproveRequests?.count ?? 0, href: "/requests?status=awaiting_approver", label: m.queueLargeRequests },
+    { count: reviewRequests, href: "/requests?status=submitted", label: m.queueRequests },
+    { count: reviewLiquidations, href: "/liquidations?status=submitted", label: m.queueLiquidations },
+    { count: approvalCount, href: "/approvals", label: m.queueVouchers },
+    { count: replenishmentCount, href: "/replenishments", label: m.queueReplenishments },
   ].filter(queue => queue.count > 0);
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Needs your attention</CardTitle>
-        <CardDescription>Your budget requests and liquidations, and anything waiting for your review.</CardDescription>
+        <CardTitle>{m.attention}</CardTitle>
+        <CardDescription>{m.attentionHint}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {loadError ? <Alert variant="destructive"><AlertDescription>Some attention items could not be loaded. Refresh the page to try again.</AlertDescription></Alert> : null}
+        {loadError ? <Alert variant="destructive"><AlertDescription>{m.attentionError}</AlertDescription></Alert> : null}
         {reviewQueues.length > 0 ? (
           <div className="grid gap-2 sm:grid-cols-2">
             {reviewQueues.map(queue => (
@@ -110,13 +112,13 @@ export async function MyWork({ userId, role, approvalCount = 0, replenishmentCou
             ))}
           </ul>
         ) : !loadError && reviewQueues.length === 0 ? (
-          <p className="flex items-center gap-2 text-sm text-muted-foreground"><CircleCheck className="size-4 text-emerald-600" aria-hidden />No budget requests, liquidations, or reviews in this summary.</p>
+          <p className="flex items-center gap-2 text-sm text-muted-foreground"><CircleCheck className="size-4 text-emerald-600" aria-hidden />{m.allClear}</p>
         ) : null}
 
         <div className="flex flex-wrap gap-2">
-          <Button nativeButton={false} render={<Link href="/requests/new" />}><Plus />Request a budget</Button>
-          <Button variant="outline" nativeButton={false} render={<Link href="/requests?mine=1" />}>My requests</Button>
-          <Button variant="outline" nativeButton={false} render={<Link href="/liquidations" />}>Liquidations</Button>
+          <Button nativeButton={false} render={<Link href="/requests/new" />}><Plus />{m.requestBudget}</Button>
+          <Button variant="outline" nativeButton={false} render={<Link href="/requests?mine=1" />}>{m.myRequests}</Button>
+          <Button variant="outline" nativeButton={false} render={<Link href="/liquidations" />}>{m.liquidations}</Button>
         </div>
       </CardContent>
     </Card>

@@ -9,12 +9,14 @@ import { toast } from "sonner";
 
 import { removeUser, setAlsoCustodian, setUserActive, updateUserRole } from "@/actions/users";
 import { AssignFundsDialog } from "@/components/admin/assign-funds-dialog";
+import { DefaultLanguage } from "@/components/admin/default-language";
 import { ResetPasswordDialog } from "@/components/admin/reset-password-dialog";
 import type { FundAssignmentOption, UserRow } from "@/components/admin/types";
 import { UserFormDialog } from "@/components/admin/user-form-dialog";
 import { PageHeader } from "@/components/layout/page-header";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
+import type { Lang } from "@/i18n";
 import {
   ResponsiveList,
   type ResponsiveListColumn,
@@ -40,10 +42,12 @@ export function UsersManager({
   users,
   funds,
   currentUserId,
+  defaultLanguage,
 }: {
   users: UserRow[];
   funds: FundAssignmentOption[];
   currentUserId: string;
+  defaultLanguage: Lang;
 }) {
   const router = useRouter();
   const [formOpen, setFormOpen] = useState(false);
@@ -180,6 +184,8 @@ export function UsersManager({
           </Button>
         }
       />
+
+      <DefaultLanguage value={defaultLanguage} />
 
       <ResponsiveList
         rows={users}

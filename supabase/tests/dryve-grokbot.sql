@@ -82,7 +82,7 @@ begin
  update replenishments set status='approved',reviewed_by='96000000-0000-4000-8000-000000000002',reviewed_at=now(),
    approver_id='96000000-0000-4000-8000-000000000003',approver_approved_at=now() where id=rid;
  assert exists(select 1 from sheet_rollovers where replenishment_id=rid and book_id='dryve'),'the rollover is tied to the DRYVE workbook';
- perform queue_grokbot_replenishment(rid,op4,repeat('e',64),'dryve');
+ perform queue_grokbot_replenishment(rid,op4,repeat('e',64),'dryve',true);
  select o.payload into job from grokbot_operations o where o.id=op4;
  assert job->'target'->>'sheet_title'='DRYVE PCF - NOV TO DEC 2026','the marker job targets the DRYVE tab';
  assert (job->>'replenishment_number')::int=14 and (job->>'expected_previous_replenishment_number')::int=13,'it continues after #13';
@@ -91,14 +91,18 @@ begin
  begin perform queue_grokbot_replenishment(rid,gen_random_uuid(),repeat('f',64),'buying'); exception when others then refused:=true; end;
  assert refused or (select count(*) from grokbot_operations where replenishment_id=rid)=1,'one job per replenishment';
 
- -- 7. A completed marker job records the real tab in the rollover.
+ assert job->'new_tab'->>'sheet_title' ~ '^REPLENISHMENT#14 - [A-Z]+ 20[0-9]{2}$','it opens a tab named the way DRYVE staff do, found '||coalesce(job->'new_tab'->>'sheet_title','null');
+
+ -- 7. A completed job records the tab it opened in the rollover (phase 88: one tab per replenishment).
  update grokbot_operations set status='completed' where id=op3;
  update grokbot_operations set status='running' where id=op4;
  perform claim_grokbot_runner(op4,'96000000-0000-4000-8000-0000000000aa');
- perform record_grokbot_result(op4,'96000000-0000-4000-8000-0000000000aa','completed','{}'::jsonb,'');
+ perform record_grokbot_result(op4,'96000000-0000-4000-8000-0000000000aa','completed',
+   jsonb_build_object('new_tab',jsonb_build_object('sheet_id',7700014,'sheet_title',job->'new_tab'->>'sheet_title')),'');
  select target_name into title from sheet_rollovers where replenishment_id=rid;
- assert title='DRYVE PCF - NOV TO DEC 2026','the rollover names the DRYVE tab, found '||coalesce(title,'null');
- assert (select target_sheet_id from sheet_rollovers where replenishment_id=rid)=1251133408,'and its tab id';
+ assert title=job->'new_tab'->>'sheet_title','the rollover names the new DRYVE tab, found '||coalesce(title,'null');
+ assert (select target_sheet_id from sheet_rollovers where replenishment_id=rid)=7700014,'and its tab id';
+ assert (select active_sheet_id from sheet_workbooks where id='dryve')=7700014,'the workbook follows it';
 
  -- 7b. A replenishment prepared by an administrator (not the workbook's custodian) is still marked in the fund's workbook
  -- (it used to be refused, and the marker never reached the sheet).
@@ -108,10 +112,10 @@ begin
  update replenishments set status='approved',reviewed_by='96000000-0000-4000-8000-000000000002',reviewed_at=now(),
    approver_id='96000000-0000-4000-8000-000000000003',approver_approved_at=now() where id=rid2;
  assert (select book_id from sheet_rollovers where replenishment_id=rid2)='dryve','the rollover is tied to the fund workbook, though an administrator prepared it';
- perform queue_grokbot_replenishment(rid2,op5,repeat('9',64),'dryve');
+ perform queue_grokbot_replenishment(rid2,op5,repeat('9',64),'dryve',true);
  select o.payload into job from grokbot_operations o where o.id=op5;
  assert job->>'custodian_name'='Dryve Custodian','the marker names the workbook custodian, found '||coalesce(job->>'custodian_name','null');
- assert job->'target'->>'sheet_title'='DRYVE PCF - NOV TO DEC 2026','and targets the fund sheet';
+ assert (job->'target'->>'sheet_id')::int=7700014,'and starts from the current tab of the fund sheet';
  refused:=false;
  begin perform queue_grokbot_replenishment(rid2,gen_random_uuid(),repeat('8',64),'buying'); exception when others then refused:=true; end;
  assert refused or (select count(*) from grokbot_operations where replenishment_id=rid2)=1,'another fund workbook is still refused';

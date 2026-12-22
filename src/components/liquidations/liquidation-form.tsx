@@ -26,6 +26,7 @@ import { FormModeBanner } from "@/components/shared/form-mode-banner";
 import { NaButton } from "@/components/shared/na-button";
 import { OptionSelect } from "@/components/shared/option-select";
 import { parseMoney } from "@/lib/money";
+import { useMessages } from "@/i18n/client";
 import { browserStore, clearBackup, normalizeForm, restorable, saveBackup } from "@/lib/liquidation-backup";
 import {
   saveLiquidationSchema,
@@ -46,16 +47,15 @@ function spentOf(form: LiquidationFormValues) {
 export function LiquidationForm({
   initial,
   received,
-  employeeName,
   departments = [],
 }: {
   initial: LiquidationFormValues;
   received: string;
-  employeeName: string;
   // departments already in use, this person's first (the last one they used is already filled in)
   departments?: string[];
 }) {
   const router = useRouter();
+  const m = useMessages().liquidation.form;
   const [form, setForm] = useState(initial);
   const [pending, setPending, isBusy] = usePending();
   const [uploading, setUploading] = useState<string | null>(null);
@@ -77,9 +77,11 @@ export function LiquidationForm({
   const [keptReason, setKeptReason] = useState("");
   const [autoAt, setAutoAt] = useState("");
   useEffect(() => {
+    // Read the device copy now: a field that reports its value as it mounts (the department list) makes the form
+    // "change" to what is saved, and that clears the copy before the timer below would get to it.
+    const back = restorable(browserStore(), initial);
     // after the first paint, so the page and the browser agree on what was drawn
     const timer = setTimeout(() => {
-      const back = restorable(browserStore(), initial);
       if (back) {
         setForm(back);
         const again = deriveShared(back.items, plateAccess);
@@ -108,7 +110,7 @@ export function LiquidationForm({
       if (!parsed.success) {
         const issue = parsed.error.issues[0];
         const [field, index] = issue.path;
-        setKeptReason(field === "items" && typeof index === "number" ? `Line ${index + 1}: ${issue.message}` : issue.message);
+        setKeptReason(field === "items" && typeof index === "number" ? m.lineIssue(index + 1, issue.message) : issue.message);
         setAuto("kept");
         return;
       }
@@ -127,12 +129,12 @@ export function LiquidationForm({
         setAutoAt(new Date().toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" }));
         clearBackup(browserStore(), form.id);
       } catch {
-        setKeptReason("The app could not be reached.");
+        setKeptReason(m.unreachable);
         setAuto("kept");
       }
     }, 1500);
     return () => clearTimeout(timer);
-  }, [form, uploading, isBusy]);
+  }, [form, uploading, isBusy, m]);
   const [uploadFailed, setUploadFailed] = useState<Record<string, string>>({});
   const clearFailed = (lineId: string) =>
     setUploadFailed((current) => {
@@ -216,13 +218,13 @@ export function LiquidationForm({
       savedRef.current = form;
       setSavedSpent(spentOf(form));
       clearBackup(browserStore(), form.id);
-      if (submit) celebrate("Submitted to the custodian");
-      else toast.success("Liquidation draft saved");
+      if (submit) celebrate(m.submitted);
+      else toast.success(m.draftSaved);
       setConfirm(false);
       router.refresh();
     } catch {
       setConfirm(false);
-      setError("Could not save the liquidation. If the app was updated while this page was open, reload the page: what you typed is kept on this device. Then try again.");
+      setError(m.couldNotSave);
     } finally {
       setPending(false);
     }
@@ -240,13 +242,13 @@ export function LiquidationForm({
   return (
     <Card className="overflow-visible print:hidden">
       <CardHeader>
-        <CardTitle>Requester liquidation</CardTitle>
+        <CardTitle>{m.title}</CardTitle>
       </CardHeader>
       <CardContent>
         {restored ? (
           <Alert className="mb-5">
             <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-              <span>The page reloaded, so we brought back what you were typing, receipts included.</span>
+              <span>{m.restored}</span>
               <Button
                 type="button"
                 size="sm"
@@ -262,14 +264,14 @@ export function LiquidationForm({
                   setRestored(false);
                 }}
               >
-                Start over from the saved version
+                {m.startOver}
               </Button>
             </AlertDescription>
           </Alert>
         ) : null}
         <FormModeBanner
-          title="Liquidation form"
-          hint="Enter what you actually spent. Nothing goes to your custodian until you press Submit for review."
+          title={m.bannerTitle}
+          hint={m.bannerHint}
           className="mb-5"
         />
         <form
@@ -280,8 +282,9 @@ export function LiquidationForm({
           }}
         >
           <p className="text-sm text-muted-foreground">
-            Enter the actual amounts and attach any receipts you have.
+            {m.intro}
           </p>
+          <p className="text-xs text-muted-foreground">{m.filed(formatDate(initial.filing_date))}</p>
           {error ? (
             <div ref={errorBox}>
               <Alert variant="destructive">
@@ -291,28 +294,15 @@ export function LiquidationForm({
           ) : null}
           <fieldset disabled={disabled} className="min-w-0 space-y-5">
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="liquidation-name">Name</Label>
-                <Input id="liquidation-name" value={employeeName} readOnly />
-              </div>
-              <div className="space-y-2">
-                <p className="text-sm font-medium">Filing date</p>
-                <p className="rounded-md bg-muted px-3 py-2 text-sm">
-                  {formatDate(initial.filing_date)}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Fixed when this form was created.
-                </p>
-              </div>
               <div className="space-y-2 sm:col-span-2">
-                <Label htmlFor="liquidation-department">Department <span className="font-normal text-muted-foreground">(needed to submit)</span></Label>
+                <Label htmlFor="liquidation-department">{m.department} <span className="font-normal text-muted-foreground">{m.neededToSubmit}</span></Label>
                 {typingDepartment ? (
                   <>
                     <Input
                       id="liquidation-department"
                       maxLength={100}
                       value={form.department}
-                      placeholder="Type your department"
+                      placeholder={m.typeDepartment}
                       aria-invalid={errorField === "department"}
                       onChange={(event) =>
                         setForm({ ...form, department: event.target.value })
@@ -327,7 +317,7 @@ export function LiquidationForm({
                           if (!listed(form.department)) setForm({ ...form, department: "" });
                         }}
                       >
-                        Choose from the list instead
+                        {m.chooseFromList}
                       </button>
                     ) : null}
                   </>
@@ -336,11 +326,14 @@ export function LiquidationForm({
                     id="liquidation-department"
                     value={departments.find((name) => name.toUpperCase() === form.department.trim().toUpperCase()) ?? ""}
                     options={[
-                      ...(form.department.trim() ? [] : [{ value: "", label: "Choose your department" }]),
+                      ...(form.department.trim() ? [] : [{ value: "", label: m.chooseDepartment }]),
                       ...departments.map((name) => ({ value: name, label: name })),
-                      { value: "__other", label: "Other (type it)" },
+                      { value: "__other", label: m.otherDepartment },
                     ]}
                     onValueChange={(value) => {
+                      // the "Choose" placeholder leaves the list once a department is picked; an empty value then
+                      // is the select catching up, not the requester clearing it
+                      if (!value) return;
                       if (value === "__other") {
                         setTypingDepartment(true);
                         setForm({ ...form, department: "" });
@@ -356,7 +349,7 @@ export function LiquidationForm({
             </div>
             <div className="space-y-2 rounded-lg border bg-muted/30 p-4 sm:col-span-2">
               <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="liquidation-plate">Plate number for all particulars <span className="font-normal text-muted-foreground">(optional)</span></Label>
+                <Label htmlFor="liquidation-plate">{m.plateForAll} <span className="font-normal text-muted-foreground">{m.optional}</span></Label>
                 <NaButton value={sharedPlate} onChange={changeSharedPlate} />
               </div>
               <Input
@@ -367,16 +360,16 @@ export function LiquidationForm({
               />
               <p className="text-xs text-muted-foreground" aria-live="polite">
                 {form.items.length === 0
-                  ? "Type it once and it is filled in on every particular."
+                  ? m.plateHintEmpty
                   : ownPlate.length
-                    ? `Filled in on ${form.items.length - ownPlate.length} of ${form.items.length} particulars. ${ownPlate.length === 1 ? "One has its own plate" : `${ownPlate.length} have their own plates`}. Change a plate inside a particular when it is different.`
-                    : `Filled in on all ${form.items.length} particulars. If one particular has a different plate, change it there and it keeps its own.`}
+                    ? m.plateHintSome(form.items.length - ownPlate.length, form.items.length, ownPlate.length)
+                    : m.plateHintAll(form.items.length)}
               </p>
             </div>
             {form.items.map((item, index) => (
               <div key={item.id} className="space-y-4 rounded-lg border p-4">
                 <div className="flex justify-between gap-2">
-                  <h3 className="font-medium">Particular {index + 1}</h3>
+                  <h3 className="font-medium">{m.particular(index + 1)}</h3>
                   <Button
                     type="button"
                     variant="ghost"
@@ -389,11 +382,11 @@ export function LiquidationForm({
                     }
                   >
                     <Trash2 />
-                    Remove
+                    {m.remove}
                   </Button>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor={`particulars-${item.id}`}>Particulars</Label>
+                  <Label htmlFor={`particulars-${item.id}`}>{m.particulars}</Label>
                   <Textarea
                     id={`particulars-${item.id}`}
                     maxLength={300}
@@ -410,10 +403,10 @@ export function LiquidationForm({
                     return (
                       <div id={`particulars-plate-${item.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-amber-100 px-3 py-2 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100" role="status">
                         <span>
-                          This looks like a plate number: <b>{found}</b>. Plate numbers go in the Plate number field, not the particulars.
+                          {m.plateLooks} <b>{found}</b>. {m.plateGoes}
                         </span>
                         <Button type="button" size="sm" variant="outline" onClick={() => movePlate(index, found)}>
-                          {current ? "Remove it from here" : "Move it to Plate number"}
+                          {current ? m.removeFromHere : m.moveToPlate}
                         </Button>
                       </div>
                     );
@@ -421,7 +414,7 @@ export function LiquidationForm({
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
-                    <Label htmlFor={`amount-${item.id}`}>Amount actually spent (₱)</Label>
+                    <Label htmlFor={`amount-${item.id}`}>{m.amountSpent}</Label>
                     <Input
                       id={`amount-${item.id}`}
                       inputMode="decimal"
@@ -437,7 +430,7 @@ export function LiquidationForm({
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <Label htmlFor={`plate-${item.id}`}>
-                        Plate number (optional)
+                        {m.plateOptional}
                       </Label>
                       <NaButton
                         value={item.sheet_details?.plate ?? ""}
@@ -456,7 +449,7 @@ export function LiquidationForm({
                         className="tap-link text-xs underline underline-offset-4"
                         onClick={() => changeLinePlate(index, sharedPlate)}
                       >
-                        Use the plate above ({sharedPlate})
+                        {m.usePlateAbove(sharedPlate)}
                       </button>
                     ) : null}
                   </div>
@@ -474,7 +467,7 @@ export function LiquidationForm({
                       toast.error(
                         problem instanceof Error
                           ? problem.message
-                          : "Could not open the attachment.",
+                          : m.couldNotOpenAttachment,
                       ),
                     )
                   }
@@ -506,7 +499,7 @@ export function LiquidationForm({
                       const message =
                         problem instanceof Error
                           ? problem.message
-                          : "Upload failed.";
+                          : m.uploadFailed;
                       setUploadFailed((current) => ({
                         ...current,
                         [item.id]: message,
@@ -525,7 +518,7 @@ export function LiquidationForm({
                     disabled={disabled}
                     onView={(path) =>
                       void openLiquidationReceipt(path, previews[path]).catch((problem) =>
-                        toast.error(problem instanceof Error ? problem.message : "Could not open the picture."),
+                        toast.error(problem instanceof Error ? problem.message : m.couldNotOpenPicture),
                       )
                     }
                     onRemove={(path) =>
@@ -533,7 +526,7 @@ export function LiquidationForm({
                     }
                     onAdd={async (files) => {
                       const room = MAX_EXTRA_PICTURES - item.extra_photos.length;
-                      if (files.length > room) toast.message(`Only ${room} more can be added to this line. The rest were skipped.`);
+                      if (files.length > room) toast.message(m.onlyRoom(room));
                       setUploading(item.id);
                       setError("");
                       clearFailed(item.id);
@@ -545,7 +538,7 @@ export function LiquidationForm({
                           setPreviews((current) => ({ ...current, [path]: URL.createObjectURL(file) }));
                         }
                       } catch (problem) {
-                        const message = problem instanceof Error ? problem.message : "Upload failed.";
+                        const message = problem instanceof Error ? problem.message : m.uploadFailed;
                         setUploadFailed((current) => ({ ...current, [item.id]: message }));
                         setError(message);
                       } finally {
@@ -565,7 +558,7 @@ export function LiquidationForm({
                 {!item.receipt_path && (
                   <div className="space-y-2">
                     <Label htmlFor={`receipt-note-${item.id}`}>
-                      Why is there no receipt? (optional)
+                      {m.whyNoReceipt}
                     </Label>
                     <Input
                       id={`receipt-note-${item.id}`}
@@ -604,12 +597,12 @@ export function LiquidationForm({
               }
             >
               <Plus />
-              Add particular
+              {m.addParticular}
             </Button>
             {form.items.length === 0 ? (
               <div className="space-y-2">
                 <Label htmlFor="unspent-reason">
-                  Why was the budget not spent?
+                  {m.whyNotSpent}
                 </Label>
                 <Textarea
                   id="unspent-reason"
@@ -625,10 +618,10 @@ export function LiquidationForm({
           <ActionBar className="space-y-3 sm:space-y-4">
             <dl className="grid grid-cols-3 gap-2 sm:gap-3">
               {[
-                ["Amount received", received],
-                ["Amount spent", spent / 100],
+                [m.amountReceived, received],
+                [m.amountSpentTotal, spent / 100],
                 [
-                  difference >= 0 ? "Amount to return" : "Reimbursement due",
+                  difference >= 0 ? m.amountToReturn : m.reimbursementDue,
                   Math.abs(difference) / 100,
                 ],
               ].map(([label, value]) => (
@@ -642,37 +635,37 @@ export function LiquidationForm({
             </dl>
             {auto === "kept" ? (
               <p role="status" aria-live="polite" className="text-xs text-amber-700 dark:text-amber-400">
-                Not saved to the app yet: {keptReason || "a line is still incomplete."} The app still shows{" "}
-                <MoneyText value={savedSpent / 100} /> spent until this is fixed. What you typed is kept on this device.
+                {m.keptBefore(keptReason || m.lineIncomplete)}{" "}
+                <MoneyText value={savedSpent / 100} /> {m.keptAfter}
               </p>
             ) : (
               <p role="status" aria-live="polite" className="hidden text-xs text-muted-foreground sm:block">
                 {auto === "saving"
-                  ? "Saving…"
+                  ? m.saving
                   : auto === "saved"
-                    ? `Saved automatically at ${autoAt}. You can leave and come back to it.`
-                    : "Your work is saved automatically as you type."}
+                    ? m.savedAt(autoAt)
+                    : m.autosaves}
               </p>
             )}
             <div className="flex flex-wrap justify-end gap-2">
               <Button type="submit" variant="outline" disabled={disabled}>
-                {pending ? "Saving…" : "Save draft"}
+                {pending ? m.saving : m.saveDraft}
               </Button>
               <Button
                 type="button"
                 disabled={disabled}
                 onClick={reviewSubmission}
               >
-                Submit for review
+                {m.submitForReview}
               </Button>
             </div>
           </ActionBar>
           <ConfirmDialog
             open={confirm}
             onOpenChange={setConfirm}
-            title="Submit liquidation?"
-            description="Confirm the amounts and any attached receipts before sending them to your custodian."
-            confirmLabel="Submit for review"
+            title={m.confirmTitle}
+            description={m.confirmBody}
+            confirmLabel={m.submitForReview}
             pending={pending}
             onConfirm={() => void save(true)}
           />

@@ -1,5 +1,6 @@
 import { UsersManager } from "@/components/admin/users-manager";
 import type { FundAssignmentOption, UserRow } from "@/components/admin/types";
+import { getDefaultLang } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
 import { formatDate } from "@/lib/dates";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -73,6 +74,7 @@ export default async function AdminUsersPage() {
       users={users}
       funds={fundOptions}
       currentUserId={currentUser.id}
+      defaultLanguage={await getDefaultLang()}
     />
   );
 }

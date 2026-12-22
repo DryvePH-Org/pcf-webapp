@@ -17,6 +17,7 @@ import { OptionSelect } from "@/components/shared/option-select";
 import { ReasonDialog } from "@/components/shared/reason-dialog";
 import { ResponsiveDialog } from "@/components/shared/responsive-dialog";
 import { formatPHP } from "@/lib/money";
+import { useMessages } from "@/i18n/client";
 
 type Fund = { id: string; name: string; perTxnLimit: number };
 type Dialog = "release" | "approve" | "reject" | "cancel" | "edit" | null;
@@ -36,6 +37,7 @@ export function RequestActions({ id, request, funds = [], canReview, canApprover
   // the old way, for an advance that needs more than one line: prepare the voucher form first
   canPrepareByHand?: boolean;
 }) {
+  const m = useMessages().requests.actions;
   const router = useRouter();
   const [dialog, setDialog] = useState<Dialog>(null);
   const [pending, setPending, isBusy] = usePending();
@@ -47,10 +49,10 @@ export function RequestActions({ id, request, funds = [], canReview, canApprover
     setPending(true);
     try {
       const result = await work();
-      if (!result.ok) { toast.error(result.error ?? "Could not update the request."); return; }
+      if (!result.ok) { toast.error(result.error ?? m.updateFailed); return; }
       toast.success(success);
       setDialog(null); router.refresh();
-    } catch { toast.error("Could not update the request. Try again."); }
+    } catch { toast.error(m.updateFailedRetry); }
     finally { setPending(false); }
   }
 
@@ -60,37 +62,37 @@ export function RequestActions({ id, request, funds = [], canReview, canApprover
     try {
       const result = await approveAndReleaseRequest({ id });
       if (!result.ok) { toast.error(result.error); return; }
-      (result.voucherId ? celebrate : toast.success)(result.voucherId ? "Approved and released. The voucher was made by itself." : "Approved. It is above the fund's limit, so the approver was asked on Telegram.");
+      (result.voucherId ? celebrate : toast.success)(result.voucherId ? m.releasedDone : m.sentToApprover);
       setDialog(null);
       if (result.voucherId) router.push(`/vouchers/${result.voucherId}`);
       else router.refresh();
-    } catch { toast.error("Could not release the cash. Try again."); }
+    } catch { toast.error(m.releaseFailed); }
     finally { setPending(false); }
   }
 
-  const releaseLabel = canRelease ? "Release cash" : aboveLimit ? "Approve and send to approver" : "Approve and release cash";
+  const releaseLabel = canRelease ? m.releaseCash : aboveLimit ? m.approveSend : m.approveRelease;
   const anyButton = canReview || canRelease || canApproverReview || canCancel || canPrepareByHand;
   return (
     <>
     {anyButton ? (
     <ActionBar className="flex flex-wrap gap-2">
       {canReview || canRelease ? <Button className="h-11" onClick={() => setDialog("release")}>{releaseLabel}</Button> : null}
-      {canReview ? <Button className="h-11" variant="outline" onClick={() => setDialog("edit")}>Edit request</Button> : null}
-      {canApproverReview ? <Button className="h-11" onClick={() => setDialog("approve")}>Approve request</Button> : null}
-      {canReview || canApproverReview ? <Button className="h-11" variant="outline" onClick={() => setDialog("reject")}>Reject request</Button> : null}
-      {canCancel ? <Button className="h-11" variant="outline" onClick={() => setDialog("cancel")}>Cancel request</Button> : null}
-      {canPrepareByHand ? <Button className="h-11" variant="ghost" nativeButton={false} render={<Link href={`/vouchers/new?request=${id}`} />}>Prepare the voucher by hand</Button> : null}
+      {canReview ? <Button className="h-11" variant="outline" onClick={() => setDialog("edit")}>{m.edit}</Button> : null}
+      {canApproverReview ? <Button className="h-11" onClick={() => setDialog("approve")}>{m.approve}</Button> : null}
+      {canReview || canApproverReview ? <Button className="h-11" variant="outline" onClick={() => setDialog("reject")}>{m.reject}</Button> : null}
+      {canCancel ? <Button className="h-11" variant="outline" onClick={() => setDialog("cancel")}>{m.cancel}</Button> : null}
+      {canPrepareByHand ? <Button className="h-11" variant="ghost" nativeButton={false} render={<Link href={`/vouchers/new?request=${id}`} />}>{m.prepareByHand}</Button> : null}
     </ActionBar>
     ) : null}
 
       <ConfirmDialog
         open={dialog === "release"}
         onOpenChange={open => { if (!open) setDialog(null); }}
-        title={canRelease ? "Release the cash?" : aboveLimit ? "Approve and send to the approver?" : "Approve and release the cash?"}
+        title={canRelease ? m.releaseQ : aboveLimit ? m.approveSendQ : m.approveReleaseQ}
         description={
           canRelease || !aboveLimit
-            ? `${formatPHP(request.amount)} goes out now. The voucher is made by itself with the fund's next number, and the requester is told. The approver reviews it at the end.`
-            : `${formatPHP(request.amount)} is above this fund's limit of ${formatPHP(fund?.perTxnLimit ?? 0)} for one release, so the approver approves it first (they get it on Telegram). Then you release it here with one tap.`
+            ? m.releaseBody(formatPHP(request.amount))
+            : m.aboveLimitBody(formatPHP(request.amount), formatPHP(fund?.perTxnLimit ?? 0))
         }
         confirmLabel={releaseLabel}
         pending={pending}
@@ -99,24 +101,24 @@ export function RequestActions({ id, request, funds = [], canReview, canApprover
       <ConfirmDialog
         open={dialog === "approve" || dialog === "cancel"}
         onOpenChange={open => { if (!open) setDialog(null); }}
-        title={dialog === "cancel" ? "Cancel budget request?" : "Approve budget request?"}
-        description={dialog === "cancel" ? "The request will be retained in history. No voucher can be created from a cancelled request." : "This clears the request above the fund's limit. The custodian can then release the cash with one tap."}
-        confirmLabel={dialog === "cancel" ? "Cancel request" : "Approve request"}
+        title={dialog === "cancel" ? m.cancelQ : m.approveQ}
+        description={dialog === "cancel" ? m.cancelBody : m.approveBody}
+        confirmLabel={dialog === "cancel" ? m.cancel : m.approve}
         pending={pending}
         onConfirm={() => void (dialog === "cancel"
-          ? run(() => cancelBudgetRequest(id), "Request cancelled")
-          : run(() => approveRequestAsApprover({ id, approve: true, note: "" }), "Request approved. The custodian can release it now."))}
+          ? run(() => cancelBudgetRequest(id), m.cancelled)
+          : run(() => approveRequestAsApprover({ id, approve: true, note: "" }), m.approved))}
       />
       <ReasonDialog
         open={dialog === "reject"}
         onOpenChange={open => { if (!open) setDialog(null); }}
-        title="Reject budget request"
-        description="The requester will see this reason."
-        label="Reason"
-        confirmLabel="Reject request"
+        title={m.rejectTitle}
+        description={m.rejectHint}
+        label={m.reason}
+        confirmLabel={m.reject}
         pending={pending}
         destructive
-        onSubmit={note => void run(() => canApproverReview ? approveRequestAsApprover({ id, approve: false, note }) : reviewBudgetRequest({ id, approve: false, note }), "Request rejected")}
+        onSubmit={note => void run(() => canApproverReview ? approveRequestAsApprover({ id, approve: false, note }) : reviewBudgetRequest({ id, approve: false, note }), m.rejected)}
       />
       {dialog === "edit" ? (
         <EditRequestDialog
@@ -124,7 +126,7 @@ export function RequestActions({ id, request, funds = [], canReview, canApprover
           funds={funds}
           pending={pending}
           onClose={() => setDialog(null)}
-          onSave={values => void run(() => editBudgetRequest({ id, ...values }), "Request changed. The requester was told.")}
+          onSave={values => void run(() => editBudgetRequest({ id, ...values }), m.changed)}
         />
       ) : null}
     </>
@@ -138,6 +140,7 @@ function EditRequestDialog({ request, funds, pending, onClose, onSave }: {
   onClose: () => void;
   onSave: (values: { amount: string; purpose: string; fund_id: string; note: string }) => void;
 }) {
+  const m = useMessages().requests.actions;
   const ids = { amount: useId(), purpose: useId(), fund: useId(), note: useId() };
   const [amount, setAmount] = useState(request.amount.toFixed(2));
   const [purpose, setPurpose] = useState(request.purpose);
@@ -146,31 +149,31 @@ function EditRequestDialog({ request, funds, pending, onClose, onSave }: {
   const limit = funds.find(f => f.id === fundId)?.perTxnLimit;
   const above = limit !== undefined && Number(amount) > limit;
   return (
-    <ResponsiveDialog open onOpenChange={open => { if (!open) onClose(); }} title="Edit request" description="Correct it before you approve. The requester is told what changed, and the original stays in the history.">
+    <ResponsiveDialog open onOpenChange={open => { if (!open) onClose(); }} title={m.editTitle} description={m.editHint}>
       <div className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor={ids.amount}>Amount</Label>
+          <Label htmlFor={ids.amount}>{m.amount}</Label>
           <Input id={ids.amount} inputMode="decimal" value={amount} disabled={pending} onChange={event => setAmount(event.target.value)} />
-          {above ? <p className="text-xs text-amber-700 dark:text-amber-400">Above this fund&apos;s limit of {formatPHP(limit ?? 0)} for one release: the approver approves it first.</p> : null}
+          {above ? <p className="text-xs text-amber-700 dark:text-amber-400">{m.aboveLimit(formatPHP(limit ?? 0))}</p> : null}
         </div>
         <div className="space-y-2">
-          <Label htmlFor={ids.purpose}>Purpose</Label>
+          <Label htmlFor={ids.purpose}>{m.purpose}</Label>
           <Textarea id={ids.purpose} rows={2} maxLength={300} value={purpose} disabled={pending} onChange={event => setPurpose(event.target.value)} />
         </div>
         {funds.length > 1 ? (
           <div className="space-y-2">
-            <Label htmlFor={ids.fund}>Fund</Label>
+            <Label htmlFor={ids.fund}>{m.fund}</Label>
             <OptionSelect id={ids.fund} options={funds.map(f => ({ value: f.id, label: f.name }))} value={fundId} onValueChange={setFundId} disabled={pending} />
           </div>
         ) : null}
         <div className="space-y-2">
-          <Label htmlFor={ids.note}>Why (optional)</Label>
-          <Input id={ids.note} maxLength={300} value={note} disabled={pending} placeholder="e.g. the price went up" onChange={event => setNote(event.target.value)} />
+          <Label htmlFor={ids.note}>{m.why}</Label>
+          <Input id={ids.note} maxLength={300} value={note} disabled={pending} placeholder={m.whyPlaceholder} onChange={event => setNote(event.target.value)} />
         </div>
       </div>
       <div className="-mx-4 -mb-4 mt-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end">
-        <Button type="button" variant="outline" onClick={onClose} disabled={pending}>Cancel</Button>
-        <Button type="button" disabled={pending} onClick={() => onSave({ amount, purpose, fund_id: fundId, note })}>{pending ? "Saving..." : "Save changes"}</Button>
+        <Button type="button" variant="outline" onClick={onClose} disabled={pending}>{m.close}</Button>
+        <Button type="button" disabled={pending} onClick={() => onSave({ amount, purpose, fund_id: fundId, note })}>{pending ? m.saving : m.save}</Button>
       </div>
     </ResponsiveDialog>
   );

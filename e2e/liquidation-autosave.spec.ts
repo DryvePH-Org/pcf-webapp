@@ -64,6 +64,7 @@ test.describe("a custodian files the liquidation for an employee (desktop)", () 
   async function openForm(page: import("@playwright/test").Page) {
     await page.goto(`/vouchers/${voucherId}`);
     await page.getByRole("button", { name: /File liquidation for/ }).click();
+    await page.getByRole("button", { name: /Normal Liquidation/ }).click();
     await page.waitForURL(/\/liquidations\//);
     return page.url();
   }
@@ -79,9 +80,11 @@ test.describe("a custodian files the liquidation for an employee (desktop)", () 
     await page.getByLabel("Particulars", { exact: true }).fill("Printer paper for the office");
     // a photo: it is uploaded at once and only remembered by the page, until the draft is saved
     await page.locator('input[type="file"]').first().setInputFiles({ name: "receipt.jpg", mimeType: "image/jpeg", buffer: Buffer.from("/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=", "base64") });
-    await expect(page.getByText(/Saved automatically at/)).toBeVisible({ timeout: 15000 });
+    // on a phone this line is in the page but hidden to keep the bottom bar small; it only appears after a save
+    await expect(page.getByText(/Saved automatically at/)).toBeAttached({ timeout: 15000 });
     await page.reload();
-    await expect(page.locator("#liquidation-department")).toHaveValue("Operations");
+    // once saved, Operations is a known department, so it comes back picked in the list
+    await expect(page.locator("#liquidation-department")).toContainText("Operations");
     await expect(page.getByLabel("Amount actually spent (₱)")).toHaveValue("850.00");
     await expect(page.getByLabel("Particulars", { exact: true })).toHaveValue("Printer paper for the office");
     await expect(page.getByText("Attached", { exact: true }).filter({ visible: true }).first()).toBeVisible();
@@ -122,7 +125,8 @@ test.describe("a custodian files the liquidation for an employee (desktop)", () 
       await page.waitForTimeout(700);
     }
     await expect(particulars).toHaveValue(typed);
-    await expect(page.getByText(/Saved automatically at/)).toBeVisible({ timeout: 15000 });
+    // on a phone this line is in the page but hidden to keep the bottom bar small; it only appears after a save
+    await expect(page.getByText(/Saved automatically at/)).toBeAttached({ timeout: 15000 });
     await expect(particulars).toHaveValue(typed);
     await context.close();
   });
@@ -143,7 +147,8 @@ test.describe("a custodian files the liquidation for an employee (desktop)", () 
     await expect(page.getByText("2 of 5 added")).toBeVisible({ timeout: 20000 });
     await expect(page.getByText("Picture 2", { exact: true })).toBeVisible();
     await expect(page.getByText("Picture 3", { exact: true })).toBeVisible();
-    await expect(page.getByText(/Saved automatically at/)).toBeVisible({ timeout: 15000 });
+    // on a phone this line is in the page but hidden to keep the bottom bar small; it only appears after a save
+    await expect(page.getByText(/Saved automatically at/)).toBeAttached({ timeout: 15000 });
     await page.reload({ waitUntil: "networkidle" });
     await expect(page.getByText("2 of 5 added")).toBeVisible();
 

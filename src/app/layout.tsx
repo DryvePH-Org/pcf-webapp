@@ -1,10 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { connection } from "next/server";
+
 import "./globals.css";
 
 import { ServiceWorkerRegister } from "@/components/pwa/service-worker-register";
 import { Toaster } from "@/components/ui/sonner";
+import { getLang } from "@/i18n/server";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -44,9 +46,10 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   // Render every page per request: the Content-Security-Policy nonce is
   // different each time, so pages can't be prebuilt.
   await connection();
+  const lang = await getLang();
   return (
     <html
-      lang="en"
+      lang={lang === "tl" ? "fil" : "en"}
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">

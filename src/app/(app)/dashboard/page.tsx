@@ -34,18 +34,19 @@ import {
   monthStartInAppTz,
   todayInAppTz,
 } from "@/lib/dates";
-import { canPerform, ROLE_LABELS } from "@/lib/permissions";
+import { getMessages } from "@/i18n/server";
+import { canPerform } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { isVoucherStatus } from "@/lib/voucher-status";
 
 const SHOWN = 3;
 
-function MoreCount({ total, href }: { total: number; href: string }) {
+function MoreCount({ total, href, label }: { total: number; href: string; label: string }) {
   if (total <= SHOWN) return null;
   return (
     <p className="mt-3 text-sm">
       <Link href={href} className="font-medium text-primary hover:underline">
-        View all {total}
+        {label}
       </Link>
     </p>
   );
@@ -53,6 +54,8 @@ function MoreCount({ total, href }: { total: number; href: string }) {
 
 export default async function DashboardPage() {
   const user = await requireUser("/dashboard");
+  const messages = await getMessages();
+  const m = messages.dashboard;
   const firstName = user.full_name.split(" ")[0] || user.full_name;
   const isAdmin = user.role === "admin";
   const seesCash = user.role === "custodian" || isAdmin;
@@ -243,27 +246,27 @@ export default async function DashboardPage() {
       <SettlementsBanner />
       <OutstandingLiquidationNotice />
       <PageHeader
-        title={`Welcome, ${firstName}`}
-        description="Your petty cash overview and next actions."
-        actions={<Badge variant="secondary">{ROLE_LABELS[user.role]}</Badge>}
+        title={m.welcome(firstName)}
+        description={m.overview}
+        actions={<Badge variant="secondary">{messages.common.roles[user.role]}</Badge>}
       />
 
-      <MyWork userId={user.id} role={user.role} approvalCount={pendingCount} replenishmentCount={replenishmentCount} />
+      <MyWork userId={user.id} role={user.role} approvalCount={pendingCount} replenishmentCount={replenishmentCount} m={m} />
 
       {balanceFunds.length > 0 ? (
         <div className="grid gap-6 md:grid-cols-2">
           {balanceFunds.map((fund) => (
-            <BalanceCard key={fund.fund_id} fund={fund} trail={trails.then((all) => all.get(fund.fund_id))} admin={user.role === "admin"} />
+            <BalanceCard key={fund.fund_id} fund={fund} trail={trails.then((all) => all.get(fund.fund_id))} admin={user.role === "admin"} m={m} />
           ))}
         </div>
       ) : seesCash ? (
         <EmptyState
           icon={Wallet}
-          title={user.role === "custodian" ? "No fund assigned yet" : "No fund set up yet"}
+          title={user.role === "custodian" ? m.noFundCustodian : m.noFundAdmin}
           description={
             user.role === "custodian"
-              ? "Ask an administrator to assign you a fund. It will appear here once they do."
-              : "Create a fund under Admin → Funds, then assign it to a custodian under Admin → Users."
+              ? m.noFundCustodianHint
+              : m.noFundAdminHint
           }
         />
       ) : null}
@@ -275,15 +278,15 @@ export default async function DashboardPage() {
               <CardAction>
                 <Badge>{draftCount}</Badge>
               </CardAction>
-              <CardTitle>Drafts to release</CardTitle>
+              <CardTitle>{m.draftsTitle}</CardTitle>
               <CardDescription>
-                Cash not handed out yet.
+                {m.draftsHint}
               </CardDescription>
             </CardHeader>
             <CardContent>
               {drafts.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
-                  No drafts waiting for release.
+                  {m.noDrafts}
                 </p>
               ) : (
                 <ul className="space-y-3">
@@ -318,7 +321,7 @@ export default async function DashboardPage() {
                 nativeButton={false}
                 render={<Link href="/vouchers?status=draft" />}
               >
-                View drafts
+                {m.viewDrafts}
               </Button>
             </CardFooter>
           </Card>
@@ -330,15 +333,15 @@ export default async function DashboardPage() {
               <CardAction>
                 <Badge>{pendingCount}</Badge>
               </CardAction>
-              <CardTitle>Pending approvals</CardTitle>
+              <CardTitle>{m.pendingTitle}</CardTitle>
               <CardDescription>
-                Oldest first.
+                {m.oldestFirst}
               </CardDescription>
             </CardHeader>
             <CardContent>
               {pending.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
-                  Nothing waiting for approval or review.
+                  {m.noPending}
                 </p>
               ) : (
                 <ul className="space-y-3">
@@ -357,9 +360,9 @@ export default async function DashboardPage() {
                         <p className="truncate text-sm text-muted-foreground">
                           {voucher.payee}
                           {voucher.status === "submitted"
-                            ? " · needs approval before release"
+                            ? m.needsApproval
                             : voucher.released_at
-                              ? ` · released ${formatDate(voucher.released_at)}`
+                              ? m.releasedOn(formatDate(voucher.released_at))
                               : ""}
                         </p>
                       </div>
@@ -374,7 +377,7 @@ export default async function DashboardPage() {
             </CardContent>
             <CardFooter>
               <Button nativeButton={false} render={<Link href="/approvals" />}>
-                Open queue
+                {m.openQueue}
               </Button>
             </CardFooter>
           </Card>
@@ -386,15 +389,15 @@ export default async function DashboardPage() {
               <CardAction>
                 <Badge variant="destructive">{flaggedCount}</Badge>
               </CardAction>
-              <CardTitle>Flagged vouchers</CardTitle>
+              <CardTitle>{m.flaggedTitle}</CardTitle>
               <CardDescription>
-                Needs a fix or a liquidation.
+                {m.flaggedHint}
               </CardDescription>
             </CardHeader>
             <CardContent>
               {flagged.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
-                  No flagged vouchers.
+                  {m.noFlagged}
                 </p>
               ) : (
                 <ul className="space-y-3">
@@ -427,7 +430,7 @@ export default async function DashboardPage() {
                   ))}
                 </ul>
               )}
-              <MoreCount total={flaggedCount} href="/vouchers?status=rejected" />
+              <MoreCount total={flaggedCount} href="/vouchers?status=rejected" label={m.viewAll(flaggedCount)} />
             </CardContent>
           </Card>
         ) : null}
@@ -435,15 +438,15 @@ export default async function DashboardPage() {
         {canApprove ? (
           <Card>
             <CardHeader>
-              <CardTitle>Recent decisions</CardTitle>
+              <CardTitle>{m.recentTitle}</CardTitle>
               <CardDescription>
-                Latest approvals and flags.
+                {m.recentHint}
               </CardDescription>
             </CardHeader>
             <CardContent>
               {recent.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
-                  No decisions yet.
+                  {m.noDecisions}
                 </p>
               ) : (
                 <ul className="space-y-3">
@@ -497,15 +500,15 @@ export default async function DashboardPage() {
               <CardAction>
                 <Badge>{replenishmentCount}</Badge>
               </CardAction>
-              <CardTitle>{canAccounting ? "Replenishments to review" : "Replenishments to approve"}</CardTitle>
+              <CardTitle>{canAccounting ? m.replToReview : m.replToApprove}</CardTitle>
               <CardDescription>
-                {canAccounting && canApprove ? "Waiting for Accounting or the approver." : canAccounting ? "Waiting for accounting." : "Accounting approved these. You have 24 hours for each."}
+                {canAccounting && canApprove ? m.replWaitingBoth : canAccounting ? m.replWaitingAccounting : m.replWaitingApprover}
               </CardDescription>
             </CardHeader>
             <CardContent>
               {replenishments.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
-                  No submitted replenishments.
+                  {m.noReplenishments}
                 </p>
               ) : (
                 <ul className="space-y-3">
@@ -527,14 +530,14 @@ export default async function DashboardPage() {
                         />
                       </div>
                       <p className="truncate text-sm text-muted-foreground">
-                        {repl.fund_name} · requested by{" "}
+                        {repl.fund_name} · {m.requestedBy}{" "}
                         {repl.requested_by_name}
                       </p>
                     </li>
                   ))}
                 </ul>
               )}
-              <MoreCount total={replenishmentCount} href="/replenishments" />
+              <MoreCount total={replenishmentCount} href="/replenishments" label={m.viewAll(replenishmentCount)} />
             </CardContent>
           </Card>
         ) : null}
@@ -542,9 +545,9 @@ export default async function DashboardPage() {
         {canAccounting ? (
           <Card>
             <CardHeader>
-              <CardTitle>Voucher advances</CardTitle>
+              <CardTitle>{m.advancesTitle}</CardTitle>
               <CardDescription>
-                Cash out in {formatMonth(monthStart)}.
+                {m.cashOutIn(formatMonth(monthStart))}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-1">
@@ -552,9 +555,7 @@ export default async function DashboardPage() {
                 <MoneyText value={monthSpend} />
               </p>
               <p className="text-sm text-muted-foreground">
-                {monthSpendCount === 1
-                  ? "1 voucher with cash out this month."
-                  : `${monthSpendCount} vouchers with cash out this month.`}
+                {m.vouchersOut(monthSpendCount)}
               </p>
             </CardContent>
           </Card>
@@ -562,7 +563,7 @@ export default async function DashboardPage() {
       </div>
 
       <Suspense fallback={<MyChartsSkeleton />}>
-        <MyCharts />
+        <MyCharts m={m.charts} />
       </Suspense>
     </div>
   );

@@ -820,6 +820,7 @@ export type Database = {
           created_at: string
           department: string
           employee_name: string
+          entry_mode: string
           filing_date: string
           flow_version: number
           fund_id: string
@@ -847,6 +848,7 @@ export type Database = {
           created_at?: string
           department?: string
           employee_name: string
+          entry_mode?: string
           filing_date?: string
           flow_version?: number
           fund_id: string
@@ -874,6 +876,7 @@ export type Database = {
           created_at?: string
           department?: string
           employee_name?: string
+          entry_mode?: string
           filing_date?: string
           flow_version?: number
           fund_id?: string
@@ -1060,6 +1063,8 @@ export type Database = {
           full_name: string
           id: string
           is_active: boolean
+          language: string | null
+          liquidation_mode: string | null
           pet: Json
           role: Database["public"]["Enums"]["user_role"]
         }
@@ -1070,6 +1075,8 @@ export type Database = {
           full_name: string
           id: string
           is_active?: boolean
+          language?: string | null
+          liquidation_mode?: string | null
           pet?: Json
           role?: Database["public"]["Enums"]["user_role"]
         }
@@ -1080,6 +1087,8 @@ export type Database = {
           full_name?: string
           id?: string
           is_active?: boolean
+          language?: string | null
+          liquidation_mode?: string | null
           pet?: Json
           role?: Database["public"]["Enums"]["user_role"]
         }

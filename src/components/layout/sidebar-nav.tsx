@@ -8,6 +8,7 @@ import { ChewyPet } from "@/components/chewy/chewy-pet";
 import { NavPills } from "@/components/layout/nav-pills";
 import { NotificationBell } from "@/components/layout/notification-bell";
 import { UserMenu } from "@/components/layout/user-menu";
+import { useMessages } from "@/i18n/client";
 import {
   isNavActive,
   type NavGroup,
@@ -26,6 +27,7 @@ export function SidebarNav({
   badges?: NavIndicators;
 }) {
   const pathname = usePathname();
+  const m = useMessages().shell;
 
   return (
     <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex print:hidden">
@@ -35,12 +37,12 @@ export function SidebarNav({
       >
         <PcfLogo />
         <span className="flex flex-col leading-tight">
-          <span className="text-sm font-semibold">Petty Cash</span>
-          <span className="text-xs text-muted-foreground">Fund ledger</span>
+          <span className="text-sm font-semibold">{m.appName}</span>
+          <span className="text-xs text-muted-foreground">{m.tagline}</span>
         </span>
       </Link>
       <div className="flex shrink-0 items-center justify-between border-b border-sidebar-border px-3 py-1.5">
-        <span className="px-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">Notifications</span>
+        <span className="px-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">{m.notifications}</span>
         <NotificationBell />
       </div>
 
@@ -48,7 +50,7 @@ export function SidebarNav({
         {groups.map((group) => (
           <div key={group.label} className="space-y-1">
             <p className="px-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-              {group.label}
+              {m.groups[group.label] ?? group.label}
             </p>
             <ul className="space-y-0.5">
               {group.items.map((item) => {
@@ -66,7 +68,7 @@ export function SidebarNav({
                       )}
                     >
                       <item.icon className="size-4" />
-                      {item.label}
+                      {m.nav[item.href] ?? item.label}
                       <NavPills indicator={badges[item.href]} />
                     </Link>
                   </li>

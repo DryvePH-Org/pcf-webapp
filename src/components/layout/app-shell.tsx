@@ -11,6 +11,7 @@ import { NotificationBell } from "@/components/layout/notification-bell";
 import { BottomTabBar } from "@/components/layout/bottom-tab-bar";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { UserMenu } from "@/components/layout/user-menu";
+import { useMessages } from "@/i18n/client";
 import { markNavSeen, refreshNavIndicators } from "@/actions/nav-indicators";
 import { mobileNavFor, navGroupsFor } from "@/lib/navigation";
 import type { NavIndicators } from "@/lib/nav-indicators";
@@ -28,6 +29,7 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const m = useMessages().shell;
   const [badges, setBadges] = useState<NavIndicators>({});
   useEffect(() => {
     let live = true;
@@ -82,7 +84,7 @@ export function AppShell({
           >
             <PcfLogo className="size-9" />
             {/* on the narrowest phones the name gives Chewy room to walk */}
-            <span className="hidden min-[380px]:inline">Petty Cash</span>
+            <span className="hidden min-[380px]:inline">{m.appName}</span>
           </Link>
           {/* Chewy strolls in the free space of the top bar */}
           <ChewyPet role={user.role} badges={badges} bubble="below" className="flex-1 self-end" />

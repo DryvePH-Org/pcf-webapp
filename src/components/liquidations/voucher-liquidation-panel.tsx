@@ -5,9 +5,11 @@ import { ArrowRight } from "lucide-react";
 import { LiquidationStatusPill } from "@/components/shared/flow-status-pills";
 import { Button } from "@/components/ui/button";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { getCurrentUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import type { WorkflowDatabase } from "@/lib/workflow";
 import { CreateLiquidationButton } from "./create-liquidation-button";
+import { getMessages } from "@/i18n/server";
 
 export async function VoucherLiquidationPanel({
   voucherId,
@@ -21,6 +23,8 @@ export async function VoucherLiquidationPanel({
   top?: boolean;
 }) {
   const db = await createClient();
+  const m = (await getMessages()).liquidation.panel;
+  const lastMode = (await getCurrentUser())?.liquidationMode ?? null;
   const { data, error } = await db.rpc("liquidation_context", {
     p_voucher_id: voucherId,
   });
@@ -53,10 +57,10 @@ export async function VoucherLiquidationPanel({
       <section className="space-y-3 rounded-xl border-2 border-primary bg-primary/5 p-4 lg:hidden print:hidden">
         <h2 className="font-semibold">
           {l?.status === "flagged"
-            ? "Your liquidation needs corrections"
+            ? m.needsCorrections
             : l
-              ? "Finish your liquidation"
-              : "Your liquidation is due"}
+              ? m.finish
+              : m.due}
         </h2>
         <LiquidationDeadline
           releasedAt={context.released_at}
@@ -69,11 +73,11 @@ export async function VoucherLiquidationPanel({
             nativeButton={false}
             render={<Link href={`/liquidations/${l.id}`} />}
           >
-            Open liquidation
+            {m.open}
             <ArrowRight />
           </Button>
         ) : (
-          <CreateLiquidationButton voucherId={voucherId} fullWidth />
+          <CreateLiquidationButton lastMode={lastMode} voucherId={voucherId} fullWidth />
         )}
       </section>
     );
@@ -82,7 +86,7 @@ export async function VoucherLiquidationPanel({
   return (
     <section className="space-y-3 rounded-xl border bg-card p-4 sm:p-6 print:hidden">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-semibold">Liquidation</h2>
+        <h2 className="font-semibold">{m.title}</h2>
         {l ? <LiquidationStatusPill status={l.status} /> : null}
       </div>
       <LiquidationDeadline
@@ -92,14 +96,13 @@ export async function VoucherLiquidationPanel({
       {l ? (
         <>
           <p className="text-sm text-muted-foreground">
-            The actual expenses, their receipts, the custodian&apos;s review and
-            any cash settlement live on the liquidation page.
+            {m.livesThere}
           </p>
           <Button
             nativeButton={false}
             render={<Link href={`/liquidations/${l.id}`} />}
           >
-            Open liquidation
+            {m.open}
             <ArrowRight />
           </Button>
         </>
@@ -107,20 +110,18 @@ export async function VoucherLiquidationPanel({
         <>
           <p className="text-sm text-muted-foreground">
             {eligible
-              ? "Not filed yet. The advance has already reduced the cash on hand, so the actual expenses still need to be reported."
-              : "You can file a liquidation once the cash has been released on an open voucher."}
+              ? m.notFiled
+              : m.notYet}
           </p>
           {eligible && mine ? (
-            <CreateLiquidationButton voucherId={voucherId} />
+            <CreateLiquidationButton lastMode={lastMode} voucherId={voucherId} />
           ) : null}
           {canFileFor ? (
             <div className="space-y-2 rounded-lg border bg-muted/40 p-3">
               <p className="text-sm">
-                If {context.employee_name.split(/\s+/)[0]} cannot use the website, you can file the liquidation for them.
-                It stays their liquidation; your name is recorded as the person who filed it, they are told, and someone
-                else (another custodian, the approver or an administrator) reviews it.
+                {m.fileForHint(context.employee_name.split(/\s+/)[0])}
               </p>
-              <CreateLiquidationButton voucherId={voucherId} forName={context.employee_name} />
+              <CreateLiquidationButton lastMode={lastMode} voucherId={voucherId} forName={context.employee_name} />
             </div>
           ) : null}
         </>

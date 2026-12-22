@@ -1,5 +1,8 @@
+"use client";
+
 import { PencilLine } from "lucide-react";
 
+import { useMessages } from "@/i18n/client";
 import { cn } from "@/lib/utils";
 
 // A strip at the top of a form so nobody is unsure that they are in the middle
@@ -13,6 +16,7 @@ export function FormModeBanner({
   hint: string;
   className?: string;
 }) {
+  const words = useMessages().common;
   return (
     <div
       role="status"
@@ -24,7 +28,7 @@ export function FormModeBanner({
       <PencilLine aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
       <div className="min-w-0">
         <p className="text-xs font-semibold tracking-wide uppercase opacity-90">
-          You are filling out
+          {words.fillingOut}
         </p>
         <p className="text-base leading-tight font-semibold">{title}</p>
         <p className="mt-0.5 text-sm opacity-90">{hint}</p>

@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { createBudgetRequestSchema } from "@/lib/validators/budget-request";
+import { useMessages } from "@/i18n/client";
 
 export type RequestFund = {
   id: string;
@@ -48,6 +49,7 @@ export function RequestForm({
   // funds where the requester is a custodian and the fund lets her approve her own request
   selfApprovalFunds?: string[];
 }) {
+  const m = useMessages().requests.form;
   const router = useRouter();
   const [pending, setPending, isBusy] = usePending();
   const [error, setError] = useState<string | null>(null);
@@ -62,7 +64,7 @@ export function RequestForm({
       Object.fromEntries(data),
     );
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "Check the form.");
+      setError(parsed.error.issues[0]?.message ?? m.checkForm);
       return;
     }
     if (isBusy()) return;
@@ -75,14 +77,14 @@ export function RequestForm({
         setError(result.error);
         return;
       }
-      toast.success("Budget request submitted");
+      toast.success(m.submitted);
       // The form stays disabled while the next page opens, so a late second
       // click cannot send the same request again.
       leaving = true;
       router.push(`/requests/${result.id}`);
       router.refresh();
     } catch {
-      setError("Could not submit the request. If the app was updated while this page was open, reload the page and try again.");
+      setError(m.submitFailed);
     } finally {
       if (!leaving) setPending(false);
     }
@@ -91,13 +93,11 @@ export function RequestForm({
   return (
     <div className="space-y-4">
       <FormModeBanner
-        title="Budget request form"
-        hint="Fill in the fund, the amount and the purpose. Nothing is sent until you press Submit budget request."
+        title={m.bannerTitle}
+        hint={m.bannerHint}
       />
-      <Callout tone="info" title="How this works">
-        A custodian reviews your request first. If it is approved they prepare a
-        voucher and hand over the cash. Afterwards you file a liquidation with
-        your receipts. Submitting does not release any cash.
+      <Callout tone="info" title={m.howTitle}>
+        {m.howBody}
       </Callout>
       <Card>
         <CardContent>
@@ -121,7 +121,7 @@ export function RequestForm({
             />
             <div className="space-y-2">
               <Label htmlFor="request-fund">
-                Fund <Required />
+                {m.fund} <Required />
               </Label>
               <OptionSelect
                 id="request-fund"
@@ -131,42 +131,42 @@ export function RequestForm({
                 value={fundId}
                 onValueChange={setFundId}
                 options={[
-                  { value: "", label: "Choose a fund" },
+                  { value: "", label: m.chooseFund },
                   ...funds.map((item) => ({
                     value: item.id,
                     label: selfApprovalFunds.includes(item.id)
-                      ? `${item.name} · You approve your own (audited)`
+                      ? m.optionSelf(item.name)
                       : approverRoutes[item.id]
-                      ? `${item.name} · Approver: ${approverRoutes[item.id].join(", ")}`
+                      ? m.optionApprover(item.name, approverRoutes[item.id].join(", "))
                       : item.custodian_names.length
-                        ? `${item.name} · Custodian: ${item.custodian_names.join(", ")}`
-                        : `${item.name} · no active custodian yet`,
+                        ? m.optionCustodian(item.name, item.custodian_names.join(", "))
+                        : m.optionNoCustodian(item.name),
                   })),
                 ]}
               />
               <p className="min-h-5 text-sm text-muted-foreground">
                 {fund ? (
                   selfApprovalFunds.includes(fund.id) ? (
-                    "You are a custodian of this fund and it lets you approve your own request. The approval is recorded in the audit log."
+                    m.selfHint
                   ) : (
                     <>
-                      {approverRoutes[fund.id] ? "You are a custodian of this fund, so the fund approver reviews it: " : "Reviewed by "}
+                      {approverRoutes[fund.id] ? m.approverReviews : m.reviewedBy}
                       <span className="font-medium text-foreground">
                         {(approverRoutes[fund.id] ?? fund.custodian_names).join(", ") ||
-                          "no active custodian yet"}
+                          m.noCustodian}
                       </span>
                       .
                     </>
                   )
                 ) : (
-                  "Pick the fund the cash should come from."
+                  m.pickFund
                 )}
               </p>
             </div>
 
             <div className="space-y-2">
               <Label htmlFor="request-amount">
-                Budget needed <Required />
+                {m.budgetNeeded} <Required />
               </Label>
               <div className="relative">
                 <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-lg text-muted-foreground">
@@ -189,7 +189,7 @@ export function RequestForm({
 
             <div className="space-y-2">
               <Label htmlFor="request-purpose">
-                What is the budget for? <Required />
+                {m.purpose} <Required />
               </Label>
               <Textarea
                 id="request-purpose"
@@ -200,7 +200,7 @@ export function RequestForm({
                 disabled={pending || voiceBusy}
                 value={purpose}
                 onChange={(event) => setPurpose(event.target.value)}
-                placeholder="Example: taxi and meals for the client visit in Makati on Nov 12"
+                placeholder={m.purposePlaceholder}
               />
               <p className="text-right text-xs text-muted-foreground tabular-nums">
                 {purpose.length}/{PURPOSE_MAX}
@@ -209,7 +209,7 @@ export function RequestForm({
 
             <div className="space-y-2">
               <Label htmlFor="request-name">
-                Your name <Required />
+                {m.yourName} <Required />
               </Label>
               <Input
                 id="request-name"
@@ -226,9 +226,9 @@ export function RequestForm({
               <Alert variant="destructive">
                 <AlertDescription>
                   {error}
-                  {error.includes("reload the page") ? (
+                  {error === m.submitFailed || error.includes("reload the page") ? (
                     <button type="button" className="tap-link mt-1 block font-medium underline underline-offset-4" onClick={() => window.location.reload()}>
-                      Reload this page
+                      {m.reload}
                     </button>
                   ) : null}
                 </AlertDescription>
@@ -237,7 +237,7 @@ export function RequestForm({
             <div className="flex justify-end border-t pt-4">
               <Button type="submit" size="lg" disabled={pending || voiceBusy}>
                 <Send />
-                {pending ? "Submitting..." : "Submit budget request"}
+                {pending ? m.submitting : m.submit}
               </Button>
             </div>
           </form>

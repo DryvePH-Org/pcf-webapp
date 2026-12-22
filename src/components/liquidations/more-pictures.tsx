@@ -4,6 +4,7 @@ import { Eye, ImagePlus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LIQUIDATION_ATTACHMENT_ACCEPT } from "@/lib/liquidation-attachment";
 import { cn } from "@/lib/utils";
+import { useMessages } from "@/i18n/client";
 
 export const MAX_EXTRA_PICTURES = 5;
 
@@ -26,26 +27,27 @@ export function MorePictures({
   onView: (path: string) => void;
   onRemove: (path: string) => void;
 }) {
+  const m = useMessages().liquidation.pictures;
   const full = paths.length >= MAX_EXTRA_PICTURES;
   return (
     <div className="min-w-0 space-y-2 rounded-lg border border-dashed p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-medium">More pictures of this receipt <span className="font-normal text-muted-foreground">(optional)</span></p>
-        <span className="text-xs text-muted-foreground">{paths.length} of {MAX_EXTRA_PICTURES} added</span>
+        <p className="text-sm font-medium">{m.title} <span className="font-normal text-muted-foreground">{m.optional}</span></p>
+        <span className="text-xs text-muted-foreground">{m.count(paths.length, MAX_EXTRA_PICTURES)}</span>
       </div>
       {paths.length ? (
         <ul className="space-y-2">
           {paths.map((path, index) => (
             <li key={path} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/40 px-3 py-1.5">
-              <span className="text-sm font-medium">Picture {index + 2}</span>
+              <span className="text-sm font-medium">{m.picture(index + 2)}</span>
               <span className="flex items-center gap-1">
                 <Button type="button" variant="outline" size="sm" onClick={() => onView(path)}>
                   <Eye />
-                  View
+                  {m.view}
                 </Button>
-                <Button type="button" variant="ghost" size="sm" aria-label={`Remove picture ${index + 2}`} onClick={() => onRemove(path)}>
+                <Button type="button" variant="ghost" size="sm" aria-label={m.removeLabel(index + 2)} onClick={() => onRemove(path)}>
                   <X />
-                  Remove
+                  {m.remove}
                 </Button>
               </span>
             </li>
@@ -60,7 +62,7 @@ export function MorePictures({
         )}
       >
         <ImagePlus aria-hidden="true" className="size-4 shrink-0" />
-        {busy ? "Uploading…" : full ? "Limit reached" : "Add pictures"}
+        {busy ? m.uploading : full ? m.full : m.add}
         <input
           id={id}
           type="file"
@@ -76,7 +78,7 @@ export function MorePictures({
         />
       </label>
       <p className="text-xs text-muted-foreground">
-        Use this for a long receipt, both sides, or several photos. You can choose more than one at a time. Up to {MAX_EXTRA_PICTURES} more.
+        {m.hint(MAX_EXTRA_PICTURES)}
       </p>
     </div>
   );

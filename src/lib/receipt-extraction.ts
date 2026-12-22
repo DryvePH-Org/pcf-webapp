@@ -10,6 +10,7 @@ const fields = [
   "plate",
   "receipt_number",
   "amount",
+  "particulars",
 ] as const;
 const confidence = z.enum(["high", "medium", "low"]);
 const text = (max: number) => z.string().max(max).catch("");
@@ -22,6 +23,7 @@ const responseSchema = z.object({
   plate: text(300),
   receipt_number: text(100),
   amount: text(40),
+  particulars: text(120),
   warnings: z.array(z.string().max(300)).max(10).catch([]),
   tax_status: z.enum(["vat", "non_vat", "unknown"]).catch("unknown"),
   tax_status_evidence: text(100),
@@ -34,13 +36,14 @@ const responseSchema = z.object({
       plate: level,
       receipt_number: level,
       amount: level,
+      particulars: level,
     })
-    .catch({ supplier: "low", tin: "low", tag: "low", expense_date: "low", plate: "low", receipt_number: "low", amount: "low" }),
+    .catch({ supplier: "low", tin: "low", tag: "low", expense_date: "low", plate: "low", receipt_number: "low", amount: "low", particulars: "low" }),
 });
 // Groq's strict json_schema mode returns broken JSON for this model (for example an amount of "}"), so the
 // shape is described in words and the answer is checked here instead.
 const shapeHint =
-  " Reply with ONE JSON object only, no markdown, with exactly these keys: supplier, tin, tag, expense_date (YYYY-MM-DD), plate, receipt_number, amount (digits and a decimal point only, like 420.00), warnings (array of short strings), tax_status (vat, non_vat or unknown), tax_status_evidence, confidence (an object with the keys supplier, tin, tag, expense_date, plate, receipt_number, amount; each high, medium or low). Use an empty string for anything that is not on the receipt.";
+  " Reply with ONE JSON object only, no markdown, with exactly these keys: supplier, tin, tag, expense_date (YYYY-MM-DD), plate, receipt_number, amount (digits and a decimal point only, like 420.00), particulars, warnings (array of short strings), tax_status (vat, non_vat or unknown), tax_status_evidence, confidence (an object with the keys supplier, tin, tag, expense_date, plate, receipt_number, amount, particulars; each high, medium or low). Use an empty string for anything that is not on the receipt.";
 
 export function validateReceiptExtraction(
   value: unknown,
@@ -100,6 +103,14 @@ export function validateReceiptExtraction(
   return { suggestion, warnings: [...new Set(warnings)] };
 }
 
+// The service answered, but the photo itself could not be read (blurry, cut off). Not a sign the service is down.
+export class ReceiptUnreadableError extends Error {
+  constructor(message = "The receipt could not be read completely. Use a clearer picture.") {
+    super(message);
+    this.name = "ReceiptUnreadableError";
+  }
+}
+
 // Groq asked us to slow down: the caller can wait this many seconds and try again.
 export class RateLimitedError extends Error {
   constructor(public readonly seconds: number) {
@@ -150,6 +161,7 @@ export async function extractPhilippineReceipt(
               "receipt_number is the actual SI, invoice, OR, or receipt number, not a POS terminal, BIR permit, ATP, or card-reference number.",
               "expense_date is the transaction date in YYYY-MM-DD. Philippine receipts write dates month first: 12/03/2026 is 3 December 2026, 11/19/26 is 19 November 2026. Take the year printed with the transaction, never guess it. Keep ambiguous dates empty and warn. Do not use validity, print, permit, accreditation, ATP or \"Date Issued\" dates.",
               "plate is a vehicle registration plate only, not a terminal or branch identifier.",
+              "particulars says in a few plain words what was bought, as an employee would write it in a liquidation, such as \"Diesel\", \"Electrical tape and wire\" or \"Meals\". Never include a plate number, the store name, prices or quantities.",
               "Choose tag only from the provided exact tags. Preserve CE and NCE, and never infer tax eligibility just from VAT registration. If classification is ambiguous leave tag empty.",
               "Leave missing/unreadable fields empty. Give low confidence to uncertain readings. Add short warnings for ambiguous dates, totals, TINs, classifications, blurred areas, or cut-off receipt sections. Do not invent details or approve anything.",
             ].join(" ") + shapeHint,
@@ -200,14 +212,12 @@ export async function extractPhilippineReceipt(
   };
   const choice = data.choices?.[0];
   if (choice?.finish_reason !== "stop" || !choice.message?.content)
-    throw new Error(
-      "The receipt could not be read completely. Use a clearer picture.",
-    );
+    throw new ReceiptUnreadableError();
   let parsed: unknown;
   try {
     parsed = JSON.parse(choice.message.content.replace(/^```(?:json)?\s*|\s*```$/g, ""));
   } catch {
-    throw new Error("The receipt could not be read completely. Use a clearer picture.");
+    throw new ReceiptUnreadableError();
   }
   return validateReceiptExtraction(parsed, allowedTags);
 }

@@ -12,7 +12,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Json } from "@/lib/database.types";
 import { sheetsAdmin } from "@/lib/sheets/database";
 import { grokbotFinancialEvent } from "@/lib/grokbot/contract";
-import { isGrokbotBook, targetEnvelope, targetForBook } from "@/lib/grokbot/targets";
+import { currentTarget } from "@/lib/grokbot/tabs";
+import { isGrokbotBook, targetEnvelope } from "@/lib/grokbot/targets";
 import {
   dispatchGrokbot,
   queueGrokbotOperation,
@@ -92,7 +93,7 @@ export async function previewSheetApproval(id: string) {
         "This workbook is not connected to a Grokbot yet. Configure it before approving this sheet update.",
       );
     // Each sheet has its own bot and its own allowed destination.
-    const target = targetForBook(w.data.id);
+    const target = await currentTarget(w.data.id);
     if (
       w.data.spreadsheet_id !== target.spreadsheet_id ||
       w.data.active_sheet_id !== target.sheet_id
@@ -121,7 +122,7 @@ export async function previewSheetApproval(id: string) {
       throw new Error("Could not verify worksheet rollover status.");
     if (!existing.data && pendingRollover.data?.length)
       throw new Error(
-        "Complete the pending Grokbot replenishment marker before synchronizing more expenses.",
+        "Grokbot is opening a new sheet tab for a replenishment of this fund. Try again once that tab is ready.",
       );
     const items = await db
       .from("liquidation_items")

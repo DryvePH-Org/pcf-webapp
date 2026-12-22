@@ -4,7 +4,7 @@ import { useState } from "react";
 import { usePending } from "@/lib/use-single-flight";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
-import { isGrokbotBook, targetForBook } from "@/lib/grokbot/targets";
+import { isGrokbotBook } from "@/lib/grokbot/targets";
 import { Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
 import { configureWorkbook } from "@/actions/sheets";
@@ -52,9 +52,10 @@ export function WorkbookAssignment({
       (link) => link.custodian_id === custodian && link.fund_id === item.id,
     ),
   );
-  // A workbook with its own Grokbot can only use that bot's worksheet.
-  const allowedSheet = isGrokbotBook(book.id) ? targetForBook(book.id).sheet_id : null;
-  const tabs = (book.catalog as unknown as SheetTab[]).filter(
+  // A workbook with its own Grokbot uses the tab of its latest replenishment; the app moves it, not this form.
+  const catalog = book.catalog as unknown as SheetTab[];
+  const allowedSheet = isGrokbotBook(book.id) ? (book.active_sheet_id ?? catalog.at(-1)?.sheetId ?? null) : null;
+  const tabs = catalog.filter(
     (tab) => allowedSheet === null || tab.sheetId === allowedSheet,
   );
   const ready = Boolean(

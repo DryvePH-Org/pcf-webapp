@@ -1,14 +1,18 @@
 import { DailyLiquidationReminder } from "./daily-reminder";
 import { CreateLiquidationButton } from "./create-liquidation-button";
 import Link from "next/link";
+import { getCurrentUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { todayInAppTz } from "@/lib/dates";
 import { formatDateTime } from "@/lib/dates";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { getMessages } from "@/i18n/server";
 
 export async function OutstandingLiquidationNotice() {
   const db = await createClient();
+  const m = (await getMessages()).liquidation.notice;
+  const lastMode = (await getCurrentUser())?.liquidationMode ?? null;
   const result = await db.rpc("my_outstanding_liquidations");
   if (result.error)
     throw new Error("Could not check outstanding liquidations.");
@@ -36,17 +40,17 @@ export async function OutstandingLiquidationNotice() {
       {reminders.data?.[0] && <DailyLiquidationReminder userId={reminders.data[0].recipient_id} date={todayInAppTz()}/>}
       <AlertTitle>
         {reminders.data?.length
-          ? "Daily reminder. Your liquidation is overdue"
+          ? m.overdueToday
           : block.data
-            ? "Submit a liquidation before requesting another budget"
-            : "Your liquidation is due"}
+            ? m.blocked
+            : m.due}
       </AlertTitle>
       <AlertDescription>
         <div className="space-y-3">
-          <p>Liquidation is due within 48 hours of cash release.</p>
+          <p>{m.within48}</p>
           <p>
             {block.data ||
-              "You can still request one more budget while this one is open, as long as it is not overdue."}
+              m.oneMore}
           </p>
           {result.data.map((item) =>
             item.voucher_id && item.due_at ? (
@@ -66,14 +70,14 @@ export async function OutstandingLiquidationNotice() {
                     <p className="font-medium">{item.pcv_number}</p>
                   )}
                   <p>{item.fund_name}</p>
-                  <p>Due {formatDateTime(item.due_at)}</p>
+                  <p>{m.dueAt(formatDateTime(item.due_at))}</p>
                 </div>
                 <div className="space-y-2">
                   <Badge variant={item.overdue ? "destructive" : "outline"}>
-                    {item.overdue ? "Overdue" : "Liquidation due"}
+                    {item.overdue ? m.overdue : m.dueBadge}
                   </Badge>
                   {!item.liquidation_id && (
-                    <CreateLiquidationButton voucherId={item.voucher_id} />
+                    <CreateLiquidationButton lastMode={lastMode} voucherId={item.voucher_id} />
                   )}
                 </div>
               </div>

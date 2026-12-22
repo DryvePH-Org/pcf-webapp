@@ -1,13 +1,15 @@
+"use client";
+
 import Link from "next/link";
 import { Check, ChevronDown, ChevronRight, CircleAlert, Clock } from "lucide-react";
 
 import type { TrailState, TrailStep } from "@/lib/request-trail";
+import { useMessages } from "@/i18n/client";
 import { cn } from "@/lib/utils";
 
 // Where this page sits in the trail of one amount of petty cash, and a tap to any step that exists. It sits at the very
 // top of the request, voucher and liquidation pages. On a tablet or desktop the four steps are one row; on a phone it
 // is one line that opens into the list (a native <details>, so it needs no script).
-const WORDS: Record<TrailState, string> = { done: "done", waiting: "waiting", stopped: "stopped", todo: "not yet" };
 
 function Mark({ state }: { state: TrailState }) {
   const tone = {
@@ -24,13 +26,14 @@ function Mark({ state }: { state: TrailState }) {
 }
 
 function Crumb({ step }: { step: TrailStep }) {
+  const states: Record<TrailState, string> = useMessages().common.trail.states;
   const body = (
     <>
       <Mark state={step.state} />
       <span className="min-w-0 text-left">
         <span className={cn("block text-sm leading-tight", step.current ? "font-semibold" : step.state === "todo" ? "text-muted-foreground" : "font-medium")}>{step.label}</span>
         <span className="block truncate text-xs text-muted-foreground" title={step.detail}>
-          <span className="sr-only">{WORDS[step.state]}: </span>
+          <span className="sr-only">{states[step.state]}: </span>
           {step.detail}
         </span>
       </span>
@@ -50,11 +53,12 @@ function Crumb({ step }: { step: TrailStep }) {
 }
 
 export function RequestTrail({ steps }: { steps: TrailStep[] | null }) {
+  const w = useMessages().common.trail;
   if (!steps || steps.length < 2) return null;
   const index = Math.max(0, steps.findIndex((step) => step.current));
   const here = steps[index];
   return (
-    <nav aria-label="Request trail" className="print:hidden">
+    <nav aria-label={w.nav} className="print:hidden">
       <ol className="hidden items-center gap-1 rounded-xl border bg-card p-1.5 sm:flex">
         {steps.map((step, i) => (
           <li key={step.key} className="flex min-w-0 flex-1 items-center gap-1">
@@ -66,7 +70,7 @@ export function RequestTrail({ steps }: { steps: TrailStep[] | null }) {
       <details className="group rounded-xl border bg-card sm:hidden">
         <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-3 [&::-webkit-details-marker]:hidden">
           <span className="min-w-0">
-            <span className="block text-xs text-muted-foreground">Trail · step {index + 1} of {steps.length}</span>
+            <span className="block text-xs text-muted-foreground">{w.stepOf(index + 1, steps.length)}</span>
             <span className="block truncate text-sm font-semibold">{here.label} <span className="font-normal text-muted-foreground">· {here.detail}</span></span>
           </span>
           <ChevronDown aria-hidden className="size-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />

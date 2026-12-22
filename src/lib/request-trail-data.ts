@@ -2,13 +2,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
 import { shortRef } from "@/lib/refs";
-import { buildRequestTrail, stageLabel, type TrailInput, type TrailKey, type TrailStep } from "@/lib/request-trail";
+import { buildRequestTrail, stageLabel, TRAIL_EN, type TrailInput, type TrailKey, type TrailStep, type TrailWords } from "@/lib/request-trail";
 
 // Finds the rest of the trail from the page you are on. It reads with the signed-in person's own access, so a step
 // they may not see simply shows as "not yet" with no link. A failure here never breaks the page: the trail is hidden.
 export async function loadRequestTrail(
   db: SupabaseClient<Database>,
   here: { key: Exclude<TrailKey, "settlement">; id: string },
+  words: TrailWords = TRAIL_EN,
 ): Promise<TrailStep[] | null> {
   try {
     let requestId: string | null = null;
@@ -56,6 +57,7 @@ export async function loadRequestTrail(
         settlement: settlement ? { kind: settlement.kind, amount: String(settlement.amount) } : null,
       },
       here.key,
+      words,
     );
   } catch {
     return null;
@@ -68,6 +70,7 @@ export async function loadStageLabels(
   db: SupabaseClient<Database>,
   kind: Exclude<TrailKey, "settlement">,
   ids: string[],
+  words: TrailWords = TRAIL_EN,
 ): Promise<Map<string, string>> {
   const labels = new Map<string, string>();
   if (!ids.length) return labels;
@@ -120,7 +123,7 @@ export async function loadStageLabels(
         liquidation: liquidation ? { id: liquidation.id, status: liquidation.status, received: String(liquidation.amount_received), spent: String(liquidation.total_spent) } : null,
         settlement: settlement ? { kind: settlement.kind, amount: String(settlement.amount) } : null,
       };
-      labels.set(id, stageLabel(buildRequestTrail(input, kind)));
+      labels.set(id, stageLabel(buildRequestTrail(input, kind, words), words));
     }
   } catch {
     return new Map();

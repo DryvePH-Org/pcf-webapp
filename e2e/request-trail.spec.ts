@@ -89,6 +89,7 @@ test.describe("a custodian files the liquidation for an employee (desktop)", () 
     // the liquidation appears in the trail once it is filed
     await page.goto(`/vouchers/${voucherId}`);
     await page.getByRole("button", { name: /File liquidation for/ }).click();
+    await page.getByRole("button", { name: /Normal Liquidation/ }).click();
     await page.waitForURL(/\/liquidations\//);
     const liquidationTrail = page.getByRole("navigation", { name: "Request trail" });
     await expect(liquidationTrail.getByRole("link", { name: /Liquidation/ })).toHaveAttribute("aria-current", "page");
@@ -101,6 +102,8 @@ test.describe("a custodian files the liquidation for an employee (desktop)", () 
 
   test("phone: one line at the top that opens into the list, and a tap goes there", async ({ browser, baseURL }) => {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    // Chewy greets a first visit by opening over the top of the page, which would swallow the tap on the trail
+    await context.addInitScript(() => window.localStorage.setItem("pcf:chewy-greeted", "1"));
     await context.addCookies(await cookiesFor("custodian", baseURL!));
     const page = await context.newPage();
     await page.goto(`/requests/${requestId}`, { waitUntil: "networkidle" });

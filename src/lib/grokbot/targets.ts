@@ -1,12 +1,15 @@
 // The sheets Grokbot may write to, and which bot serves each one. One bot per
-// spreadsheet: every bot has its own webhook URL and secret (server settings),
-// and the database enforces the same list (grokbot_target in migration phase 42).
-// Adding a sheet means adding it here AND in that SQL function, on purpose.
+// spreadsheet: every bot has its own webhook URL and secret (server settings).
+// The spreadsheet is fixed here; the tab inside it is not. Since phase 88 every
+// replenishment opens its own tab, and the database keeps the list (grokbot_tabs)
+// and refuses any other. Read the tab with currentTarget() in tabs.ts.
+// Adding a sheet means adding it here AND in grokbot_tabs, on purpose.
 export type GrokbotBook = "buying" | "dryve" | "operations" | "docs" | "admin_bank" | "selling";
 
 export type GrokbotTarget = {
   book: GrokbotBook;
   spreadsheet_id: string;
+  // In GROKBOT_TARGETS: the tab in use when phase 88 was made (its first row in grokbot_tabs), not the tab in use now.
   sheet_id: number;
   sheet_title: string;
   // Names of the server settings that hold this bot's webhook URL and secret.
@@ -23,10 +26,17 @@ export type GrokbotTarget = {
     skippedChecks: readonly string[];
     // The IN column (0-based) that a replenishment marker row carries its amount in.
     markerAmountColumn: number;
-    // The fewest rows a refresh snapshot may have (it must cover every used ledger, summary and sign-off row).
+    // The fewest rows a refresh snapshot of that first tab may have (it must cover every used ledger, summary and sign-off
+    // row). A tab opened by a replenishment uses NEW_TAB_MIN_ROWS.
     minSnapshotRows: number;
   };
 };
+
+// Everything about a sheet except its tab, so nothing writes to a fixed tab by mistake.
+export type GrokbotSheet = Omit<GrokbotTarget, "sheet_id" | "sheet_title">;
+
+// The routines leave a new tab at least 40 ledger rows, under a header that ends on row 4 or 5.
+export const NEW_TAB_MIN_ROWS = 45;
 
 export const GROKBOT_TARGETS = {
   buying: {
@@ -95,17 +105,17 @@ export function isGrokbotBook(value: unknown): value is GrokbotBook {
   return typeof value === "string" && (GROKBOT_BOOKS as string[]).includes(value);
 }
 
-export function targetForBook(book: string): GrokbotTarget {
+export function targetForBook(book: string): GrokbotSheet {
   if (!isGrokbotBook(book)) throw new Error("Grokbot is not configured for this workbook.");
   return GROKBOT_TARGETS[book];
 }
 
-export function targetForSpreadsheet(spreadsheetId: string, sheetId?: number): GrokbotTarget | null {
-  return (
-    GROKBOT_BOOKS.map((book) => GROKBOT_TARGETS[book] as GrokbotTarget).find(
-      (target) => target.spreadsheet_id === spreadsheetId && (sheetId === undefined || target.sheet_id === sheetId),
-    ) ?? null
-  );
+export function targetForSpreadsheet(spreadsheetId: string): GrokbotSheet | null {
+  return GROKBOT_BOOKS.map((book) => GROKBOT_TARGETS[book] as GrokbotTarget).find((target) => target.spreadsheet_id === spreadsheetId) ?? null;
+}
+
+export function minSnapshotRows(target: GrokbotTarget) {
+  return target.sheet_id === GROKBOT_TARGETS[target.book].sheet_id ? target.layout.minSnapshotRows : NEW_TAB_MIN_ROWS;
 }
 
 // The part of a target that travels in a webhook envelope and a snapshot.

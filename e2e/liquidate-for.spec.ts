@@ -72,6 +72,7 @@ test.describe("a custodian files the liquidation for an employee (desktop)", () 
     await page.goto(`/vouchers/${voucherId}`);
     await expect(page.getByText("you can file the liquidation for them")).toBeVisible();
     await page.getByRole("button", { name: /File liquidation for/ }).click();
+    await page.getByRole("button", { name: /Normal Liquidation/ }).click();
     await page.waitForURL(/\/liquidations\//);
     liquidationId = page.url().split("/liquidations/")[1].split(/[?#]/)[0];
 

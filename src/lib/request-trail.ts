@@ -20,9 +20,46 @@ export type TrailStep = {
   current: boolean;
 };
 
+// Every word the trail shows, so it can follow the person's language. English is the default.
+export const TRAIL_EN = {
+  request: "Budget request",
+  voucher: "Voucher",
+  liquidation: "Liquidation",
+  settlement: "Settlement",
+  rejected: "Rejected",
+  cancelled: "Cancelled",
+  awaitingApprover: "Awaiting the approver",
+  awaitingReview: "Awaiting review",
+  void: "Void",
+  flagged: "Flagged",
+  cashReleased: (pcv: string) => `${pcv} · cash released`,
+  awaitingApproval: (pcv: string) => `${pcv} · awaiting approval`,
+  notReleased: (pcv: string) => `${pcv} · not released yet`,
+  toBePrepared: "To be prepared",
+  notYet: "Not yet",
+  approved: "Approved",
+  needsCorrection: "Needs correction",
+  awaitingCustodian: "Awaiting custodian review",
+  draft: "Draft, not submitted",
+  notFiled: "Not filed yet",
+  afterCash: "After the cash is released",
+  nothingToSettle: "Nothing to settle",
+  cashReturned: (amount: string) => `Cash returned ${amount}`,
+  reimbursed: (amount: string) => `Reimbursed ${amount}`,
+  cashToReturn: (amount: string) => `Cash to return ${amount}`,
+  reimbursementDue: (amount: string) => `Reimbursement due ${amount}`,
+  afterReview: "After the review",
+  lastStep: "Last step",
+  allSettled: "Everything settled",
+  stepOf: (step: number, of: number) => `Trail · step ${step} of ${of}`,
+  states: { done: "done", waiting: "waiting", stopped: "stopped", todo: "not yet" } as Record<TrailState, string>,
+  nav: "Request trail",
+};
+export type TrailWords = typeof TRAIL_EN;
+
 const peso = (value: string) => `₱${Number(value).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-export function buildRequestTrail(input: TrailInput, here: TrailKey): TrailStep[] {
+export function buildRequestTrail(input: TrailInput, here: TrailKey, w: TrailWords = TRAIL_EN): TrailStep[] {
   const { request, voucher, liquidation, settlement } = input;
   const steps: TrailStep[] = [];
 
@@ -31,8 +68,8 @@ export function buildRequestTrail(input: TrailInput, here: TrailKey): TrailStep[
     const waiting = request.status === "submitted" || request.status === "awaiting_approver";
     steps.push({
       key: "request",
-      label: "Budget request",
-      detail: stopped ? (request.status === "rejected" ? "Rejected" : "Cancelled") : request.status === "awaiting_approver" ? "Awaiting the approver" : waiting ? "Awaiting review" : request.ref,
+      label: w.request,
+      detail: stopped ? (request.status === "rejected" ? w.rejected : w.cancelled) : request.status === "awaiting_approver" ? w.awaitingApprover : waiting ? w.awaitingReview : request.ref,
       state: stopped ? "stopped" : waiting ? "waiting" : "done",
       href: `/requests/${request.id}`,
       current: here === "request",
@@ -44,8 +81,8 @@ export function buildRequestTrail(input: TrailInput, here: TrailKey): TrailStep[
     const stopped = voucher.status === "rejected" || voucher.status === "void";
     steps.push({
       key: "voucher",
-      label: "Voucher",
-      detail: voucher.status === "void" ? "Void" : voucher.status === "rejected" ? "Flagged" : voucher.released ? `${voucher.pcv} · cash released` : voucher.status === "submitted" ? `${voucher.pcv} · awaiting approval` : `${voucher.pcv} · not released yet`,
+      label: w.voucher,
+      detail: voucher.status === "void" ? w.void : voucher.status === "rejected" ? w.flagged : voucher.released ? w.cashReleased(voucher.pcv) : voucher.status === "submitted" ? w.awaitingApproval(voucher.pcv) : w.notReleased(voucher.pcv),
       state: stopped ? "stopped" : voucher.released ? "done" : "waiting",
       href: `/vouchers/${voucher.id}`,
       current: here === "voucher",
@@ -53,8 +90,8 @@ export function buildRequestTrail(input: TrailInput, here: TrailKey): TrailStep[
   } else {
     steps.push({
       key: "voucher",
-      label: "Voucher",
-      detail: request && !requestOpen ? "To be prepared" : "Not yet",
+      label: w.voucher,
+      detail: request && !requestOpen ? w.toBePrepared : w.notYet,
       state: "todo",
       href: null,
       current: false,
@@ -67,8 +104,8 @@ export function buildRequestTrail(input: TrailInput, here: TrailKey): TrailStep[
     const done = liquidation.status === "approved";
     steps.push({
       key: "liquidation",
-      label: "Liquidation",
-      detail: done ? "Approved" : stopped ? "Needs correction" : liquidation.status === "submitted" ? "Awaiting custodian review" : "Draft, not submitted",
+      label: w.liquidation,
+      detail: done ? w.approved : stopped ? w.needsCorrection : liquidation.status === "submitted" ? w.awaitingCustodian : w.draft,
       state: done ? "done" : stopped ? "stopped" : "waiting",
       href: `/liquidations/${liquidation.id}`,
       current: here === "liquidation",
@@ -76,8 +113,8 @@ export function buildRequestTrail(input: TrailInput, here: TrailKey): TrailStep[
   } else {
     steps.push({
       key: "liquidation",
-      label: "Liquidation",
-      detail: cashOut ? "Not filed yet" : "After the cash is released",
+      label: w.liquidation,
+      detail: cashOut ? w.notFiled : w.afterCash,
       state: cashOut ? "waiting" : "todo",
       href: null,
       current: false,
@@ -89,8 +126,8 @@ export function buildRequestTrail(input: TrailInput, here: TrailKey): TrailStep[
     const settled = Boolean(settlement) || difference.kind === "none";
     steps.push({
       key: "settlement",
-      label: "Settlement",
-      detail: difference.kind === "none" ? "Nothing to settle" : settlement ? `${settlement.kind === "return" ? "Cash returned" : "Reimbursed"} ${peso(settlement.amount)}` : `${difference.kind === "return" ? "Cash to return" : "Reimbursement due"} ${peso(difference.amount)}`,
+      label: w.settlement,
+      detail: difference.kind === "none" ? w.nothingToSettle : settlement ? (settlement.kind === "return" ? w.cashReturned : w.reimbursed)(peso(settlement.amount)) : (difference.kind === "return" ? w.cashToReturn : w.reimbursementDue)(peso(difference.amount)),
       state: settled ? "done" : "waiting",
       href: `/liquidations/${liquidation.id}#settlement`,
       current: here === "settlement",
@@ -98,8 +135,8 @@ export function buildRequestTrail(input: TrailInput, here: TrailKey): TrailStep[
   } else {
     steps.push({
       key: "settlement",
-      label: "Settlement",
-      detail: liquidation ? "After the review" : "Last step",
+      label: w.settlement,
+      detail: liquidation ? w.afterReview : w.lastStep,
       state: "todo",
       href: null,
       current: false,
@@ -109,7 +146,7 @@ export function buildRequestTrail(input: TrailInput, here: TrailKey): TrailStep[
 }
 
 // Where the whole trail stands, in one short line for a list: the first step that is not done yet.
-export function stageLabel(steps: TrailStep[]): string {
+export function stageLabel(steps: TrailStep[], w: TrailWords = TRAIL_EN): string {
   const next = steps.find((step) => step.state !== "done");
-  return next ? `${next.label}: ${next.detail}` : "Everything settled";
+  return next ? `${next.label}: ${next.detail}` : w.allSettled;
 }

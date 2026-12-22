@@ -320,7 +320,7 @@ no Google Sheet and no Grokbot. This is chosen when the fund is created and cann
   while reviewing receipts. Change the list later by editing the fund.
 - After the custodian has saved the receipt review, they press **Approve liquidation**. Nothing is written to
   a sheet, and nothing waits for Grokbot.
-- A replenishment of this fund has no sheet marker.
+- A replenishment of this fund opens no sheet tab.
 - Funds that write to a Google Sheet work exactly as before.
 
 ## Excel ledger export (a backup that does not depend on Google Sheets)
@@ -437,11 +437,30 @@ it; the box shows how many are waiting for the next replenishment. The Google
 Sheet and the Accounting page count everything on the ledger, so their totals
 can be higher than the report. The same box is printed on the paper copy.
 
+## Every replenishment has its own Google Sheet tab
+
+When Accounting and the approver have both approved a replenishment, Grokbot opens a **new tab** in the
+fund's Google Sheet, with the same format as the tab before it. Nobody marks the replenishment number in
+the old tab anymore.
+
+- **The old tab stays exactly as it is.** Every expense already written stays there, also one that this
+  replenishment does not pay back yet. A later replenishment can still include it.
+- **The new tab starts** with the balance forwarded from the old tab, then the replenished cash with the
+  replenishment number. From then on new expenses go there, numbered from 1.
+- The tab's name has the number and the month, for example `PCF REPLENISHMENT #16 - DECEMBER 2026`
+  (DRYVE and Selling: `REPLENISHMENT#16 - DECEMBER 2026`).
+- **If Accounting sends back a request whose tab is already open**, the request that replaces it keeps the same
+  number and tab. Grokbot corrects the amount on it; it does not open a second tab.
+- **Do not make or copy the next tab by hand.** Grokbot stops when a tab with that name already exists.
+- The tabs from before this change stay as they are.
+
+The replenishment page links to its tab once it is ready.
+
 ## The replenishment timeline and the cash handover
 
 Every replenishment page has a **Timeline**: prepared, Accounting approved,
-approver approved, the sheet marker (with its number, for example
-REPLENISHMENT #13), cash handed to the custodian, and the fund's budget
+approver approved, the Google Sheet (its own new tab, with its number, for example
+REPLENISHMENT #16), cash handed to the custodian, and the fund's budget
 restored in the app, each with who did it and when. When Accounting presses
 **Confirm cash handed to custodian** she enters the **day the cash really
 changed hands** (today by default; choose an earlier day if the cash went out

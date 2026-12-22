@@ -53,7 +53,8 @@ export type NotificationEvent =
   | "user.welcome"
   | "user.role_changed"
   | "user.access_changed"
-  | "digest.daily";
+  | "digest.daily"
+  | "reader.down";
 
 type RecipientOptions = { include?: (string | null | undefined)[]; exclude?: string[] };
 

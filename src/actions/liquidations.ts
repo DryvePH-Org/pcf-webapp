@@ -14,6 +14,7 @@ import { queueNotification } from "@/lib/notifications/deliver";
 import { askAdminsIfShort } from "@/lib/overdraw";
 import { notifyLiquidation } from "@/lib/notifications/liquidations";
 import type { WorkflowDatabase } from "@/lib/workflow";
+import { getMessages } from "@/i18n/server";
 
 function refresh() {
   for (const path of ["/liquidations", "/vouchers", "/requests", "/replenishments"]) revalidatePath(path, "layout");
@@ -21,9 +22,10 @@ function refresh() {
 }
 export async function createLiquidation(voucherId: string): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   const user = await getCurrentUser();
-  if (!user) return { ok: false, error: "Sign in first." };
-  if (!z.uuid().safeParse(voucherId).success) return { ok: false, error: "Voucher not found." };
-  if (!(await withinLimit(`liquidation:create:${user.id}`, 20, 60))) return { ok: false, error: "Too many attempts. Wait a minute." };
+  const e = (await getMessages()).liquidation.errors;
+  if (!user) return { ok: false, error: e.signIn };
+  if (!z.uuid().safeParse(voucherId).success) return { ok: false, error: e.voucherNotFound };
+  if (!(await withinLimit(`liquidation:create:${user.id}`, 20, 60))) return { ok: false, error: e.tooMany };
   const db = await createClient();
   const { data, error } = await db.rpc("create_liquidation", { p_voucher_id: voucherId });
   if (error) return { ok: false, error: safeDbMessage(error) };
@@ -33,9 +35,10 @@ export async function createLiquidation(voucherId: string): Promise<{ ok: true; 
 // employee's liquidation; the database records who filed it for them and never lets that person review it.
 export async function createLiquidationFor(voucherId: string): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   const user = await getCurrentUser();
-  if (!user || !["custodian", "admin"].includes(user.role)) return { ok: false, error: "Only a custodian of the fund or an administrator can file for someone else." };
-  if (!z.uuid().safeParse(voucherId).success) return { ok: false, error: "Voucher not found." };
-  if (!(await withinLimit(`liquidation:create-for:${user.id}`, 20, 60))) return { ok: false, error: "Too many attempts. Wait a minute." };
+  const e = (await getMessages()).liquidation.errors;
+  if (!user || !["custodian", "admin"].includes(user.role)) return { ok: false, error: e.onlyCustodianFor };
+  if (!z.uuid().safeParse(voucherId).success) return { ok: false, error: e.voucherNotFound };
+  if (!(await withinLimit(`liquidation:create-for:${user.id}`, 20, 60))) return { ok: false, error: e.tooMany };
   const db = (await createClient()) as unknown as SupabaseClient<WorkflowDatabase>;
   const { data, error } = await db.rpc("create_liquidation_for", { p_voucher_id: voucherId });
   if (error) return { ok: false, error: safeDbMessage(error) };
@@ -44,9 +47,10 @@ export async function createLiquidationFor(voucherId: string): Promise<{ ok: tru
 // `quiet` is the automatic save while someone types: it stores the draft and leaves every page as it is (no refresh).
 export async function saveLiquidation(input: LiquidationFormValues, submit: boolean, quiet = false): Promise<ActionResult> {
   const user = await getCurrentUser();
-  if (!user) return { ok: false, error: "Sign in first." };
+  const e = (await getMessages()).liquidation.errors;
+  if (!user) return { ok: false, error: e.signIn };
   const parsed = (submit ? submitLiquidationSchema : saveLiquidationSchema).safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the form." };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? e.checkForm };
   const v = parsed.data;
   const db = await createClient();
   const { error } = await db.rpc("save_liquidation", { p_id: v.id, p_department: v.department, p_filing_date: v.filing_date, p_unspent_reason: v.unspent_reason,
@@ -57,10 +61,10 @@ export async function saveLiquidation(input: LiquidationFormValues, submit: bool
     p_id: v.id,
     p_photos: v.items.flatMap(item => item.extra_photos.filter(path => path !== item.receipt_path).map(path => ({ item_id: item.id, path }))),
   });
-  if (more.error) return { ok: false, error: `Draft saved, but the extra pictures were not. ${safeDbMessage(more.error)}` };
+  if (more.error) return { ok: false, error: e.picturesNotSaved(safeDbMessage(more.error)) };
   if (submit) {
     const sent = await db.rpc("submit_liquidation", { p_id: v.id });
-    if (sent.error) { refresh(); return { ok: false, error: `Draft saved. ${safeDbMessage(sent.error)}` }; }
+    if (sent.error) { refresh(); return { ok: false, error: e.draftSaved(safeDbMessage(sent.error)) }; }
     queueNotification("liquidation.submitted", () => notifyLiquidation(v.id, "liquidation.submitted", user.id));
     // its receipt photos are read in the background, so the custodian opens the review already filled in
     queueNotification("receipts.read", async () => {
@@ -87,9 +91,10 @@ export async function reviewLiquidation(input: z.input<typeof liquidationReviewS
 // The person who filed it takes it back before the custodian starts; the database decides when that is still safe.
 export async function withdrawLiquidation(id: string, reason: string): Promise<ActionResult> {
   const user = await getCurrentUser();
-  if (!user) return { ok: false, error: "Sign in to withdraw a liquidation." };
-  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Liquidation not found." };
-  if (!(await withinLimit(`liquidation:withdraw:${user.id}`, 10, 60))) return { ok: false, error: "Too many attempts. Wait a minute." };
+  const e = (await getMessages()).liquidation.errors;
+  if (!user) return { ok: false, error: e.signInWithdraw };
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: e.notFound };
+  if (!(await withinLimit(`liquidation:withdraw:${user.id}`, 10, 60))) return { ok: false, error: e.tooMany };
   const db = await createClient();
   const { error } = await (db as unknown as SupabaseClient<WorkflowDatabase>).rpc("withdraw_liquidation", { p_id: id, p_reason: reason });
   if (error) return { ok: false, error: safeDbMessage(error) };

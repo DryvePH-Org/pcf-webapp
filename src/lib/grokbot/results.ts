@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { GROKBOT_TARGETS, targetForSpreadsheet, type GrokbotTarget } from "./targets";
+import { GROKBOT_TARGETS, minSnapshotRows, targetForSpreadsheet, type GrokbotTarget } from "./targets";
 import { parseMoney } from "@/lib/money";
 
 const value = z.object({
@@ -23,7 +23,7 @@ export const snapshotSchemaFor = (target: GrokbotTarget) => z.object({
         )
         .max(30),
     )
-    .min(target.layout.minSnapshotRows)
+    .min(minSnapshotRows(target))
     .max(1000),
 });
 
@@ -33,8 +33,10 @@ export function validateFinancialResult(
 ) {
   // The operation's own target decides which sheet and which checks apply (Buying when none is named).
   const named = (payload.target as { spreadsheet_id?: string; sheet_id?: number } | undefined) ?? undefined;
-  const target = named ? targetForSpreadsheet(String(named.spreadsheet_id), Number(named.sheet_id)) : GROKBOT_TARGETS.buying;
-  if (!target) return false;
+  const sheet = named ? targetForSpreadsheet(String(named.spreadsheet_id)) : GROKBOT_TARGETS.buying;
+  if (!sheet) return false;
+  const target = { ...sheet, sheet_id: named ? named.sheet_id : GROKBOT_TARGETS.buying.sheet_id };
+  if (!Number.isSafeInteger(target.sheet_id)) return false;
   const checks = report.checks as Record<string, unknown> | undefined;
   const required = [
     "amounts",
@@ -76,8 +78,10 @@ export function validateFinancialResult(
   const outgoing = parseMoney(String(report.out_amount));
   const before = signedMoney(report.before_balance);
   const after = signedMoney(report.after_balance);
-  // A moved marker (phase 82) takes its old amount off the sheet as it adds the new one.
-  const replaced = payload.replaces_marker as { approved_amount?: unknown } | undefined;
+  // A moved marker (phase 82) or a changed tab (phase 88) takes its old amount off the sheet as it adds the new one.
+  const replacedMarker = payload.replaces_marker as { approved_amount?: unknown } | undefined;
+  const adjustedTab = payload.adjusts_tab as { approved_amount?: unknown } | undefined;
+  const replaced = replacedMarker ?? adjustedTab;
   const removed = replaced ? parseMoney(String(replaced.approved_amount)) : 0;
   if (
     incoming === null ||
@@ -94,14 +98,35 @@ export function validateFinancialResult(
       outgoing === parseMoney(String(payload.total_spent)) &&
       report.rows_written === (payload.lines as unknown[]).length
     );
+  if (
+    outgoing !== 0 ||
+    incoming !== parseMoney(String(payload.approved_amount)) ||
+    report.rows_written !== 1 ||
+    report.replenishment_number !== payload.replenishment_number
+  )
+    return false;
+  const newTab = payload.new_tab as { sheet_title?: unknown } | undefined;
+  if (newTab || adjustedTab) {
+    // Written lines stay where they are, and the tab before the open one is never touched.
+    if (checks?.previous_tab_unchanged !== true) return false;
+    if (!newTab) return checks?.tab_adjusted === true;
+    const opened = report.new_tab as { sheet_id?: unknown; sheet_title?: unknown } | undefined;
+    return (
+      checks?.new_tab_opened === true &&
+      // the new tab starts at the balance the tab before it ends with
+      signedMoney(report.opening_balance) === before &&
+      opened?.sheet_title === newTab.sheet_title &&
+      Number.isSafeInteger(opened?.sheet_id) &&
+      Number(opened?.sheet_id) >= 0 &&
+      Number(opened?.sheet_id) <= 2147483647 &&
+      opened?.sheet_id !== target.sheet_id &&
+      opened?.sheet_id !== report.audit_tab_id
+    );
+  }
   return (
-    outgoing === 0 &&
-    incoming === parseMoney(String(payload.approved_amount)) &&
-    report.rows_written === 1 &&
-    report.replenishment_number === payload.replenishment_number &&
     checks?.green_marker === true &&
     (!payload.covered_vouchers || checks?.marker_after_covered_lines === true) &&
-    (!replaced || checks?.marker_replaced === true)
+    (!replacedMarker || checks?.marker_replaced === true)
   );
 }
 

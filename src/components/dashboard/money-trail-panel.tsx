@@ -1,4 +1,6 @@
 import { MoneyText } from "@/components/shared/money-text";
+import type { Messages } from "@/i18n";
+import { en } from "@/i18n/en";
 import { formatDateTime } from "@/lib/dates";
 import type { MoneyTrail, TrailItem } from "@/lib/money-trail";
 import { cn } from "@/lib/utils";
@@ -39,90 +41,91 @@ function Step({
   );
 }
 
-// Where the fund's money is, step by step, and why the app and the Google Sheet differ.
-export function MoneyTrailPanel({ trail }: { trail: MoneyTrail }) {
+// Where the fund's money is, step by step, and why the app and the Google Sheet differ. The words come from the page
+// (English when none are given).
+export function MoneyTrailPanel({ trail, m = en.dashboard.trail }: { trail: MoneyTrail; m?: Messages["dashboard"]["trail"] }) {
   const sheetNow = trail.sheet?.balance ?? null;
   const expectedSheet = trail.sheetShouldShow + trail.notInSheetTotal + trail.notReadBackTotal;
   const compared = sheetNow ?? expectedSheet;
 
   return (
     <section aria-labelledby="money-trail-title" className="space-y-4 text-sm">
-      <h3 id="money-trail-title" className="font-heading text-base font-medium">Where is the money?</h3>
+      <h3 id="money-trail-title" className="font-heading text-base font-medium">{m.title}</h3>
       <div className="space-y-4">
         <div className="divide-y">
-          <Step sign="" label="Fund amount" amount={trail.fundAmount} />
-          <Step sign="−" label="Spent so far (approved liquidations)" amount={trail.spent} note="This is what the Google Sheet records." />
+          <Step sign="" label={m.fundAmount} amount={trail.fundAmount} />
+          <Step sign="−" label={m.spent} amount={trail.spent} note={m.spentNote} />
           {trail.notLiquidatedTotal > 0 ? (
             <Step
               sign="−"
-              label="Cash handed out, not liquidated yet"
+              label={m.notLiquidated}
               amount={trail.notLiquidatedTotal}
-              note="The money is out of the box, but nothing is written to the sheet until the liquidation is approved."
+              note={m.notLiquidatedNote}
               items={trail.notLiquidated}
             />
           ) : null}
-          <Step sign="=" strong label="Cash you should hold once everything is settled" amount={trail.cashAfterSettlements} />
+          <Step sign="=" strong label={m.afterSettlements} amount={trail.cashAfterSettlements} />
           {trail.owedTotal > 0 ? (
             <Step
               sign="+"
-              label="Owed to employees, not paid yet"
+              label={m.owed}
               amount={trail.owedTotal}
-              note="This cash is still in the box until you pay it and record it."
+              note={m.owedNote}
               items={trail.owedToEmployees}
             />
           ) : null}
           {trail.changeTotal > 0 ? (
             <Step
               sign="−"
-              label="Change an employee still has to return"
+              label={m.change}
               amount={trail.changeTotal}
-              note="This cash is with the employee until it is handed back and recorded."
+              note={m.changeNote}
               items={trail.changeToCollect}
             />
           ) : null}
-          <Step sign="=" strong label="Cash recorded in the app" amount={trail.recordedCash} />
+          <Step sign="=" strong label={m.recorded} amount={trail.recordedCash} />
         </div>
 
         <div className="space-y-1 rounded-lg bg-muted/50 p-3">
-          <p className="font-medium">Google Sheet</p>
+          <p className="font-medium">{m.sheet}</p>
           <p>
-            It should show <MoneyText value={expectedSheet} className="font-semibold" />
-            {trail.notInSheetTotal > 0 ? <> once the pending update is written (<MoneyText value={trail.sheetShouldShow} /> after it)</> : null}.
+            {m.shouldShow} <MoneyText value={expectedSheet} className="font-semibold" />
+            {trail.notInSheetTotal > 0 ? <> {m.oncePending}<MoneyText value={trail.sheetShouldShow} /> {m.afterIt}</> : null}.
           </p>
           {trail.sheet ? (
             sheetNow === null ? (
-              <p className="text-muted-foreground">The balance has not been read from the sheet yet. Refresh the workbook to read it.</p>
+              <p className="text-muted-foreground">{m.notReadYet}</p>
             ) : (
               <>
                 <p>
-                  Last read from the sheet: <MoneyText value={sheetNow} className="font-semibold" />
+                  {m.lastRead} <MoneyText value={sheetNow} className="font-semibold" />
                   {trail.sheet.syncedAt ? <span className="text-muted-foreground"> ({formatDateTime(trail.sheet.syncedAt)})</span> : null}
                 </p>
                 {trail.sheetUnexplained === 0 ? (
-                  <p className="text-emerald-700 dark:text-emerald-400">✓ It matches what it should show.</p>
+                  <p className="text-emerald-700 dark:text-emerald-400">{m.matches}</p>
                 ) : (
                   <p className="font-medium text-destructive">
-                    It differs from what it should show by <MoneyText value={Math.abs(trail.sheetUnexplained ?? 0)} />{" "}
-                    {(trail.sheetUnexplained ?? 0) > 0 ? "(too high)" : "(too low)"}. Look in the sheet for an entry typed by hand, a deleted row, or a pending update.
+                    {m.differsBy} <MoneyText value={Math.abs(trail.sheetUnexplained ?? 0)} />{" "}
+                    {(trail.sheetUnexplained ?? 0) > 0 ? m.tooHigh : m.tooLow}{m.lookInSheet}
                   </p>
                 )}
               </>
             )
           ) : (
-            <p className="text-muted-foreground">This fund has no Google Sheet connected.</p>
+            <p className="text-muted-foreground">{m.noSheet}</p>
           )}
         </div>
 
         <div className="space-y-1">
-          <p className="font-medium">Why the app and the sheet differ</p>
+          <p className="font-medium">{m.whyDiffer}</p>
           {trail.difference === 0 ? (
-            <p className="text-muted-foreground">They agree. Nothing is waiting to be settled.</p>
+            <p className="text-muted-foreground">{m.agree}</p>
           ) : (
             <>
               <p>
-                The app shows <MoneyText value={trail.recordedCash} className="font-semibold" />, the sheet {sheetNow === null ? "should show" : "shows"}{" "}
-                <MoneyText value={compared} className="font-semibold" />. The app is{" "}
-                <MoneyText value={Math.abs(trail.difference)} className="font-semibold" /> {trail.difference > 0 ? "higher" : "lower"} because:
+                {m.appShows} <MoneyText value={trail.recordedCash} className="font-semibold" />{sheetNow === null ? m.sheetShouldShow : m.sheetShows}{" "}
+                <MoneyText value={compared} className="font-semibold" />{m.appIs}{" "}
+                <MoneyText value={Math.abs(trail.difference)} className="font-semibold" /> {trail.difference > 0 ? m.higherBecause : m.lowerBecause}
               </p>
               <ul className="space-y-1 pl-4">
                 {trail.reasons.map((reason) => (
@@ -136,7 +139,7 @@ export function MoneyTrailPanel({ trail }: { trail: MoneyTrail }) {
                 ))}
               </ul>
               <p className="text-xs text-muted-foreground">
-                These differences clear on their own as liquidations are filed and approved and as settlements are recorded.
+                {m.clearOnTheirOwn}
               </p>
             </>
           )}

@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
 
+import { I18nProvider } from "@/i18n/client";
+import { getLang } from "@/i18n/server";
 import { AppShell } from "@/components/layout/app-shell";
 import { UpdateBanner } from "@/components/layout/update-banner";
 import { currentBuildId } from "@/lib/build-id";
@@ -19,10 +21,12 @@ export default async function AppLayout({
   const badges = loadNavIndicators().catch((): NavIndicators => ({}));
   return (
     <>
-      <AppShell user={user} badges={badges}>
-        {children}
-      </AppShell>
-      <UpdateBanner loadedId={currentBuildId()} />
+      <I18nProvider lang={await getLang()}>
+        <AppShell user={user} badges={badges}>
+          {children}
+        </AppShell>
+        <UpdateBanner loadedId={currentBuildId()} />
+      </I18nProvider>
     </>
   );
 }

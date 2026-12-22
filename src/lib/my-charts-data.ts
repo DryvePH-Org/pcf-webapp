@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { Messages } from "@/i18n";
 import { getCurrentUser } from "@/lib/auth";
 import { daysAgoIso } from "@/lib/dates";
 import {
@@ -19,7 +20,7 @@ import {
   type MyCharts,
 } from "@/lib/my-charts";
 import { createClient } from "@/lib/supabase/server";
-import { VOUCHER_STATUS_LABELS, type VoucherStatus } from "@/lib/voucher-status";
+import type { VoucherStatus } from "@/lib/voucher-status";
 
 type Db = Awaited<ReturnType<typeof createClient>>;
 
@@ -40,22 +41,30 @@ const columns = (title: string, description: string, unit: "money" | "count" | "
 
 // Spending by category from the lines of liquidations, which RLS has already limited to what this person may see.
 type LiquidationWithLines = { liquidation_items: { amount: number; category_id: string }[] | null };
-function categoryRows(liquidations: LiquidationWithLines[], names: Map<string, string>) {
-  return topWithOther(
-    liquidations.flatMap((liquidation) => (liquidation.liquidation_items ?? []).map((item) => ({ label: names.get(item.category_id) ?? "Other", value: Number(item.amount) }))),
+function categoryRows(liquidations: LiquidationWithLines[], names: Map<string, string>, other: string) {
+  return otherIn(
+    topWithOther(
+      liquidations.flatMap((liquidation) => (liquidation.liquidation_items ?? []).map((item) => ({ label: names.get(item.category_id) ?? "Other", value: Number(item.amount) }))),
+    ),
+    other,
   );
 }
 
+// topWithOther names the folded tail "Other"; this shows it in the person's language.
+function otherIn(rows: { label: string; value: number }[], other: string) {
+  return rows.map((row) => (row.label === "Other" ? { ...row, label: other } : row));
+}
+
 // The charts under the dashboard cards. Each person sees only their own activity (and, for a custodian, the funds
-// they run); the database's row rules do the limiting, the filters below narrow it to the person.
-export async function loadMyCharts(): Promise<MyCharts | null> {
+// they run); the database's row rules do the limiting, the filters below narrow it to the person. The words come from the page.
+export async function loadMyCharts(m: Messages["dashboard"]["charts"]): Promise<MyCharts | null> {
   const user = await getCurrentUser();
   if (!user || !["custodian", "approver", "requester"].includes(user.role)) return null;
   const db = await createClient();
   const months = lastMonths(CHART_MONTHS);
   const since = daysAgoIso(CHART_MONTHS * 31 + 1);
   const names = await categoryNames(db);
-  const period = `Last ${CHART_MONTHS} months`;
+  const period = m.lastMonths(CHART_MONTHS);
 
   if (user.role === "requester") {
     const [requests, liquidations] = await Promise.all([
@@ -68,38 +77,38 @@ export async function loadMyCharts(): Promise<MyCharts | null> {
         .gte("created_at", since)
         .limit(LIMIT),
     ]);
-    if (requests.error || liquidations.error) throw new Error("Could not load your charts.");
+    if (requests.error || liquidations.error) throw new Error(m.couldNotLoad);
     const asked = requests.data ?? [];
     const filed = liquidations.data ?? [];
     const decided = asked.filter((row) => ["approved", "voucher_created", "rejected"].includes(row.status));
     const approved = decided.filter((row) => row.status !== "rejected");
     const outcome = (label: string, statuses: string[]) => ({ label, value: asked.filter((row) => statuses.includes(row.status)).length });
     return {
-      heading: "Your activity",
-      description: `${period}. Only you can see this.`,
+      heading: m.heading,
+      description: m.onlyYou(period),
       kpis: [
-        { label: "Budget asked for", value: asked.reduce((sum, row) => sum + Number(row.amount), 0), unit: "money", hint: `${asked.length} request${asked.length === 1 ? "" : "s"}` },
-        { label: "Approved", value: decided.length ? Math.round((approved.length / decided.length) * 100) : null, unit: "percent", hint: "of decided requests" },
-        { label: "Time to an answer", value: averageBetween(decided.map((row) => ({ from: row.created_at, to: row.reviewed_at })), DAY_MS), unit: "days", hint: "on average" },
-        { label: "Spent and filed", value: filed.reduce((sum, row) => sum + Number(row.total_spent), 0), unit: "money", hint: `${filed.length} liquidation${filed.length === 1 ? "" : "s"}` },
+        { label: m.budgetAskedFor, value: asked.reduce((sum, row) => sum + Number(row.amount), 0), unit: "money", hint: m.requests(asked.length) },
+        { label: m.approved, value: decided.length ? Math.round((approved.length / decided.length) * 100) : null, unit: "percent", hint: m.ofDecided },
+        { label: m.timeToAnswer, value: averageBetween(decided.map((row) => ({ from: row.created_at, to: row.reviewed_at })), DAY_MS), unit: "days", hint: m.onAverage },
+        { label: m.spentAndFiled, value: filed.reduce((sum, row) => sum + Number(row.total_spent), 0), unit: "money", hint: m.liquidationsCount(filed.length) },
       ],
       charts: [
-        columns("Budget you asked for", "Per month", "money", months, sumByMonth(asked, months, (row) => row.created_at, (row) => Number(row.amount))),
+        columns(m.budgetYouAsked, m.perMonth, "money", months, sumByMonth(asked, months, (row) => row.created_at, (row) => Number(row.amount))),
         {
           kind: "bars",
-          title: "How your requests ended",
-          description: "Number of requests",
+          title: m.howRequestsEnded,
+          description: m.numberOfRequests,
           unit: "count",
-          rows: [outcome("Approved", ["approved", "voucher_created"]), outcome("Waiting for a decision", ["submitted", "awaiting_approver"]), outcome("Rejected", ["rejected"]), outcome("Cancelled", ["cancelled"])],
-          empty: "No requests yet.",
+          rows: [outcome(m.approved, ["approved", "voucher_created"]), outcome(m.waitingDecision, ["submitted", "awaiting_approver"]), outcome(m.rejected, ["rejected"]), outcome(m.cancelled, ["cancelled"])],
+          empty: m.noRequests,
         },
         {
           kind: "paired",
-          title: "Cash received and what you spent",
-          description: "Per month, from your liquidations",
+          title: m.receivedAndSpent,
+          description: m.perMonthLiquidations,
           unit: "money",
-          a: "Cash received",
-          b: "Spent",
+          a: m.cashReceived,
+          b: m.spent,
           points: months.map((key, index) => ({
             label: shortMonth(key),
             full: fullMonth(key),
@@ -107,7 +116,7 @@ export async function loadMyCharts(): Promise<MyCharts | null> {
             b: sumByMonth(filed, months, (row) => row.created_at, (row) => Number(row.total_spent))[index],
           })),
         },
-        { kind: "bars", title: "Where your spending went", description: "By category, from your liquidations", unit: "money", rows: categoryRows(filed, names), empty: "No liquidations filed yet." },
+        { kind: "bars", title: m.whereYourSpending, description: m.byCategoryLiquidations, unit: "money", rows: categoryRows(filed, names, m.other), empty: m.noLiquidationsFiled },
       ],
     };
   }
@@ -119,32 +128,32 @@ export async function loadMyCharts(): Promise<MyCharts | null> {
       db.from("liquidations").select("reviewed_at").eq("reviewed_by", user.id).gte("reviewed_at", since).limit(LIMIT),
       db.from("liquidations").select("status, liquidation_items(amount, category_id)").eq("status", "approved").gte("reviewed_at", since).limit(LIMIT),
     ]);
-    if (released.error || stages.error || reviewed.error || spending.error) throw new Error("Could not load your charts.");
+    if (released.error || stages.error || reviewed.error || spending.error) throw new Error(m.couldNotLoad);
     const cash = released.data ?? [];
     const thisMonth = months[months.length - 1];
     const releasedPerMonth = sumByMonth(cash, months, (row) => row.released_at, (row) => Number(row.amount));
     const reviewedPerMonth = sumByMonth(reviewed.data ?? [], months, (row) => row.reviewed_at, () => 1);
-    const stageCount = (status: VoucherStatus) => ({ label: VOUCHER_STATUS_LABELS[status], value: (stages.data ?? []).filter((row) => row.status === status).length });
+    const stageCount = (status: VoucherStatus) => ({ label: m.voucherStage[status], value: (stages.data ?? []).filter((row) => row.status === status).length });
     return {
-      heading: "Your activity",
-      description: `${period}, in the funds you run.`,
+      heading: m.heading,
+      description: m.inYourFunds(period),
       kpis: [
-        { label: "Cash released this month", value: releasedPerMonth[releasedPerMonth.length - 1], unit: "money", hint: fullMonth(thisMonth) },
-        { label: "Vouchers you prepared", value: cash.filter((row) => row.prepared_by === user.id).length, unit: "count", hint: "released, in this period" },
-        { label: "Liquidations you reviewed", value: reviewed.data?.length ?? 0, unit: "count", hint: "in this period" },
-        { label: "Cash released", value: cash.reduce((sum, row) => sum + Number(row.amount), 0), unit: "money", hint: "in this period" },
+        { label: m.releasedThisMonth, value: releasedPerMonth[releasedPerMonth.length - 1], unit: "money", hint: fullMonth(thisMonth) },
+        { label: m.vouchersPrepared, value: cash.filter((row) => row.prepared_by === user.id).length, unit: "count", hint: m.releasedInPeriod },
+        { label: m.liquidationsReviewed, value: reviewed.data?.length ?? 0, unit: "count", hint: m.inPeriod },
+        { label: m.cashReleased, value: cash.reduce((sum, row) => sum + Number(row.amount), 0), unit: "money", hint: m.inPeriod },
       ],
       charts: [
-        columns("Cash released", "Per month, all vouchers in your funds", "money", months, releasedPerMonth),
-        columns("Liquidations you reviewed", "Per month", "count", months, reviewedPerMonth),
-        { kind: "bars", title: "Where the money was spent", description: "Approved liquidations, by category", unit: "money", rows: categoryRows((spending.data ?? []) as LiquidationWithLines[], names), empty: "No approved liquidations yet." },
+        columns(m.cashReleased, m.perMonthAllVouchers, "money", months, releasedPerMonth),
+        columns(m.liquidationsReviewed, m.perMonth, "count", months, reviewedPerMonth),
+        { kind: "bars", title: m.whereMoneySpent, description: m.approvedByCategory, unit: "money", rows: categoryRows((spending.data ?? []) as LiquidationWithLines[], names, m.other), empty: m.noApprovedLiquidations },
         {
           kind: "bars",
-          title: "Vouchers by stage",
-          description: "Created in this period",
+          title: m.vouchersByStage,
+          description: m.createdInPeriod,
           unit: "count",
           rows: (["draft", "submitted", "released", "approved", "closed", "rejected"] as VoucherStatus[]).map(stageCount),
-          empty: "No vouchers yet.",
+          empty: m.noVouchers,
         },
       ],
     };
@@ -156,7 +165,7 @@ export async function loadMyCharts(): Promise<MyCharts | null> {
     db.from("vouchers").select("submitted_at, released_at, created_at").in("status", ["submitted", "released"]).neq("prepared_by", user.id).limit(LIMIT),
     db.from("budget_requests").select("status, reviewed_at").eq("reviewed_by", user.id).gte("reviewed_at", since).limit(LIMIT),
   ]);
-  if (approvedByMe.error || waiting.error || decidedRequests.error) throw new Error("Could not load your charts.");
+  if (approvedByMe.error || waiting.error || decidedRequests.error) throw new Error(m.couldNotLoad);
   const approvals = approvedByMe.data ?? [];
   const perMonthCount = sumByMonth(approvals, months, (row) => row.approved_at, () => 1);
   const queue = waiting.data ?? [];
@@ -171,30 +180,30 @@ export async function loadMyCharts(): Promise<MyCharts | null> {
     (key) => averageBetween(approvals.filter((row) => row.approved_at && monthKey(row.approved_at) === key).map((row) => ({ from: row.submitted_at, to: row.approved_at })), HOUR_MS) ?? 0,
   );
   return {
-    heading: "Your activity",
-    description: `${period}. Only you can see this.`,
+    heading: m.heading,
+    description: m.onlyYou(period),
     kpis: [
-      { label: "Vouchers you approved", value: approvals.length, unit: "count", hint: "in this period" },
-      { label: "Amount approved", value: approvals.reduce((sum, row) => sum + Number(row.amount), 0), unit: "money", hint: "in this period" },
-      { label: "Time to approve", value: averageBetween(approvals.map((row) => ({ from: row.submitted_at, to: row.approved_at })), HOUR_MS), unit: "hours", hint: "on average, large vouchers" },
-      { label: "Waiting for you", value: queue.length, unit: "count", hint: "vouchers now" },
+      { label: m.vouchersApproved, value: approvals.length, unit: "count", hint: m.inPeriod },
+      { label: m.amountApproved, value: approvals.reduce((sum, row) => sum + Number(row.amount), 0), unit: "money", hint: m.inPeriod },
+      { label: m.timeToApprove, value: averageBetween(approvals.map((row) => ({ from: row.submitted_at, to: row.approved_at })), HOUR_MS), unit: "hours", hint: m.onAverageLarge },
+      { label: m.waitingForYou, value: queue.length, unit: "count", hint: m.vouchersNow },
     ],
     charts: [
-      columns("Vouchers you approved", "Per month", "count", months, perMonthCount),
-      columns("Amount you approved", "Per month", "money", months, sumByMonth(approvals, months, (row) => row.approved_at, (row) => Number(row.amount))),
-      columns("Time to approve", "Average hours from request to approval, per month", "hours", months, hoursToApprove),
-      { kind: "bars", title: "Waiting for you, by age", description: "Vouchers still to approve or review", unit: "count", rows: AGE_BUCKETS.map((label) => ({ label, value: age.get(label) ?? 0 })), empty: "Nothing is waiting." },
-      { kind: "bars", title: "Where the approved money went", description: "By category", unit: "money", rows: topWithOther(approvals.map((row) => ({ label: names.get(row.category_id) ?? "Other", value: Number(row.amount) }))), empty: "No approvals yet." },
+      columns(m.vouchersApproved, m.perMonth, "count", months, perMonthCount),
+      columns(m.amountYouApproved, m.perMonth, "money", months, sumByMonth(approvals, months, (row) => row.approved_at, (row) => Number(row.amount))),
+      columns(m.timeToApprove, m.hoursToApproval, "hours", months, hoursToApprove),
+      { kind: "bars", title: m.waitingByAge, description: m.stillToApprove, unit: "count", rows: AGE_BUCKETS.map((label) => ({ label: m.ages[label] ?? label, value: age.get(label) ?? 0 })), empty: m.nothingWaiting },
+      { kind: "bars", title: m.whereApprovedWent, description: m.byCategory, unit: "money", rows: otherIn(topWithOther(approvals.map((row) => ({ label: names.get(row.category_id) ?? "Other", value: Number(row.amount) }))), m.other), empty: m.noApprovals },
       {
         kind: "bars",
-        title: "Budget requests you decided",
-        description: "Number of requests",
+        title: m.requestsDecided,
+        description: m.numberOfRequests,
         unit: "count",
         rows: [
-          { label: "Approved", value: requestRows.filter((row) => row.status !== "rejected").length },
-          { label: "Rejected", value: requestRows.filter((row) => row.status === "rejected").length },
+          { label: m.approved, value: requestRows.filter((row) => row.status !== "rejected").length },
+          { label: m.rejected, value: requestRows.filter((row) => row.status === "rejected").length },
         ],
-        empty: "No decisions yet.",
+        empty: m.noDecisions,
       },
     ],
   };

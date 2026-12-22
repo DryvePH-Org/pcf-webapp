@@ -13,6 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useMessages } from "@/i18n/client";
 import { timeAgo } from "@/lib/time-ago";
 import { cn } from "@/lib/utils";
 
@@ -27,6 +28,7 @@ const REFRESH_MS = 60_000;
 
 export function NotificationBell({ className }: { className?: string }) {
   const [feed, setFeed] = useState<NotificationFeed | null>(null);
+  const m = useMessages().shell;
 
   const refresh = useCallback(async () => {
     try {
@@ -65,7 +67,7 @@ export function NotificationBell({ className }: { className?: string }) {
             variant="ghost"
             size="icon"
             className={cn("relative size-10", className)}
-            aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
+            aria-label={unread > 0 ? m.unreadLabel(unread) : m.notifications}
           />
         }
       >
@@ -78,7 +80,7 @@ export function NotificationBell({ className }: { className?: string }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-[min(22rem,calc(100vw-1.5rem))] p-0">
         <div className="flex items-center justify-between gap-2 px-3 py-2">
-          <p className="text-sm font-semibold">Notifications</p>
+          <p className="text-sm font-semibold">{m.notifications}</p>
           {unread > 0 ? (
             <button
               type="button"
@@ -88,16 +90,16 @@ export function NotificationBell({ className }: { className?: string }) {
                 void refresh();
               }}
             >
-              Mark all read
+              {m.markAllRead}
             </button>
           ) : null}
         </div>
         <DropdownMenuSeparator className="m-0" />
         <div className="max-h-96 overflow-y-auto">
           {feed === null ? (
-            <p className="px-3 py-6 text-center text-sm text-muted-foreground">Loading…</p>
+            <p className="px-3 py-6 text-center text-sm text-muted-foreground">{m.loading}</p>
           ) : feed.items.length === 0 ? (
-            <p className="px-3 py-6 text-center text-sm text-muted-foreground">You are all caught up.</p>
+            <p className="px-3 py-6 text-center text-sm text-muted-foreground">{m.caughtUp}</p>
           ) : (
             feed.items.map((item) => (
               <DropdownMenuItem
@@ -122,7 +124,7 @@ export function NotificationBell({ className }: { className?: string }) {
         </div>
         <DropdownMenuSeparator className="m-0" />
         <DropdownMenuItem className="justify-center rounded-none py-2.5 text-sm font-medium" render={<Link href="/notifications" />}>
-          See all notifications
+          {m.seeAll}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

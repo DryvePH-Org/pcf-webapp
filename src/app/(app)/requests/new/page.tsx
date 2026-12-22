@@ -2,12 +2,14 @@ import { OutstandingLiquidationNotice } from "@/components/liquidations/outstand
 import { PageHeader } from "@/components/layout/page-header";
 import { RequestForm } from "@/components/requests/request-form";
 import { requireUser } from "@/lib/auth";
+import { getMessages } from "@/i18n/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { WorkflowDatabase } from "@/lib/workflow";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function NewRequestPage() {
   const user = await requireUser("/requests/new");
+  const m = (await getMessages()).requests.newPage;
   const supabase = await createClient();
   // A second advance is allowed while the first waits for liquidation; the database says when it is not.
   const blocked = await supabase.rpc("my_request_block");
@@ -31,8 +33,8 @@ export default async function NewRequestPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Request a budget"
-        description="Choose a fund and explain what the budget is for."
+        title={m.title}
+        description={m.description}
       />
       {blocked.data ? (
         <OutstandingLiquidationNotice />
@@ -43,8 +45,7 @@ export default async function NewRequestPage() {
         </>
       ) : (
         <p className="rounded-xl border p-6 text-muted-foreground">
-          No funds are available for requests. A fund must be active and have an
-          active custodian assigned.
+          {m.noFunds}
         </p>
       )}
     </div>

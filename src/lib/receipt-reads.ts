@@ -1,7 +1,8 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { RateLimitedError, extractPhilippineReceipt } from "@/lib/receipt-extraction";
+import { RateLimitedError, ReceiptUnreadableError, extractPhilippineReceipt } from "@/lib/receipt-extraction";
+import { noteReadFailed, noteReadWorked, readingPaused } from "@/lib/reader-health";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { WorkflowDatabase } from "@/lib/workflow";
 
@@ -35,7 +36,7 @@ export function afterFailure(attempts: number, error: unknown, now: Date): { sta
   return { status: "pending", notBefore: new Date(now.getTime() + RETRY_MINUTES * 60_000), error: message, attempts };
 }
 
-async function readWithKeys(picture: Blob, tags: string[]) {
+export async function readWithKeys(picture: Blob, tags: string[]) {
   const keys = readerKeys();
   if (!keys.length) throw new Error("Receipt reading is not configured.");
   let limited: RateLimitedError | null = null;
@@ -65,7 +66,10 @@ export async function readNextReceipt(now = () => new Date()): Promise<boolean> 
       .from("receipt_reads")
       .update({ status: "done", result, read_at: now().toISOString(), model: process.env.GROQ_RECEIPT_MODEL || "qwen/qwen3.8-27b", error: null })
       .eq("id", job.id);
+    await noteReadWorked();
   } catch (problem) {
+    // a limit or one unreadable photo says nothing about the service being down
+    if (!(problem instanceof RateLimitedError) && !(problem instanceof ReceiptUnreadableError)) await noteReadFailed(problem, now());
     const next = afterFailure(job.attempts, problem, now());
     await db()
       .from("receipt_reads")
@@ -94,6 +98,8 @@ export function kickReceiptReads(budgetMs = 55_000): Promise<number> {
           if (Date.now() + wait > stopAt) break;
           await sleep(wait);
         }
+        // reading is paused after repeated failures: the photos wait, and the next tick tries again
+        if (await readingPaused()) break;
         if (!(await readNextReceipt())) break;
         lastRead = Date.now();
         read++;

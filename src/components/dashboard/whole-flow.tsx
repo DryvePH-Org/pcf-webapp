@@ -3,16 +3,13 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { WHOLE_FLOW } from "@/lib/flow-text";
 
-import { LangToggle, useFlowLang } from "./flow-card";
+import { useFlowLang } from "./flow-card";
 
 // Both flows from start to finish, who does each step, in English or Tagalog.
 export function WholeFlow() {
   const lang = useFlowLang();
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
-        <LangToggle />
-      </div>
       {WHOLE_FLOW.map((flow) => (
         <Card key={flow.title.en}>
           <CardHeader>

@@ -32,7 +32,7 @@ const ACCOUNTING: FlowStepText[] = [
   { en: "Review and approve the replenishment", tl: "Suriin at i-approve ang replenishment" },
   { en: "The approver approves it (within 24 hours)", tl: "Ia-approve ito ng approver (sa loob ng 24 oras)" },
   { en: "Hand the cash to the custodian and confirm it", tl: "Ibigay ang pera sa custodian at i-confirm ito" },
-  { en: "The sheet marker is added by itself", tl: "Kusang madadagdag ang marker sa sheet" },
+  { en: "A new sheet tab opens by itself", tl: "Kusang magbubukas ang bagong tab sa sheet" },
 ];
 
 export const ROLE_FLOW: Record<Role, { title: FlowStepText; steps: FlowStepText[] }> = {

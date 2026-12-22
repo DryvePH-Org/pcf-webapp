@@ -24,6 +24,9 @@ type Table<Row> = {
 type WorkflowFunctions = {
       approver_acts_in: { Args: { p_fund: string }; Returns: boolean };
       claim_receipt_read: { Args: Record<string, never>; Returns: ReceiptReadRow[] };
+      set_default_language: { Args: { p_language: string }; Returns: undefined };
+      set_my_language: { Args: { p_language: string | null }; Returns: undefined };
+      set_liquidation_entry_mode: { Args: { p_id: string; p_mode: string }; Returns: undefined };
       receipt_read_tags: { Args: { p_fund: string }; Returns: string[] };
       supplier_memory: { Args: { p_fund: string }; Returns: { supplier_key: string; supplier: string; tin: string; tag: string }[] };
       telegram_decide_request: { Args: { p_user: string; p_id: string; p_approve: boolean; p_note: string | null }; Returns: undefined };
@@ -73,7 +76,7 @@ type WorkflowFunctions = {
       set_fund_expense_tags: { Args: { p_fund: string; p_tags: string[] }; Returns: undefined };
       approve_liquidation_without_sheet: { Args: { p_id: string }; Returns: undefined };
       apply_grokbot_book_snapshot: { Args: { p_book: string; p_rows: Json; p_tab: Json; p_token: string }; Returns: undefined };
-      queue_grokbot_replenishment: { Args: { p_id: string; p_operation: string; p_hash: string; p_book?: string }; Returns: string };
+      queue_grokbot_replenishment: { Args: { p_id: string; p_operation: string; p_hash: string; p_book?: string; p_new_tab?: boolean }; Returns: string };
       mark_notifications_read: { Args: { p_ids: string[] }; Returns: undefined };
       mark_all_notifications_read: { Args: Record<string, never>; Returns: undefined };
       prune_notifications: { Args: Record<string, never>; Returns: number };
@@ -175,6 +178,8 @@ export type WorkflowDatabase = Omit<Database, "public"> & {
       replenishment_nudges: Table<{ id: number; replenishment_id: string; kind: "approver" | "admin"; sent_at: string }>;
       telegram_pending_reasons: Table<{ chat_id: number; profile_id: string; kind: "replenishment" | "request" | "voucher"; target: string; created_at: string }>;
       receipt_reads: Table<ReceiptReadRow>;
+      app_settings: Table<{ id: boolean; default_language: string; updated_at: string; updated_by: string | null }>;
+      reader_health: Table<{ id: boolean; failures: number; down_until: string | null; last_error: string | null; alerted_at: string | null; updated_at: string }>;
       scheduled_runs: Table<{ job: string; run_on: string; ran_at: string }>;
       switchover_moves: Table<{ id: number; kind: "request" | "voucher"; target_id: string; label: string; amount: number; from_status: string; to_status: string; moved_at: string }>;
       budget_requests: Table<RequestRow>;
@@ -188,6 +193,7 @@ export type WorkflowDatabase = Omit<Database, "public"> & {
       telegram_drafts: Table<{ id: string; chat_id: number; profile_id: string; fund_id: string | null; amount: number | null; purpose: string | null; transcript: string | null; status: string; request_id: string | null; message_id: number | null; created_at: string; updated_at: string }>;
       telegram_updates: Table<{ update_id: number; received_at: string }>;
       request_approval_emails: Table<{ request_id: string; created_at: string; emailed_at: string | null }>;
+      grokbot_tabs: Table<{ spreadsheet_id: string; sheet_id: number; book: string; sheet_title: string; replenishment_number: number | null; replenishment_id: string | null; previous_sheet_id: number | null; is_current: boolean; created_at: string }>;
       sheet_edit_log: Table<{ id: string; book_id: string; fund_id: string | null; liquidation_id: string | null; line_id: string | null; voucher: string; kind: "tag_changed" | "tag_unknown" | "amount_differs" | "number_unknown" | "missing_in_sheet"; summary: string; app_value: string; sheet_value: string; sheet_row: number | null; applied: boolean; detected_at: string; resolved_at: string | null }>;
       liquidation_item_photos: Table<{ liquidation_id: string; item_id: string; position: number; path: string; created_at: string }>;
       fund_export_templates: Table<{ fund_id: string; file_name: string; storage_path: string; uploaded_by: string | null; uploaded_at: string }>;

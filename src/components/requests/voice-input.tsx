@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Mic, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useMessages } from "@/i18n/client";
 
 export function BudgetVoiceInput({
   disabled,
@@ -17,6 +18,7 @@ export function BudgetVoiceInput({
   }) => void;
   onBusy: (busy: boolean) => void;
 }) {
+  const m = useMessages().requests.voice;
   const recorder = useRef<MediaRecorder | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const active = useRef(true);
@@ -38,15 +40,13 @@ export function BudgetVoiceInput({
       !navigator.mediaDevices?.getUserMedia ||
       typeof MediaRecorder === "undefined"
     ) {
-      setMessage(
-        "Voice recording is unavailable in this browser. Try Safari or Chrome.",
-      );
+      setMessage(m.unavailable);
       return;
     }
     onBusy(true);
     setProcessing(true);
     let stream: MediaStream | undefined;
-    setMessage("Allow microphone access to start recording.");
+    setMessage(m.allowMic);
     setTranscript("");
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -74,12 +74,12 @@ export function BudgetVoiceInput({
         capture.getTracks().forEach((track) => track.stop());
         if (!active.current) return;
         setRecording(false);
-        setMessage("Transcribing and filling the request...");
+        setMessage(m.transcribing);
         setProcessing(true);
         try {
           const audio = new Blob(chunks, { type: instance.mimeType });
           if (audio.size > 10 * 1024 * 1024)
-            throw new Error("Recording is too large. Try a shorter message.");
+            throw new Error(m.tooLarge);
           const data = new FormData();
           const extension = instance.mimeType.includes("mp4")
             ? "mp4"
@@ -97,15 +97,13 @@ export function BudgetVoiceInput({
           if (!active.current) return;
           onFill(result);
           setTranscript(result.transcript);
-          setMessage(
-            "Voice details filled. Check the fund, amount, and purpose before submitting.",
-          );
+          setMessage(m.filled);
         } catch (error) {
           if (active.current)
             setMessage(
               error instanceof Error
                 ? error.message
-                : "Voice input failed. Try again.",
+                : m.failed,
             );
         } finally {
           if (active.current) {
@@ -123,18 +121,15 @@ export function BudgetVoiceInput({
     } catch {
       stream?.getTracks().forEach((track) => track.stop());
       setProcessing(false);
-      setMessage(
-        "Microphone access failed. Allow microphone access in your browser and try again.",
-      );
+      setMessage(m.micFailed);
       onBusy(false);
     }
   }
   return (
     <div className="space-y-3 rounded-lg border bg-muted/30 p-4">
-      <p className="text-sm font-medium">Fill using your voice</p>
+      <p className="text-sm font-medium">{m.title}</p>
       <p className="text-xs text-muted-foreground">
-        Say the fund, budget amount, and purpose in English or Filipino. Audio
-        is sent to Groq for transcription. Recording stops after 60 seconds.
+        {m.hint}
       </p>
       <Button
         type="button"
@@ -144,17 +139,17 @@ export function BudgetVoiceInput({
       >
         {recording ? <Square /> : <Mic />}
         {recording
-          ? "Stop and fill form"
+          ? m.stop
           : processing
-            ? "Processing voice..."
-            : "Start recording"}
+            ? m.processing
+            : m.start}
       </Button>
       <p role="status" className="text-sm">
-        {recording ? "Listening..." : message}
+        {recording ? m.listening : message}
       </p>
       {transcript && (
         <details className="text-sm">
-          <summary className="cursor-pointer">What we heard</summary>
+          <summary className="cursor-pointer">{m.heard}</summary>
           <p className="mt-2 whitespace-pre-wrap break-words">{transcript}</p>
         </details>
       )}

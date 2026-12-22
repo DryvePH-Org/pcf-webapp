@@ -52,11 +52,13 @@ export async function liquidationEncoding(liquidationId: string): Promise<Encodi
   return info(operation, job.status, job.report, job.error, job.updated_at);
 }
 
-export async function replenishmentEncoding(replenishmentId: string): Promise<EncodingInfo | null> {
+export type ReplenishmentEncoding = EncodingInfo & { workbook?: string; worksheet?: string; sheetUrl?: string };
+
+export async function replenishmentEncoding(replenishmentId: string): Promise<ReplenishmentEncoding | null> {
   const db = createAdminClient();
   const { data: rollover } = await db
     .from("sheet_rollovers")
-    .select("status,error,report,created_at")
+    .select("status,error,report,created_at,book_id,target_sheet_id,target_name")
     .eq("replenishment_id", replenishmentId)
     .maybeSingle();
   if (!rollover) return null;
@@ -65,11 +67,22 @@ export async function replenishmentEncoding(replenishmentId: string): Promise<En
     .select("status,error,report,updated_at")
     .eq("replenishment_id", replenishmentId)
     .maybeSingle();
-  return info(operation, rollover.status, rollover.report, rollover.error, rollover.created_at);
+  const { data: workbook } = rollover.book_id
+    ? await db.from("sheet_workbooks").select("name,spreadsheet_id").eq("id", rollover.book_id).maybeSingle()
+    : { data: null };
+  return {
+    ...info(operation, rollover.status, rollover.report, rollover.error, rollover.created_at),
+    workbook: workbook?.name,
+    worksheet: rollover.target_name ?? undefined,
+    sheetUrl:
+      workbook && rollover.target_sheet_id !== null
+        ? `https://docs.google.com/spreadsheets/d/${workbook.spreadsheet_id}/edit#gid=${rollover.target_sheet_id}`
+        : undefined,
+  };
 }
 
 // Approved liquidations in a replenishment that Grokbot has not yet written to
-// the sheet. The green marker must come after them, so the replenishment waits.
+// the sheet. They have to be in the tab that this replenishment closes, so the replenishment waits.
 export async function unencodedLiquidations(replenishmentId: string) {
   const db = createAdminClient();
   const { data: items } = await db
@@ -94,5 +107,5 @@ export async function unencodedLiquidations(replenishmentId: string) {
 
 export function waitingMessage(rows: { pcv_number: string }[]) {
   const names = rows.map((row) => row.pcv_number).join(", ");
-  return `Grokbot has not finished writing ${names} to Google Sheets yet. The green marker must come after those entries, so wait until they are encoded (or retry them from the liquidation page), then try again.`;
+  return `Grokbot has not finished writing ${names} to Google Sheets yet. Those entries belong in the current tab before the replenishment opens a new one, so wait until they are encoded (or retry them from the liquidation page), then try again.`;
 }

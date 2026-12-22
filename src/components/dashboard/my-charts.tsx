@@ -2,18 +2,22 @@ import { BarChart3 } from "lucide-react";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { Messages } from "@/i18n";
+import { en } from "@/i18n/en";
 import { loadMyCharts } from "@/lib/my-charts-data";
 import { hasData, type BarsSpec, type ChartSpec, type ColumnsSpec, type Kpi, type PairedSpec, type Unit } from "@/lib/my-charts";
 import { formatPHP } from "@/lib/money";
 
+type Words = Messages["dashboard"]["charts"];
+
 const compactPHP = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", notation: "compact", maximumFractionDigits: 1 });
 
 // Full text for tooltips, tiles and the screen-reader table; short text for labels drawn on a chart.
-function full(value: number, unit: Unit) {
+function full(value: number, unit: Unit, m: Words) {
   if (unit === "money") return formatPHP(value);
   if (unit === "hours") return `${value} h`;
   if (unit === "percent") return `${value}%`;
-  if (unit === "days") return `${value} ${value === 1 ? "day" : "days"}`;
+  if (unit === "days") return `${value} ${value === 1 ? m.day : m.days}`;
   return String(value);
 }
 function short(value: number, unit: Unit) {
@@ -22,11 +26,11 @@ function short(value: number, unit: Unit) {
   return String(value);
 }
 
-function KpiTile({ kpi }: { kpi: Kpi }) {
+function KpiTile({ kpi, m }: { kpi: Kpi; m: Words }) {
   return (
     <div className="rounded-xl border bg-card p-4">
       <p className="text-sm text-muted-foreground">{kpi.label}</p>
-      <p className="mt-1 text-2xl font-semibold tabular-nums">{kpi.value === null ? "—" : full(kpi.value, kpi.unit)}</p>
+      <p className="mt-1 text-2xl font-semibold tabular-nums">{kpi.value === null ? "—" : full(kpi.value, kpi.unit, m)}</p>
       {kpi.hint ? <p className="mt-0.5 text-xs text-muted-foreground">{kpi.hint}</p> : null}
     </div>
   );
@@ -60,7 +64,7 @@ function DataTable({ caption, head, rows }: { caption: string; head: string[]; r
   );
 }
 
-function Columns({ chart }: { chart: ColumnsSpec }) {
+function Columns({ chart, m }: { chart: ColumnsSpec; m: Words }) {
   const max = Math.max(...chart.points.map((point) => point.value), 1);
   const slot = W / chart.points.length;
   const width = Math.min(34, slot * 0.55);
@@ -73,7 +77,7 @@ function Columns({ chart }: { chart: ColumnsSpec }) {
           const x = index * slot + (slot - width) / 2;
           return (
             <g key={point.full}>
-              <title>{`${point.full}: ${full(point.value, chart.unit)}`}</title>
+              <title>{`${point.full}: ${full(point.value, chart.unit, m)}`}</title>
               {point.value > 0 ? <path d={barPath(x, width, height)} style={{ fill: "var(--viz-1)" }} /> : null}
               {point.value > 0 ? (
                 <text x={index * slot + slot / 2} y={BASE - height - 6} textAnchor="middle" fontSize="11" className="fill-foreground tabular-nums">
@@ -88,12 +92,12 @@ function Columns({ chart }: { chart: ColumnsSpec }) {
           );
         })}
       </svg>
-      <DataTable caption={chart.title} head={["Month", chart.title]} rows={chart.points.map((point) => [point.full, full(point.value, chart.unit)])} />
+      <DataTable caption={chart.title} head={[m.month, chart.title]} rows={chart.points.map((point) => [point.full, full(point.value, chart.unit, m)])} />
     </>
   );
 }
 
-function Paired({ chart }: { chart: PairedSpec }) {
+function Paired({ chart, m }: { chart: PairedSpec; m: Words }) {
   const max = Math.max(...chart.points.flatMap((point) => [point.a, point.b]), 1);
   const slot = W / chart.points.length;
   const width = Math.min(16, slot * 0.3);
@@ -119,7 +123,7 @@ function Paired({ chart }: { chart: PairedSpec }) {
           const heightB = (point.b / max) * (BASE - TOP);
           return (
             <g key={point.full}>
-              <title>{`${point.full}: ${chart.a} ${full(point.a, chart.unit)}, ${chart.b} ${full(point.b, chart.unit)}`}</title>
+              <title>{`${point.full}: ${chart.a} ${full(point.a, chart.unit, m)}, ${chart.b} ${full(point.b, chart.unit, m)}`}</title>
               {point.a > 0 ? <path d={barPath(left, width, heightA)} style={{ fill: "var(--viz-1)" }} /> : null}
               {point.b > 0 ? <path d={barPath(left + width + gap, width, heightB)} style={{ fill: "var(--viz-2)" }} /> : null}
               <text x={index * slot + slot / 2} y={BASE + 16} textAnchor="middle" fontSize="11" className="fill-muted-foreground">
@@ -132,22 +136,22 @@ function Paired({ chart }: { chart: PairedSpec }) {
       </svg>
       <DataTable
         caption={chart.title}
-        head={["Month", chart.a, chart.b]}
-        rows={chart.points.map((point) => [point.full, full(point.a, chart.unit), full(point.b, chart.unit)])}
+        head={[m.month, chart.a, chart.b]}
+        rows={chart.points.map((point) => [point.full, full(point.a, chart.unit, m), full(point.b, chart.unit, m)])}
       />
     </>
   );
 }
 
-function Bars({ chart }: { chart: BarsSpec }) {
+function Bars({ chart, m }: { chart: BarsSpec; m: Words }) {
   const max = Math.max(...chart.rows.map((row) => row.value), 1);
   return (
     <ul className="space-y-3">
       {chart.rows.map((row) => (
-        <li key={row.label} className="space-y-1" title={`${row.label}: ${full(row.value, chart.unit)}`}>
+        <li key={row.label} className="space-y-1" title={`${row.label}: ${full(row.value, chart.unit, m)}`}>
           <div className="flex items-baseline justify-between gap-3 text-sm">
             <span className="min-w-0 truncate">{row.label}</span>
-            <span className="shrink-0 font-medium tabular-nums">{full(row.value, chart.unit)}</span>
+            <span className="shrink-0 font-medium tabular-nums">{full(row.value, chart.unit, m)}</span>
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
             <div className="h-full rounded-full" style={{ width: `${(row.value / max) * 100}%`, background: "var(--viz-1)" }} />
@@ -158,7 +162,7 @@ function Bars({ chart }: { chart: BarsSpec }) {
   );
 }
 
-function ChartCard({ chart }: { chart: ChartSpec }) {
+function ChartCard({ chart, m }: { chart: ChartSpec; m: Words }) {
   return (
     <Card className="min-w-0">
       <CardHeader>
@@ -167,13 +171,13 @@ function ChartCard({ chart }: { chart: ChartSpec }) {
       </CardHeader>
       <CardContent>
         {!hasData(chart) ? (
-          <p className="text-sm text-muted-foreground">{chart.kind === "bars" ? chart.empty : "Nothing to show for this period yet."}</p>
+          <p className="text-sm text-muted-foreground">{chart.kind === "bars" ? chart.empty : m.nothingYet}</p>
         ) : chart.kind === "columns" ? (
-          <Columns chart={chart} />
+          <Columns chart={chart} m={m} />
         ) : chart.kind === "paired" ? (
-          <Paired chart={chart} />
+          <Paired chart={chart} m={m} />
         ) : (
-          <Bars chart={chart} />
+          <Bars chart={chart} m={m} />
         )}
       </CardContent>
     </Card>
@@ -195,8 +199,8 @@ export function MyChartsSkeleton() {
 }
 
 // Charts of the signed-in person's own activity. Loads after the rest of the dashboard and never blocks or breaks it.
-export async function MyCharts() {
-  const data = await loadMyCharts().catch(() => null);
+export async function MyCharts({ m = en.dashboard.charts }: { m?: Words }) {
+  const data = await loadMyCharts(m).catch(() => null);
   if (!data) return null;
   return (
     <section aria-labelledby="my-charts-title" className="space-y-4 [--viz-1:#2a78d6] [--viz-2:#eb6834] dark:[--viz-1:#3987e5] dark:[--viz-2:#d95926]">
@@ -208,10 +212,10 @@ export async function MyCharts() {
         <p className="text-sm text-muted-foreground">{data.description}</p>
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {data.kpis.map((kpi) => <KpiTile key={kpi.label} kpi={kpi} />)}
+        {data.kpis.map((kpi) => <KpiTile key={kpi.label} kpi={kpi} m={m} />)}
       </div>
       <div className="grid gap-4 md:grid-cols-2">
-        {data.charts.map((chart) => <ChartCard key={chart.title} chart={chart} />)}
+        {data.charts.map((chart) => <ChartCard key={chart.title} chart={chart} m={m} />)}
       </div>
     </section>
   );

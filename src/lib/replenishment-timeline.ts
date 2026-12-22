@@ -47,10 +47,10 @@ export function buildReplenishmentTimeline(input: TimelineInput): TimelineStep[]
   }
 
   if (input.marker) {
-    const number = input.marker.number ? `REPLENISHMENT #${input.marker.number}` : "the replenishment marker";
+    const number = input.marker.number ? `REPLENISHMENT #${input.marker.number}` : "this replenishment";
     steps.push({
       key: "sheet",
-      label: "Sheet marker",
+      label: "Google Sheet",
       state: input.marker.state === "encoded" ? "done" : input.marker.state === "attention" ? "stopped" : approved ? "waiting" : "todo",
       detail:
         input.marker.state === "encoded"
@@ -58,8 +58,8 @@ export function buildReplenishmentTimeline(input: TimelineInput): TimelineStep[]
           : input.marker.state === "attention"
             ? `Grokbot could not write ${number}${input.marker.error ? `: ${input.marker.error}` : ""}`
             : approved
-              ? "Grokbot is writing the marker"
-              : "Written by Grokbot after both approvals",
+              ? "Grokbot is opening its sheet tab"
+              : "Grokbot opens a new sheet tab after both approvals",
     });
   }
 

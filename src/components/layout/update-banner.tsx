@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { useMessages } from "@/i18n/client";
 import { isOutOfDate, UPDATE_CHECK_MS, UPDATE_SNOOZE_MS } from "@/lib/update-notice";
 
 // "A new version is ready". After an update, a page that was left open can no longer talk to the app and its
@@ -13,6 +14,7 @@ export function UpdateBanner({ loadedId }: { loadedId: string }) {
   const [outOfDate, setOutOfDate] = useState(false);
   const [snoozed, setSnoozed] = useState(false);
   const checking = useRef(false);
+  const m = useMessages().shell;
 
   useEffect(() => {
     if (!loadedId) return;
@@ -58,15 +60,15 @@ export function UpdateBanner({ loadedId }: { loadedId: string }) {
       className="fixed inset-x-3 bottom-20 z-50 mx-auto flex max-w-xl flex-col gap-3 rounded-xl border border-sky-300 bg-sky-50 p-4 text-sky-950 shadow-lg sm:flex-row sm:items-center sm:justify-between lg:bottom-4 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-50 print:hidden"
     >
       <p className="text-sm">
-        <span className="font-semibold">A new version of the app is ready.</span> Finish what you are typing, then reload so everything keeps working. Liquidation drafts save themselves.
+        <span className="font-semibold">{m.updateTitle}</span> {m.updateBody}
       </p>
       <span className="flex shrink-0 gap-2">
         <Button type="button" onClick={() => window.location.reload()}>
           <RefreshCw />
-          Reload now
+          {m.reloadNow}
         </Button>
         <Button type="button" variant="outline" onClick={() => setSnoozed(true)}>
-          Later
+          {m.later}
         </Button>
       </span>
     </div>

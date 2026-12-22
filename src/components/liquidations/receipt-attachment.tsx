@@ -4,6 +4,7 @@ import { CircleAlert, CircleCheck, Eye, Loader2, Paperclip, X } from "lucide-rea
 import { Button } from "@/components/ui/button";
 import { LIQUIDATION_ATTACHMENT_ACCEPT } from "@/lib/liquidation-attachment";
 import { cn } from "@/lib/utils";
+import { useMessages } from "@/i18n/client";
 
 export function ReceiptAttachment({
   id,
@@ -24,6 +25,7 @@ export function ReceiptAttachment({
   onChoose: (file: File) => void;
   onRemove: () => void;
 }) {
+  const m = useMessages().liquidation.receipt;
   // One state at a glance: failed (red), uploading (blue), attached (green), none (grey).
   const state = failed ? "failed" : uploading ? "uploading" : attached ? "attached" : "none";
   const tone = {
@@ -35,7 +37,7 @@ export function ReceiptAttachment({
   return (
     <div className={cn("min-w-0 space-y-2 rounded-lg border-2 p-3", tone)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-medium">Receipt attachment</p>
+        <p className="text-sm font-medium">{m.title}</p>
         <span
           role="status"
           className={cn(
@@ -50,12 +52,12 @@ export function ReceiptAttachment({
           {state === "uploading" ? <Loader2 aria-hidden="true" className="size-3.5 animate-spin" /> : null}
           {state === "attached" ? <CircleCheck aria-hidden="true" className="size-3.5" /> : null}
           {state === "failed"
-            ? "Upload failed"
+            ? m.failed
             : state === "uploading"
-              ? "Uploading…"
+              ? m.uploading
               : state === "attached"
-                ? "Attached"
-                : "No file yet"}
+                ? m.attached
+                : m.none}
         </span>
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -64,7 +66,7 @@ export function ReceiptAttachment({
           className="relative inline-flex min-h-11 max-w-full cursor-pointer items-center gap-2 rounded-md border bg-background px-3 text-sm font-medium focus-within:ring-2 focus-within:ring-ring"
         >
           <Paperclip aria-hidden="true" className="size-4 shrink-0" />
-          {uploading ? "Uploading…" : failed ? "Try again" : attached ? "Replace file" : "Choose file"}
+          {uploading ? m.uploading : failed ? m.tryAgain : attached ? m.replace : m.choose}
           <input
             id={id}
             type="file"
@@ -87,19 +89,19 @@ export function ReceiptAttachment({
               render={<a href={url} target="_blank" rel="noreferrer" />}
             >
               <Eye />
-              View attachment
+              {m.view}
             </Button>
           ) : (
             <Button type="button" variant="outline" className="min-h-11" onClick={onView}>
               <Eye />
-              View attachment
+              {m.view}
             </Button>
           )
         ) : null}
         {attached && (
           <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
             <X />
-            Remove
+            {m.remove}
           </Button>
         )}
       </div>
@@ -111,10 +113,10 @@ export function ReceiptAttachment({
         aria-live="polite"
       >
         {failed
-          ? `${failed} Choose the file again.`
+          ? m.failedHint(failed)
           : attached
-            ? "The file is saved with this line."
-            : "JPEG, PNG, WebP, PDF, HEIC, or HEIF · up to 20 MB"}
+            ? m.savedHint
+            : m.types}
       </p>
     </div>
   );

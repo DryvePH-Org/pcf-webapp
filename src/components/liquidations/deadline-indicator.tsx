@@ -1,11 +1,12 @@
 import { Badge } from "@/components/ui/badge";
 import { formatDateTime } from "@/lib/dates";
+import { getMessages } from "@/i18n/server";
 
 function deadline(releasedAt: string) {
   const time = new Date(releasedAt).getTime() + 48 * 60 * 60 * 1000;
   return { value: new Date(time).toISOString(), overdue: time <= Date.now() };
 }
-export function LiquidationDeadline({
+export async function LiquidationDeadline({
   releasedAt,
   status,
 }: {
@@ -13,6 +14,7 @@ export function LiquidationDeadline({
   status?: string;
 }) {
   if (!releasedAt || status === "approved") return null;
+  const m = (await getMessages()).liquidation.deadline;
   const due = deadline(releasedAt);
   const submitted = status === "submitted";
   return (
@@ -23,13 +25,13 @@ export function LiquidationDeadline({
         }
       >
         {submitted
-          ? "Submitted for review"
+          ? m.submitted
           : due.overdue
-            ? "Liquidation overdue"
-            : "Liquidation due"}
+            ? m.overdue
+            : m.due}
       </Badge>
       <span className="text-muted-foreground">
-        Due {formatDateTime(due.value)} · 48 hours after cash release
+        {m.dueAt(formatDateTime(due.value))}
       </span>
     </div>
   );

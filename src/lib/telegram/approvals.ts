@@ -93,7 +93,7 @@ async function decide(kind: ApprovalKind, profileId: string, id: string, approve
   if (error) throw new Error(safeDbMessage(error));
 }
 
-// The marker on the sheet and the usual notices, exactly as after the website's buttons.
+// The replenishment's sheet tab and the usual notices, exactly as after the website's buttons.
 export async function afterApproverDecision(kind: ApprovalKind, id: string, profileId: string, approve: boolean) {
   try {
     if (kind === "replenishment") {
