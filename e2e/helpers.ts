@@ -1,4 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
+import type { Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 const PRODUCTION_REFS = ["ltkzkgkvxztjxwqtnklj", "zrnutmybqvmbzxvcdqza"];
@@ -64,8 +65,10 @@ export async function cookiesFor(role: Role, baseURL: string) {
     },
   );
   const email = testEmail(role);
-  const { error } = await client.auth.signInWithPassword({ email, password: DEV_PASSWORD });
+  const { data, error } = await client.auth.signInWithPassword({ email, password: DEV_PASSWORD });
   if (error) throw new Error(`Sign-in failed for ${role}: ${error.message}`);
+  // Someone without a language gets the "Choose your language" question over the page.
+  await adminClient().from("profiles").update({ language: "en" }).eq("id", data.user!.id).is("language", null);
   return [...jar].map(([name, value]) => ({ name, value, url: baseURL }));
 }
 
@@ -81,4 +84,22 @@ export async function cleanTestData() {
     .delete()
     .in("entity_type", ["replenishment_items", "cash_settlements", "liquidation_revisions", "liquidation_items", "liquidations", "vouchers", "budget_requests", "replenishments", "cash_counts"]);
   await admin.from("fund_counters").update({ last_no: 0 }).neq("fund_id", ANY_ID);
+}
+
+// Fills the budget request form up to the last look before sending.
+export async function fillBudgetRequest(page: Page, amount: string, purpose: string) {
+  await page.goto("/requests/new?mode=form");
+  await page.getByLabel("How much?").fill(amount);
+  await page.getByLabel("What is it for?").fill(purpose);
+  const funds = page.getByRole("group", { name: "Which fund?" });
+  const change = page.getByRole("button", { name: "Change" });
+  if (await change.isVisible()) {
+    await change.click();
+    await page.getByRole("dialog").getByRole("button", { name: /^Main Petty Cash/ }).click();
+  } else if (await funds.isVisible()) await funds.getByRole("button", { name: /^Main Petty Cash/ }).click();
+}
+
+export async function sendBudgetRequest(page: Page) {
+  await page.getByRole("button", { name: "Review request" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Send request" }).click();
 }

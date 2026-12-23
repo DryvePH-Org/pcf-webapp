@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { adminClient, assertSafeTarget, cleanTestData, cookiesFor } from "./helpers";
+import { adminClient, assertSafeTarget, cleanTestData, cookiesFor, fillBudgetRequest, sendBudgetRequest } from "./helpers";
 
 test.skip(
   process.env.E2E_AUTHENTICATED !== "true",
@@ -20,17 +20,10 @@ test.describe("double-clicks never save twice (desktop)", () => {
     const context = await browser.newContext();
     await context.addCookies(await cookiesFor("custodian", baseURL!));
     const page = await context.newPage();
-    await page.goto("/requests/new");
+    await fillBudgetRequest(page, "750", "E2E double click request");
 
-    await page.getByLabel(/^Budget needed/).fill("750");
-    await page.getByLabel(/^What is the budget for/).fill("E2E double click request");
-    const fund = page.getByRole("combobox", { name: /Fund/ });
-    if ((await fund.textContent())?.includes("Choose")) {
-      await fund.click();
-      await page.getByRole("option").nth(1).click();
-    }
-
-    const submit = page.getByRole("button", { name: "Submit budget request" });
+    await page.getByRole("button", { name: "Review request" }).click();
+    const submit = page.getByRole("dialog").getByRole("button", { name: /Send request|Sending/ });
     await submit.dblclick({ delay: 30 });
     await submit.click({ trial: false, force: true, timeout: 1000 }).catch(() => undefined);
 
@@ -71,22 +64,14 @@ test.describe("double-clicks never save twice (desktop)", () => {
     const context = await browser.newContext();
     await context.addCookies(await cookiesFor("approver", baseURL!));
     const page = await context.newPage();
-    await page.goto("/requests/new");
     const fillAndSend = async () => {
-      await page.getByLabel(/^Budget needed/).fill("333");
-      await page.getByLabel(/^What is the budget for/).fill("E2E repeat request");
-      const fund = page.getByRole("combobox", { name: /Fund/ });
-      if ((await fund.textContent())?.includes("Choose")) {
-        await fund.click();
-        await page.getByRole("option").nth(1).click();
-      }
-      await page.getByRole("button", { name: "Submit budget request" }).click();
+      await fillBudgetRequest(page, "333", "E2E repeat request");
+      await sendBudgetRequest(page);
     };
     await fillAndSend();
     await page.waitForURL(/\/requests\/[0-9a-f-]{36}$/);
 
     // Same person, same content, moments later (for example a second tab).
-    await page.goto("/requests/new");
     await fillAndSend();
     await expect(page.getByText(/already sent a moment ago/)).toBeVisible();
 

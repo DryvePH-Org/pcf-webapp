@@ -7,6 +7,7 @@ import { PcfLogo } from "@/components/layout/pcf-logo";
 import { ChewyPet } from "@/components/chewy/chewy-pet";
 import { PetProvider } from "@/components/chewy/pet-context";
 
+import { LanguagePrompt } from "@/components/layout/language-prompt";
 import { NotificationBell } from "@/components/layout/notification-bell";
 import { BottomTabBar } from "@/components/layout/bottom-tab-bar";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
@@ -17,13 +18,14 @@ import { mobileNavFor, navGroupsFor } from "@/lib/navigation";
 import type { NavIndicators } from "@/lib/nav-indicators";
 import type { Role } from "@/lib/permissions";
 import type { PetSettings } from "@/lib/pet";
+import type { Lang } from "@/i18n";
 
 export function AppShell({
   user,
   badges: pendingBadges,
   children,
 }: {
-  user: { full_name: string; role: Role; otherRole: Role | null; pet: PetSettings };
+  user: { full_name: string; role: Role; otherRole: Role | null; pet: PetSettings; language: Lang | null };
   // arrives after the page has started to show; empty until then
   badges?: Promise<NavIndicators>;
   children: React.ReactNode;
@@ -99,6 +101,7 @@ export function AppShell({
         </main>
       </div>
 
+      {user.language ? null : <LanguagePrompt />}
       <BottomTabBar primary={primary} overflow={overflow} badges={badges} />
     </div>
     </PetProvider>

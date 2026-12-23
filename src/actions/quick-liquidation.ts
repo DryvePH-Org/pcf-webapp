@@ -21,13 +21,15 @@ export type QuickReadResult =
   | { ok: true; read: QuickRead }
   // the reader asked us to wait; the browser waits this long and asks again
   | { ok: false; kind: "limit"; seconds: number }
-  // reading is paused after repeated failures, or not set up: the requester types it
+  // reading is paused after repeated failures, at its daily limit, or not set up: the requester types it
   | { ok: false; kind: "paused" }
   // this one photo could not be read
   | { ok: false; kind: "unreadable" }
   | { ok: false; kind: "denied"; error: string };
 
 const readInput = z.object({ liquidationId: z.uuid(), itemId: z.uuid(), path: z.string().max(300), retry: z.boolean().default(false) });
+// Longer than this is the daily limit, not the per-minute one: nobody should watch that count down.
+const LONGEST_WAIT_SECONDS = 120;
 const model = () => process.env.GROQ_RECEIPT_MODEL || "qwen/qwen3.8-27b";
 
 // Reads one receipt photo while the requester is still filling in Quick Liquidation. The result is kept in
@@ -71,7 +73,7 @@ export async function readQuickReceipt(input: z.input<typeof readInput>): Promis
     await noteReadWorked();
     return { ok: true, read: quickRead(result) };
   } catch (problem) {
-    if (problem instanceof RateLimitedError) return { ok: false, kind: "limit", seconds: problem.seconds };
+    if (problem instanceof RateLimitedError) return problem.seconds > LONGEST_WAIT_SECONDS ? { ok: false, kind: "paused" } : { ok: false, kind: "limit", seconds: problem.seconds };
     if (problem instanceof ReceiptUnreadableError) return { ok: false, kind: "unreadable" };
     await noteReadFailed(problem);
     return { ok: false, kind: (await readingPaused()) ? "paused" : "unreadable" };

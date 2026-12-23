@@ -1,6 +1,6 @@
 import { expect, test, type Browser } from "@playwright/test";
 
-import { adminClient, assertSafeTarget, cleanTestData, clientFor, cookiesFor, type Role } from "./helpers";
+import { adminClient, assertSafeTarget, cleanTestData, clientFor, cookiesFor, fillBudgetRequest, sendBudgetRequest, type Role } from "./helpers";
 
 test.skip(
   process.env.E2E_AUTHENTICATED !== "true",
@@ -33,15 +33,8 @@ test.describe("the notification bell (desktop)", () => {
 
   test("a request stores a notification for its reviewer", async ({ browser, baseURL }) => {
     const page = await pageAs(browser, "custodian", baseURL!);
-    await page.goto("/requests/new");
-    await page.getByLabel(/^Budget needed/).fill("400");
-    await page.getByLabel(/^What is the budget for/).fill(`E2E bell ${Date.now()}`);
-    const fund = page.getByRole("combobox", { name: /Fund/ });
-    if ((await fund.textContent())?.includes("Choose")) {
-      await fund.click();
-      await page.getByRole("option").nth(1).click();
-    }
-    await page.getByRole("button", { name: "Submit budget request" }).click();
+    await fillBudgetRequest(page, "400", `E2E bell ${Date.now()}`);
+    await sendBudgetRequest(page);
     await page.waitForURL(/\/requests\/[0-9a-f-]{36}$/);
     requestId = page.url().split("/").pop()!;
 

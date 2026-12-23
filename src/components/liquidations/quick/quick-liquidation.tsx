@@ -157,6 +157,7 @@ export function QuickLiquidation({
     if (running.current) return;
     running.current = true;
     let retry = retryFirst;
+    let dropped = 0;
     try {
       while (queue.current.length) {
         const id = queue.current[0];
@@ -169,8 +170,14 @@ export function QuickLiquidation({
         try {
           result = await readQuickReceipt({ liquidationId: initial.id, itemId: id, path: line.receipt_path, retry });
         } catch {
+          // The phone lost its connection for a moment: ask again before giving up on the photo.
+          if (++dropped <= 3) {
+            await sleep(dropped * 3000);
+            continue;
+          }
           result = { ok: false, kind: "unreadable" };
         }
+        dropped = 0;
         retry = false;
         if (result.ok) {
           const read = result.read;

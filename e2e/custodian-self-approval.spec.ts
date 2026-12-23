@@ -1,6 +1,6 @@
 import { expect, test, type Browser } from "@playwright/test";
 
-import { adminClient, assertSafeTarget, cleanTestData, clientFor, cookiesFor, type Role } from "./helpers";
+import { adminClient, assertSafeTarget, cleanTestData, clientFor, cookiesFor, fillBudgetRequest, sendBudgetRequest, type Role } from "./helpers";
 
 test.skip(
   process.env.E2E_AUTHENTICATED !== "true",
@@ -36,25 +36,19 @@ test.describe("a fund that lets the custodian approve her own request (desktop)"
 
   test("the custodian approves her own request and it is audited", async ({ browser, baseURL }) => {
     const page = await pageAs(browser, "custodian", baseURL!);
-    await page.goto("/requests/new");
-    await page.getByLabel(/^Budget needed/).fill("650");
-    await page.getByLabel(/^What is the budget for/).fill(`E2E self approval ${Date.now()}`);
-    const fund = page.getByRole("combobox", { name: /Fund/ });
-    if ((await fund.textContent())?.includes("Choose")) {
-      await fund.click();
-      await page.getByRole("option").nth(1).click();
-    }
+    await fillBudgetRequest(page, "650", `E2E self approval ${Date.now()}`);
     await expect(page.getByText(/lets you approve your own request/i)).toBeVisible();
-    await page.getByRole("button", { name: "Submit budget request" }).click();
+    await sendBudgetRequest(page);
     await page.waitForURL(/\/requests\/[0-9a-f-]{36}$/);
     requestId = page.url().split("/").pop()!;
 
     await expect(page.getByText("This request needs your review")).toBeVisible();
-    await page.getByRole("button", { name: "Approve request" }).click();
+    await page.getByRole("button", { name: "Approve and release cash" }).click();
     await page.getByRole("dialog").getByRole("button", { name: /^Approve/ }).click();
-    await expect(page.getByText(/Approved\. Next: create the voucher/)).toBeVisible();
+    // one tap: the voucher is made by itself and opens
+    await page.waitForURL(/\/vouchers\/[0-9a-f-]{36}/);
+    await page.goto(`/requests/${requestId}`);
     await expect(page.getByText(/self-approved/i).first()).toBeVisible();
-    await expect(page.getByRole("button", { name: "Create linked voucher" })).toBeVisible();
 
     const { data } = await adminClient()
       .from("audit_log")

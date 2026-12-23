@@ -1,13 +1,14 @@
 import { OutstandingLiquidationNotice } from "@/components/liquidations/outstanding-notice";
 import { PageHeader } from "@/components/layout/page-header";
-import { RequestForm } from "@/components/requests/request-form";
+import { RequestFlow } from "@/components/requests/request-flow";
 import { requireUser } from "@/lib/auth";
 import { getMessages } from "@/i18n/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { pastRequests, readRequestMode } from "@/lib/request-mode";
 import type { WorkflowDatabase } from "@/lib/workflow";
 import { createClient } from "@/lib/supabase/server";
 
-export default async function NewRequestPage() {
+export default async function NewRequestPage({ searchParams }: { searchParams: Promise<{ mode?: string }> }) {
   const user = await requireUser("/requests/new");
   const m = (await getMessages()).requests.newPage;
   const supabase = await createClient();
@@ -30,18 +31,25 @@ export default async function NewRequestPage() {
       .filter((route) => route.i_am_custodian && route.approver_names.length && !selfApprovalFunds.includes(route.fund_id))
       .map((route) => [route.fund_id, route.approver_names]),
   );
+  // Their own latest requests, to ask again in one tap and to start on the fund they used last.
+  const latest = await supabase
+    .from("budget_requests")
+    .select("fund_id, amount, purpose")
+    .eq("requester_id", user.id)
+    .not("status", "in", "(rejected,cancelled)")
+    .order("created_at", { ascending: false })
+    .limit(15);
+  const past = pastRequests(latest.data ?? [], data.map((fund) => fund.id));
+  const mode = readRequestMode((await searchParams).mode);
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={m.title}
-        description={m.description}
-      />
+    <div className="mx-auto max-w-xl space-y-5">
+      <PageHeader title={m.title} />
       {blocked.data ? (
         <OutstandingLiquidationNotice />
       ) : data.length ? (
         <>
           <OutstandingLiquidationNotice />
-          <RequestForm funds={data} name={user.full_name} approverRoutes={approverRoutes} selfApprovalFunds={selfApprovalFunds} />
+          <RequestFlow initialMode={mode} past={past} funds={data} name={user.full_name} approverRoutes={approverRoutes} selfApprovalFunds={selfApprovalFunds} />
         </>
       ) : (
         <p className="rounded-xl border p-6 text-muted-foreground">

@@ -7,8 +7,9 @@ import { MoneyText } from "@/components/shared/money-text";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { Files, Plus } from "lucide-react";
+import { Files } from "lucide-react";
 import Link from "next/link";
+import { RequestBudgetButton } from "@/components/requests/request-budget-button";
 import { PageHeader } from "@/components/layout/page-header";
 import { CsvExportButton } from "@/components/shared/csv-export-button";
 import { Button } from "@/components/ui/button";
@@ -35,7 +36,10 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
   let query = supabase.from("budget_requests").select("*", { count: "exact" }).order("created_at", { ascending: false }).order("id");
   if (status) query = query.eq("status", status);
   if (mine) query = query.eq("requester_id", user.id);
-  const { data, error, count } = await query.range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
+  const [{ data, error, count }, block] = await Promise.all([
+    query.range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1),
+    supabase.rpc("my_request_block"),
+  ]);
   if (error) throw new Error(error.message);
   const stage = loadStageLabels(supabase, "request", data.map(r => r.id), msgs.common.trail);
   function href(next: number) {
@@ -59,10 +63,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
               header={["Request", "Name", "Fund", "Budget", "Purpose", "Status", "Submitted", "Review note"]}
               rows={data.map(r => [r.request_no, r.requester_name, r.fund_name, r.amount, r.purpose, requestStatusLabel(r.status), r.created_at, r.review_note ?? ""])}
             />
-            <Button nativeButton={false} render={<Link href="/requests/new" />}>
-              <Plus />
-              {m.requestBudget}
-            </Button>
+            <RequestBudgetButton label={m.requestBudget} blocked={Boolean(block.data)} />
           </>
         }
       />

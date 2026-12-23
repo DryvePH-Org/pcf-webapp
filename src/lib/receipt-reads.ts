@@ -11,6 +11,7 @@ import type { WorkflowDatabase } from "@/lib/workflow";
 // limit the second key (GROQ_API_KEY_2) is used; when both are, the photo waits and is tried again later. Nothing
 // here can fail a submission: a photo that cannot be read is typed by the custodian, as before.
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const db = () => createAdminClient() as unknown as SupabaseClient<WorkflowDatabase>;
 const MAX_ATTEMPTS = 3;
 // a read that failed for another reason (the service was down, a timeout) waits this long before the next try
@@ -36,19 +37,33 @@ export function afterFailure(attempts: number, error: unknown, now: Date): { sta
   return { status: "pending", notBefore: new Date(now.getTime() + RETRY_MINUTES * 60_000), error: message, attempts };
 }
 
-export async function readWithKeys(picture: Blob, tags: string[]) {
+// Tries every key, whatever the first one's problem is (a limit, an error, a key that stopped working), and once more
+// after a short pause when the service only had a hiccup. No new try starts after 45 seconds, so an answer always
+// comes back before the connection itself would be cut (100 seconds).
+export async function readWithKeys(picture: Blob, tags: string[], pauseMs = 3000) {
   const keys = readerKeys();
   if (!keys.length) throw new Error("Receipt reading is not configured.");
+  const began = Date.now();
   let limited: RateLimitedError | null = null;
-  for (const key of keys) {
-    try {
-      return await extractPhilippineReceipt(picture, tags, { key, waitOnLimit: false });
-    } catch (error) {
-      if (!(error instanceof RateLimitedError)) throw error;
-      limited = limited && limited.seconds < error.seconds ? limited : error;
+  let broken: unknown = null;
+  for (let round = 0; round < 2; round++) {
+    limited = null;
+    for (const key of keys) {
+      if (Date.now() - began > 45_000) break;
+      try {
+        return await extractPhilippineReceipt(picture, tags, { key, waitOnLimit: false });
+      } catch (error) {
+        // the service works; it is this photo
+        if (error instanceof ReceiptUnreadableError) throw error;
+        if (error instanceof RateLimitedError) limited = limited && limited.seconds < error.seconds ? limited : error;
+        else broken = error;
+      }
     }
+    // a key that is only at its limit will work after the wait, so that is what the caller is told
+    if (limited || Date.now() - began > 20_000) break;
+    if (round === 0) await sleep(pauseMs);
   }
-  throw limited ?? new RateLimitedError(30);
+  throw limited ?? broken ?? new RateLimitedError(30);
 }
 
 // Reads one queued photo. Returns false when nothing was waiting.
@@ -83,7 +98,6 @@ export async function readNextReceipt(now = () => new Date()): Promise<boolean> 
 // each submission call it again. Calling it while it runs does nothing.
 let draining: Promise<number> | null = null;
 let lastRead = 0;
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function kickReceiptReads(budgetMs = 55_000): Promise<number> {
   if (!readerKeys().length) return Promise.resolve(0);

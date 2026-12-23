@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { extractBudgetRequest, fundNamed, guessAmount } from "@/lib/voice/extract-request";
-import { transcribeAudio, transcriptionConfigured } from "@/lib/voice/transcribe";
+import { transcribeAudio, transcriptionConfigured, UnclearRecordingError, VoiceBusyError, clearVoiceBusy, voiceBusySeconds } from "@/lib/voice/transcribe";
 
 describe("reading an amount from what was said or typed", () => {
   it.each([
@@ -126,5 +126,64 @@ describe("speech to text", () => {
     const logged = JSON.stringify(vi.mocked(console.error).mock.calls);
     expect(logged).not.toContain("secret-eleven");
     expect(logged).not.toContain("secret-groq");
+  });
+
+  it("tells a silent recording apart from a service that is down", async () => {
+    vi.stubEnv("ELEVENLABS_API_KEY", "");
+    vi.stubEnv("GROQ_API_KEY", "k");
+    reply({ "groq.test": () => json({ text: " " }) });
+    await expect(transcribeAudio(new Blob(["x"]), "a.webm")).rejects.toBeInstanceOf(UnclearRecordingError);
+    reply({ "groq.test": () => json({}, 503) });
+    await expect(transcribeAudio(new Blob(["x"]), "a.webm")).rejects.not.toBeInstanceOf(UnclearRecordingError);
+  });
+
+  it("uses the other key at a limit, and says busy (not broken) when both are", async () => {
+    clearVoiceBusy();
+    vi.stubEnv("ELEVENLABS_API_KEY", "");
+    vi.stubEnv("GROQ_API_KEY", "one");
+    vi.stubEnv("GROQ_API_KEY_2", "two");
+    const limited = () => new Response("{}", { status: 429, headers: { "retry-after": "7200" } });
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => (String((init.headers as Record<string, string>).Authorization).endsWith("two") ? limited() : json({ text: "800 gas" }))));
+    expect(await transcribeAudio(new Blob(["x"]), "a.webm")).toBe("800 gas");
+    expect(voiceBusySeconds()).toBe(0);
+
+    const all = vi.fn(async () => limited());
+    vi.stubGlobal("fetch", all);
+    await expect(transcribeAudio(new Blob(["x"]), "a.webm")).rejects.toBeInstanceOf(VoiceBusyError);
+    // both speech models with both keys were tried
+    expect(all).toHaveBeenCalledTimes(4);
+    // a daily limit is tried again after five minutes, and until then the service is left alone
+    expect(voiceBusySeconds()).toBeGreaterThan(290);
+    expect(voiceBusySeconds()).toBeLessThanOrEqual(300);
+    await expect(transcribeAudio(new Blob(["x"]), "a.webm")).rejects.toBeInstanceOf(VoiceBusyError);
+    expect(all).toHaveBeenCalledTimes(4);
+    clearVoiceBusy();
+  });
+
+  it("still fills the request from the words when the language model is at its limit", async () => {
+    vi.stubEnv("GROQ_API_KEY", "one");
+    vi.stubEnv("GROQ_API_KEY_2", "two");
+    const all = vi.fn(async () => new Response("{}", { status: 429 }));
+    vi.stubGlobal("fetch", all);
+    expect(await extractBudgetRequest("800 para sa gasolina sa DRYVE", [{ id: "d", name: "DRYVE PCF" }])).toEqual({ amount: "800.00", purpose: "800 para sa gasolina sa DRYVE", fund_id: "d" });
+    expect(all).toHaveBeenCalledTimes(4);
+  });
+
+  it("waits out a short limit and tries once more instead of giving up", async () => {
+    clearVoiceBusy();
+    vi.stubEnv("ELEVENLABS_API_KEY", "");
+    vi.stubEnv("GROQ_API_KEY", "one");
+    vi.stubEnv("GROQ_API_KEY_2", "");
+    let calls = 0;
+    vi.stubGlobal("fetch", vi.fn(async () => (++calls <= 2 ? new Response("{}", { status: 429, headers: { "retry-after": "1" } }) : json({ text: "800 gas" }))));
+    expect(await transcribeAudio(new Blob(["x"]), "a.webm")).toBe("800 gas");
+  });
+
+  it("uses the backup speech model when the first one is down", async () => {
+    vi.stubEnv("ELEVENLABS_API_KEY", "");
+    vi.stubEnv("GROQ_API_KEY", "one");
+    vi.stubEnv("GROQ_API_KEY_2", "");
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => ((init.body as FormData).get("model") === "whisper-large-v3" ? json({ text: "800 gas" }) : json({}, 503))));
+    expect(await transcribeAudio(new Blob(["x"]), "a.webm")).toBe("800 gas");
   });
 });

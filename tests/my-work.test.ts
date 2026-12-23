@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MyWork } from "@/components/dashboard/my-work";
 const { responses } = vi.hoisted(() => ({ responses: [] as { data: []; error: {message:string} | null; count?: number }[] }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => undefined }) }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ from: () => {
   const result = responses.shift() ?? { data: [], error: null, count: 0 };
   const chain: Record<string, unknown> = {};

@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { ArrowRight, CircleCheck, Plus } from "lucide-react";
+import { ArrowRight, CircleCheck } from "lucide-react";
 
+import { RequestBudgetButton } from "@/components/requests/request-budget-button";
 import { LiquidationStatusPill, RequestStatusPill } from "@/components/shared/flow-status-pills";
 import { MoneyText } from "@/components/shared/money-text";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -116,7 +117,7 @@ export async function MyWork({ userId, role, approvalCount = 0, replenishmentCou
         ) : null}
 
         <div className="flex flex-wrap gap-2">
-          <Button nativeButton={false} render={<Link href="/requests/new" />}><Plus />{m.requestBudget}</Button>
+          <RequestBudgetButton label={m.requestBudget} />
           <Button variant="outline" nativeButton={false} render={<Link href="/requests?mine=1" />}>{m.myRequests}</Button>
           <Button variant="outline" nativeButton={false} render={<Link href="/liquidations" />}>{m.liquidations}</Button>
         </div>

@@ -6,11 +6,10 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { createLiquidation, createLiquidationFor } from "@/actions/liquidations";
 import { setEntryMode } from "@/actions/quick-liquidation";
+import { ChoiceCard } from "@/components/shared/choice-card";
 import { ResponsiveDialog } from "@/components/shared/responsive-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n/client";
-import { cn } from "@/lib/utils";
 
 type Mode = "quick" | "normal";
 
@@ -49,22 +48,7 @@ export function CreateLiquidationButton({ voucherId, fullWidth = false, forName,
     <ResponsiveDialog open={choosing} onOpenChange={(open) => !pending && setChoosing(open)} title={m.chooseTitle}>
       <div className="grid gap-3">
         {options.map(({ mode, name, hint, Icon }) => (
-          <button
-            key={mode}
-            type="button"
-            disabled={pending}
-            onClick={() => void start(mode)}
-            className={cn(
-              "flex items-start gap-3 rounded-xl border p-4 text-left transition-colors hover:bg-muted/60 disabled:opacity-60",
-              lastMode === mode && "border-primary ring-2 ring-primary/20",
-            )}
-          >
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"><Icon className="size-5" /></span>
-            <span className="min-w-0 flex-1">
-              <span className="flex flex-wrap items-center gap-2 font-semibold">{name}{lastMode === mode ? <Badge variant="secondary">{m.lastUsed}</Badge> : null}</span>
-              <span className="mt-0.5 block text-sm text-muted-foreground">{hint}</span>
-            </span>
-          </button>
+          <ChoiceCard key={mode} icon={<Icon />} name={name} hint={hint} badge={lastMode === mode ? m.lastUsed : undefined} marked={lastMode === mode} disabled={pending} onClick={() => void start(mode)} />
         ))}
         {pending ? <p className="text-center text-sm text-muted-foreground" role="status">{m.opening}</p> : null}
       </div>

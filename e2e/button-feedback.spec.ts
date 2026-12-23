@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { adminClient, assertSafeTarget, cleanTestData, clientFor, cookiesFor } from "./helpers";
+import { adminClient, assertSafeTarget, cleanTestData, clientFor, cookiesFor, fillBudgetRequest, sendBudgetRequest } from "./helpers";
 
 test.skip(
   process.env.E2E_AUTHENTICATED !== "true",
@@ -21,23 +21,15 @@ test.describe("buttons show they are working right after the click (desktop)", (
     await context.addCookies(await cookiesFor("custodian", baseURL!));
     const page = await context.newPage();
     // A slow server: hold the form's request for 3 seconds so the "working" state is visible.
-    await page.route("**/requests/new", async (route) => {
+    await page.route("**/requests/new**", async (route) => {
       if (route.request().method() === "POST") await new Promise((resolve) => setTimeout(resolve, 3000));
       await route.continue();
     });
-    await page.goto("/requests/new");
-    await page.getByLabel(/^Budget needed/).fill("300");
-    await page.getByLabel(/^What is the budget for/).fill(`E2E feedback ${Date.now()}`);
-    const fund = page.getByRole("combobox", { name: /Fund/ });
-    if ((await fund.textContent())?.includes("Choose")) {
-      await fund.click();
-      await page.getByRole("option").nth(1).click();
-    }
-    const button = page.getByRole("button", { name: /Submit budget request|Submitting/ });
-    await button.click();
+    await fillBudgetRequest(page, "300", `E2E feedback ${Date.now()}`);
+    await sendBudgetRequest(page);
     // Within a fraction of a second, not after the server answers.
-    await expect(page.getByRole("button", { name: /Submitting/ })).toBeVisible({ timeout: 800 });
-    await expect(page.getByRole("button", { name: /Submitting/ })).toBeDisabled();
+    await expect(page.getByRole("button", { name: /Sending/ })).toBeVisible({ timeout: 800 });
+    await expect(page.getByRole("button", { name: /Sending/ })).toBeDisabled();
     await page.waitForURL(/\/requests\/[0-9a-f-]{36}$/, { timeout: 15000 });
     const { data } = await adminClient().from("budget_requests").select("id");
     expect(data).toHaveLength(1);
@@ -95,10 +87,10 @@ test.describe("buttons show they are working right after the click (desktop)", (
       await route.continue();
     });
     await page.goto(`/requests/${request.data}`);
-    await page.getByRole("button", { name: "Approve request" }).click();
+    await page.getByRole("button", { name: "Approve and release cash" }).click();
     await page.getByRole("dialog").getByRole("button", { name: /^Approve/ }).click();
     await expect(page.getByRole("dialog").getByRole("button", { name: /Working/ })).toBeVisible({ timeout: 800 });
     await expect(page.getByRole("dialog").getByRole("button", { name: /Working/ })).toBeDisabled();
-    await expect(page.getByText(/Approved\. Next: create the voucher/)).toBeVisible({ timeout: 15000 });
+    await page.waitForURL(/\/vouchers\/[0-9a-f-]{36}/, { timeout: 15000 });
   });
 });
