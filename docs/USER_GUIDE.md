@@ -439,18 +439,22 @@ can be higher than the report. The same box is printed on the paper copy.
 
 ## The summary of accounts per replenishment
 
-Every fund keeps one Google Sheet tab. Where the summary has been set up, there is a **SUMMARY FOR:** box above **SUMMARY OF ACCOUNTS**. Pick there
-what the summary adds up:
+Every fund keeps one Google Sheet tab, and the SUMMARY OF ACCOUNTS in the sheet adds up that whole tab. The app shows
+the same summary for a part of it: open **Replenishments**, then **Summary of accounts**, choose the fund if you see
+more than one, and pick:
 
-- **CURRENT FUND**: the expenses after the last green marker, so what is not replenished yet.
-- **#15** (or another number): the expenses replenishment #15 paid back. The line under the box says whether the
-  total matches the amount of the green marker.
-- **WHOLE TAB**: every expense in the tab, as before.
+- **Current fund**: the expenses after the last green marker, so what is not replenished yet.
+- **#15** (or another number): the expenses replenishment #15 paid back, and whether their total is the same as the
+  amount of its green marker.
+- **Whole tab**: every expense in the tab.
 
-The list grows by itself when a new green marker is written. The choice is shared: everyone who has the sheet open
-sees the same one, so put it back to CURRENT FUND when you are done. The summary at the bottom of the tab follows
-the same choice. TOTAL IN, TOTAL OUT and BALANCE always cover the whole tab. Do not edit the hidden columns AA to AC;
-they find the markers. Grokbot is not used for any of this.
+Custodians see their own fund; Accounting and administrators see every fund. The choice is only yours: nobody else's
+screen changes, and nothing is written in the Google Sheet. **Print** and **Export CSV** give the summary on screen. A
+replenishment's own page has a **Summary of accounts** button once its green marker has a number.
+
+The figures come from the app's last read of the sheet, and the page says when that was. The sheet is read after every
+approved liquidation and replenishment; Accounting and administrators can press **Read the sheet now** after a hand
+correction. Replenishments of older tabs are not listed.
 
 ## The replenishment timeline and the cash handover
 

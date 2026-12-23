@@ -1,6 +1,9 @@
 import type { LedgerSummary } from './ledger-summary';
 import type { Database, Json } from '@/lib/database.types';
-export type SheetTab = { sheetId: number; title: string; index?: number; expenseTags?:string[]; ledger?:LedgerSummary|null; gridProperties: { rowCount: number; columnCount: number } };
+// A green replenishment marker: its number, its row in the sheet and the amount in the IN column.
+export type SheetMarker = { number: number; row: number; amount: number };
+// `markers` is missing when the sheet was last read before the app kept them.
+export type SheetTab = { sheetId: number; title: string; index?: number; expenseTags?:string[]; ledger?:LedgerSummary|null; replenishmentNumber?:number; markers?:SheetMarker[]; gridProperties: { rowCount: number; columnCount: number } };
 export type Workbook = { id: string; audit_id:string; name: string; spreadsheet_id: string; custodian_id: string | null; fund_id: string | null; active_sheet_id: number | null; config_version: number; catalog: Json; last_synced_at: string | null; refresh_until: string | null; refresh_token:string|null; sync_error: string | null; enabled: boolean };
 export type SheetExpense = { book_id: string; sheet_id: number; source_row: number; sheet_name: string; expense_date: string | null; voucher: string; category: string; particulars: string; person: string; supplier: string; plate: string; receipt_number: string; company: string; amount: number; tin?:string; address?:string };
 type Table<T> = { Row: T; Insert: T; Update: Partial<T>; Relationships: [] };

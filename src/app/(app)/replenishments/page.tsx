@@ -169,7 +169,7 @@ export default async function ReplenishmentsPage({ searchParams }: { searchParam
         title="Replenishments"
         description="Replenish approved, settled expenses. Accounting confirms when cash has actually been received."
         actions={
-          <><CsvExportButton filename={`replenishments-page-${page}.csv`} label="Export this page" header={["Request", "Fund", "Total expenses", "Status", "Vouchers"]} rows={rows.map(r => [r.request_no, r.fund_name, r.total, r.status, r.voucher_count])} />{canPerform(user.role, "replenishment.create") ? <NewReplenishmentButton funds={fundOptions} /> : null}</>
+          <><Button variant="outline" size="sm" nativeButton={false} render={<Link href="/replenishments/summary" />}>Summary of accounts</Button><CsvExportButton filename={`replenishments-page-${page}.csv`} label="Export this page" header={["Request", "Fund", "Total expenses", "Status", "Vouchers"]} rows={rows.map(r => [r.request_no, r.fund_name, r.total, r.status, r.voucher_count])} />{canPerform(user.role, "replenishment.create") ? <NewReplenishmentButton funds={fundOptions} /> : null}</>
         }
       />
 

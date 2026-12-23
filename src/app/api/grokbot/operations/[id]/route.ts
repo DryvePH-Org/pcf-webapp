@@ -16,7 +16,7 @@ import type { WorkflowDatabase } from "@/lib/workflow";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { parseExpenseRows } from "@/lib/sheets/parser";
 import { ledgerProblem, summarizeLedger } from "@/lib/sheets/ledger-summary";
-import { latestReplenishmentNumber, sheetExpenseTags } from "@/lib/sheets/grid";
+import { latestReplenishmentNumber, replenishmentMarkers, sheetExpenseTags } from "@/lib/sheets/grid";
 
 // A financial report is small. A read of the whole ledger grows with the sheet (about 1,200 bytes a row), so it gets room
 // for the 1,000 rows a snapshot may have. The routines name this limit too; the proxy allows 8 MB.
@@ -244,6 +244,7 @@ export async function POST(
           expenseTags: sheetExpenseTags(grid),
           ledger: summary,
           replenishmentNumber: latestReplenishmentNumber(grid, target.layout.markerAmountColumn),
+          markers: replenishmentMarkers(grid, target.layout.markerAmountColumn),
         };
         const saved = await (auth.db as unknown as SupabaseClient<WorkflowDatabase>).rpc("apply_grokbot_book_snapshot", {
           p_book: target.book,

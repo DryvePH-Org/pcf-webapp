@@ -21,5 +21,6 @@ export async function readSheetNow(book: string): Promise<ActionResult> {
     return actionError(error instanceof Error ? error.message : "Could not ask Grokbot to read the sheet.");
   }
   revalidatePath("/accounting");
+  revalidatePath("/replenishments/summary");
   return { ok: true };
 }

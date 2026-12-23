@@ -274,6 +274,11 @@ export default async function ReplenishmentDetailPage({
           actions={
             <>
               <ReplenishmentStatusBadge status={status} />
+              {keepsSheet && stages.marker_number ? (
+                <Button variant="outline" nativeButton={false} render={<Link href={`/replenishments/summary?fund=${replenishment.fund_id}&for=${stages.marker_number}`} />}>
+                  Summary of accounts
+                </Button>
+              ) : null}
               <PrintButton />
               <CsvExportButton filename={`${replenishment.request_no}.csv`} header={["PCV", "Payee", "Advance", "Actual expenses", "Liquidation"]} rows={vouchers.map(v => [v.pcv_number, v.payee, v.advance_amount, v.amount, v.liquidation_id ? "Approved and settled" : "Legacy record"])} />
               <Button

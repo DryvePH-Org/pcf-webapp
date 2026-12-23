@@ -96,12 +96,14 @@ export function WorkbookOverview({
             Balances from each fund&apos;s sheet tab, as of its last read.
           </p>
         </div>
-        <Link
-          className="tap-link text-sm underline underline-offset-4 print:hidden"
-          href="/accounting/workbooks"
-        >
-          Manage assignments
-        </Link>
+        <div className="flex flex-wrap gap-x-4 gap-y-1 print:hidden">
+          <Link className="tap-link text-sm underline underline-offset-4" href="/replenishments/summary">
+            Summary of accounts
+          </Link>
+          <Link className="tap-link text-sm underline underline-offset-4" href="/accounting/workbooks">
+            Manage assignments
+          </Link>
+        </div>
       </div>
       <ResponsiveList
         rows={rows}

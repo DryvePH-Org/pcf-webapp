@@ -1,4 +1,4 @@
-import type { Cell } from "./types";
+import type { Cell, SheetMarker } from "./types";
 const text = (cell?: Cell) =>
   String(cell?.userEnteredValue?.stringValue ?? cell?.formattedValue ?? "")
     .trim()
@@ -59,23 +59,34 @@ export function sheetExpenseTags(grid: Cell[][]): string[] {
   return [...tags].sort();
 }
 
-/** The greatest "REPLENISHMENT #NN" marker on the tab. Buying writes "PCF REPLENISHMENT #01" in
- * column F; DRYVE writes "REPLENISHMENT #14" in column B (and its funding row already says #13),
- * so every one of the leading label columns is checked. When `amountColumn` (0-based, the IN column)
- * is given, a label only counts once its row holds an amount there: staff sometimes type the next
- * "REPLENISHMENT #13" row in advance, and an unfunded placeholder must not move the numbering. */
-export function latestReplenishmentNumber(grid: Cell[][], amountColumn?: number): number {
-  let latest = 0;
-  for (const row of grid) {
-    if (amountColumn !== undefined) {
-      const amount = row[amountColumn];
-      if (typeof (amount?.effectiveValue?.numberValue ?? amount?.userEnteredValue?.numberValue) !== "number") continue;
-    }
-    for (const cell of row.slice(0, 6)) {
-      const label = String(cell?.userEnteredValue?.stringValue ?? cell?.formattedValue ?? "").trim();
-      const match = label.match(/^(?:PCF )?REPLENISHMENT #(\d+)(?:\s|$)/i);
-      if (match) latest = Math.max(latest, Number(match[1]));
-    }
+/** The number in a "REPLENISHMENT #NN" label. Buying writes "PCF REPLENISHMENT #01" in column F; DRYVE writes
+ * "REPLENISHMENT #14" in column B, so every one of the leading label columns is checked. */
+function markerNumber(row: Cell[]): number | null {
+  let found: number | null = null;
+  for (const cell of row.slice(0, 6)) {
+    const label = String(cell?.userEnteredValue?.stringValue ?? cell?.formattedValue ?? "").trim();
+    const match = label.match(/^(?:PCF )?REPLENISHMENT #(\d+)(?:\s|$)/i);
+    if (match) found = Math.max(found ?? 0, Number(match[1]));
   }
-  return latest;
+  return found;
+}
+const amountIn = (row: Cell[], column: number) =>
+  row[column]?.effectiveValue?.numberValue ?? row[column]?.userEnteredValue?.numberValue;
+
+/** The green markers of the tab from top to bottom: number, sheet row (1-based) and the amount in the IN column.
+ * A label only counts once its row holds an amount: staff sometimes type the next "REPLENISHMENT #13" row in advance. */
+export function replenishmentMarkers(grid: Cell[][], amountColumn: number): SheetMarker[] {
+  return grid.flatMap((row, index) => {
+    const number = markerNumber(row), amount = amountIn(row, amountColumn);
+    return number === null || typeof amount !== "number" ? [] : [{ number, row: index + 1, amount: Math.round(amount * 100) / 100 }];
+  });
+}
+
+/** The greatest marker on the tab. When `amountColumn` (0-based, the IN column) is given, an unfunded placeholder does
+ * not move the numbering. */
+export function latestReplenishmentNumber(grid: Cell[][], amountColumn?: number): number {
+  return grid.reduce(
+    (latest, row) => (amountColumn !== undefined && typeof amountIn(row, amountColumn) !== "number" ? latest : Math.max(latest, markerNumber(row) ?? 0)),
+    0,
+  );
 }
