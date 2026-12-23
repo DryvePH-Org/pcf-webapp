@@ -149,3 +149,9 @@ describe("English and Tagalog", () => {
     expect(messagesFor("en").quick.next).toBe("Next");
   });
 });
+
+it("a read that arrives after the photo was typed and saved changes nothing", () => {
+  const typed = { ...newPhotoLine("a", "p.jpg", ""), particulars: "Diesel", amount: "500.00", date: "2026-12-20", reading: false, checked: true };
+  const [line] = applyRead([typed], "a", { particulars: "Gas", amount: "900.00", expense_date: "2026-12-01", plate: "ABC 123", unsure: { amount: true, date: true, particulars: false }, notReceipt: true, same: "x" });
+  expect(line).toEqual({ ...typed, same: "x" });
+});

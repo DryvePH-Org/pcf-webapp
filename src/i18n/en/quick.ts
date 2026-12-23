@@ -87,7 +87,9 @@ export const quick = {
   tryAgain: "Try again",
   stillDown: "Still down. Type them for now.",
   readingBack: "Reading works again.",
-  waitLimit: (seconds: number) => `Waiting ${seconds}s for the reader…`,
+  waitLimit: (seconds: number) => `Reading in ${seconds}s, or type it now`,
+  stillReadingTitle: "Still being read",
+  stillReadingBody: "Wait for it, or type it now and save.",
 
   noReceiptTitle: "Cost with no receipt",
   aboutPlaceholder: "e.g. Tricycle to site",

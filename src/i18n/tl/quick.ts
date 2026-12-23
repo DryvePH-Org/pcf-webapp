@@ -88,7 +88,9 @@ export const quick: PartialMessages<typeof en> = {
   tryAgain: "Subukan ulit",
   stillDown: "Down pa rin. I-type muna.",
   readingBack: "Gumagana na ulit ang pagbasa.",
-  waitLimit: (seconds: number) => `Naghihintay ng ${seconds}s sa pagbasa…`,
+  waitLimit: (seconds: number) => `Babasahin sa ${seconds}s, o i-type na`,
+  stillReadingTitle: "Binabasa pa",
+  stillReadingBody: "Hintayin, o i-type na at i-save.",
 
   noReceiptTitle: "Gastos na walang resibo",
   aboutPlaceholder: "hal. Tricycle papunta sa site",

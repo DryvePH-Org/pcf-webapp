@@ -94,6 +94,7 @@ export function CostDialog({
               </div>
             </Callout>
           ) : null}
+          {!line.checked && line.reading ? <Callout tone="info" title={m.stillReadingTitle}>{m.stillReadingBody}</Callout> : null}
           {!line.checked && line.unread === "blur" ? <Callout tone="warning" title={m.blurTitle}>{m.blurBody}</Callout> : null}
           {!line.checked && line.unread === "down" ? <Callout tone="warning" title={m.downTitle}>{m.blurBody}</Callout> : null}
           {!line.checked && line.notReceipt ? <Callout tone="warning" title={m.notReceipt} /> : null}
@@ -172,7 +173,7 @@ export function CostDialog({
           {line.checked ? (
             <Button variant="outline" onClick={onEdit}>{m.edit}</Button>
           ) : (
-            <Button onClick={onLooksRight} disabled={busy || line.reading}>✓ {line.unread ? m.save : m.tagOk}</Button>
+            <Button onClick={onLooksRight} disabled={busy}>✓ {line.unread || line.reading ? m.save : m.tagOk}</Button>
           )}
         </div>
       </DialogContent>

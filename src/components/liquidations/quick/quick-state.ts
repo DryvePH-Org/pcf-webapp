@@ -75,6 +75,8 @@ export function noReceiptLine(id: string, values: { amount: string; particulars:
 export function applyRead(lines: QuickLine[], id: string, read: QuickRead): QuickLine[] {
   return lines.map((line) => {
     if (line.id !== id) return line;
+    // typed and saved while it waited to be read: nothing of theirs changes, only the fingerprint is kept
+    if (!line.reading) return { ...line, same: read.same };
     const keep = (field: QuickField, value: string) => (line.typed.includes(field) || (line[field] ?? "").trim() ? line[field] : value);
     const filled: QuickLine = {
       ...line,

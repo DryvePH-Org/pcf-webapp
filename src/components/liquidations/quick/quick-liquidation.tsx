@@ -186,6 +186,8 @@ export function QuickLiquidation({
         } else if (result.kind === "limit") {
           // the reader asked us to wait: wait, then read the same photo
           for (let left = result.seconds; left > 0; left--) {
+            // everything still waiting was typed or removed meanwhile: nothing to wait for
+            if (!linesRef.current.some((item) => item.reading)) break;
             setWaiting(left);
             await sleep(1000);
           }
@@ -302,7 +304,7 @@ export function QuickLiquidation({
       toast.error(m.answerTwice);
       return;
     }
-    setLines((current) => current.map((item) => (item.id === id ? { ...item, checked: true, unread: null, unsure: { amount: false, date: false, particulars: false }, notReceipt: false } : item)));
+    setLines((current) => current.map((item) => (item.id === id ? { ...item, checked: true, reading: false, unread: null, unsure: { amount: false, date: false, particulars: false }, notReceipt: false } : item)));
     // straight on to the next one still to check
     const next = nextToCheck(linesRef.current, id);
     setViewing(next?.id ?? null);
@@ -328,7 +330,8 @@ export function QuickLiquidation({
     }
     const next = nextToCheck(linesRef.current);
     if (next) setViewing(next.id);
-    else if (readingCount) toast(m.reading(readingCount));
+    // only photos still waiting for the reader are left: they can be typed now instead
+    else if (readingCount) setViewing(linesRef.current.find((line) => line.reading)?.id ?? null);
     else openConfirm();
   }
   function openConfirm() {
