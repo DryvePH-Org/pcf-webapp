@@ -11,7 +11,6 @@ import {
   snapshotSchemaFor,
   validateFinancialResult,
 } from "@/lib/grokbot/results";
-import { targetOfOperation } from "@/lib/grokbot/tabs";
 import { targetEnvelope, targetForSpreadsheet } from "@/lib/grokbot/targets";
 import type { WorkflowDatabase } from "@/lib/workflow";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -25,8 +24,8 @@ const REPORT_LIMIT = 200_000;
 const SNAPSHOT_LIMIT = 2_000_000;
 
 // Each operation belongs to one sheet (and one bot); everything below follows from that sheet.
-function sheetOf(operation: { spreadsheet_id: string }) {
-  const target = targetForSpreadsheet(operation.spreadsheet_id);
+function targetOf(operation: { spreadsheet_id: string; sheet_id: number }) {
+  const target = targetForSpreadsheet(operation.spreadsheet_id, operation.sheet_id);
   if (!target) throw new Error("Operation has no configured Grokbot destination");
   return target;
 }
@@ -61,7 +60,7 @@ export async function GET(
   if (part === "routine") {
     const routine = await readFile(
       // The three allowed routine files are explicitly included in next.config.ts.
-      join(/* turbopackIgnore: true */ process.cwd(), sheetOf(auth.operation).routine),
+      join(/* turbopackIgnore: true */ process.cwd(), targetOf(auth.operation).routine),
       "utf8",
     );
     return new Response(routine, {
@@ -89,7 +88,7 @@ export async function GET(
             : auth.operation.kind === "workbook_refresh"
               ? "dry_run"
               : "production",
-        target: targetEnvelope(await targetOfOperation(auth.operation)),
+        target: targetEnvelope(targetOf(auth.operation)),
         payload,
         previous_report: auth.operation.report,
       },
@@ -214,7 +213,7 @@ export async function POST(
           { status: 422 },
         );
       if (auth.operation.kind === "workbook_refresh") {
-        const target = await targetOfOperation(auth.operation);
+        const target = targetOf(auth.operation);
         const snapshot = snapshotSchemaFor(target).safeParse(report.snapshot);
         if (
           !snapshot.success ||
@@ -302,20 +301,14 @@ export async function POST(
             refresh_until: null,
             sync_error: parsed.data.error ?? "Grokbot refresh needs review.",
           })
-          .eq("id", sheetOf(auth.operation).book)
+          .eq("id", targetOf(auth.operation).book)
           .eq("refresh_token", String(payload.refresh_token));
       }
       after(async () => {
         try {
           if (financial && parsed.data.status === "completed") {
-            const { book } = sheetOf(auth.operation);
-            // a replenishment approved while this one's tab was being opened goes next
-            if (auth.operation.kind === "replenishment_approved") {
-              const { continueSheetRollovers } = await import("@/lib/sheets/sync-rollover");
-              await continueSheetRollovers(book);
-            }
             const { refreshWorkbook } = await import("@/lib/sheets/refresh");
-            await refreshWorkbook(book, { onlyWhenIdle: true });
+            await refreshWorkbook(targetOf(auth.operation).book, { onlyWhenIdle: true });
           }
           await dispatchGrokbot();
         } catch {

@@ -110,7 +110,7 @@ export default async function AccountingPage({
   );
   const pending = await pendingQuery;
   if (pending.error)
-    throw new Error("Could not read the replenishment tabs.");
+    throw new Error("Could not read the replenishment markers.");
   const periodLabel =
     filters.date_status === "missing"
       ? "Entries without valid dates"
@@ -530,9 +530,9 @@ export default async function AccountingPage({
       {pending.data.length ? (
         <Card>
           <CardHeader>
-            <CardTitle>Replenishment tabs not ready yet</CardTitle>
+            <CardTitle>Replenishment markers not written yet</CardTitle>
             <CardDescription>
-              {pending.count} approved {pending.count === 1 ? "replenishment is" : "replenishments are"} waiting for a new tab in the Google Sheet. Until it is ready, new liquidations of the same fund wait.
+              {pending.count} approved {pending.count === 1 ? "replenishment is" : "replenishments are"} waiting for the green marker in the Google Sheet. Until it is written, new liquidations of the same fund wait.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">

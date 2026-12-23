@@ -14,14 +14,6 @@ const STATES: Record<EncodingState, { tone: Tone; label: string; icon: LucideIco
   attention: { tone: "danger", label: "Needs attention", icon: CircleAlert, text: "Grokbot stopped before writing. Nothing was changed on the sheet for this entry." },
 };
 
-// A replenishment has its own tab, so its card talks about the tab and not about rows.
-const TAB_STATES: Record<EncodingState, { label: string; text: string }> = {
-  waiting: { label: "Waiting for Grokbot", text: "Queued. Grokbot handles one job at a time, so the new tab opens when the job before it finishes." },
-  encoding: { label: "Grokbot is opening the tab", text: "New liquidations of this fund wait until the tab is ready. This page updates by itself." },
-  encoded: { label: "Tab is ready", text: "" },
-  attention: { label: "Needs attention", text: "Grokbot stopped before the tab was ready. New liquidations of this fund wait until it is. Read the reason, then retry." },
-};
-
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="min-w-0">
@@ -51,9 +43,8 @@ export function EncodingReport({
   kind: "liquidation" | "marker";
   children?: React.ReactNode;
 }) {
+  const meta = STATES[info.state];
   const { summary } = info;
-  // a finished job without a tab is a green marker from before replenishments had their own tab
-  const meta = kind === "marker" && (info.state !== "encoded" || summary.tab) ? { ...STATES[info.state], ...TAB_STATES[info.state] } : STATES[info.state];
   const rows = describeRows(summary.sheetRows);
   const link = sheetUrl && sheetUrl.startsWith("https://docs.google.com/spreadsheets/d/")
     ? `${sheetUrl}${summary.sheetRows[0] ? `&range=B${summary.sheetRows[0]}` : ""}`
@@ -76,9 +67,7 @@ export function EncodingReport({
         <>
           <p className="text-sm">
             {kind === "marker"
-              ? summary.tab
-                ? `Grokbot ${summary.tab === "opened" ? "opened the sheet tab" : "changed the sheet tab"} of replenishment${summary.replenishmentNumber ? ` #${summary.replenishmentNumber}` : ""}. It starts with the balance forwarded from the tab before it, then the replenished cash.`
-                : `Grokbot recorded the green marker${summary.replenishmentNumber ? ` PCF REPLENISHMENT #${String(summary.replenishmentNumber).padStart(2, "0")}` : ""} in the sheet.`
+              ? `Grokbot recorded the green marker${summary.replenishmentNumber ? ` PCF REPLENISHMENT #${String(summary.replenishmentNumber).padStart(2, "0")}` : ""} in the sheet.`
               : "Grokbot wrote this liquidation to the sheet and read it back to check."}
           </p>
           <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -95,7 +84,7 @@ export function EncodingReport({
           </dl>
           {link ? (
             <a className="inline-block text-sm font-medium underline underline-offset-4" href={link} target="_blank" rel="noreferrer">
-              {summary.tab ? "Open this tab in Google Sheets" : "Open the sheet at this entry"}
+              Open the sheet at this entry
             </a>
           ) : null}
         </>

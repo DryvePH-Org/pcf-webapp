@@ -59,7 +59,7 @@ describe("the sheet marker after a replenishment", () => {
     workbooks = [{ id: "buying", custodian_id: "someone-else" }];
     const { syncSheetRollover } = await import("@/lib/sheets/sync-rollover");
     await syncSheetRollover("replenishment-1");
-    expect(rpc).toHaveBeenCalledWith("queue_grokbot_replenishment", expect.objectContaining({ p_id: "replenishment-1", p_book: "buying", p_new_tab: true }));
+    expect(rpc).toHaveBeenCalledWith("queue_grokbot_replenishment", expect.objectContaining({ p_id: "replenishment-1", p_book: "buying" }));
   });
 
   it("prefers the preparer's own workbook when the fund has more than one", async () => {

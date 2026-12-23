@@ -34,10 +34,7 @@ export function ReplenishmentActions({
   replenishment,
   today,
   viewer,
-  opensSheetTab = false,
 }: {
-  // the fund writes to a Google Sheet, so the approver's approval opens the replenishment's own tab
-  opensSheetTab?: boolean;
   replenishment: {
     id: string;
     status: ReplenishmentStatus;
@@ -194,7 +191,7 @@ export function ReplenishmentActions({
           title="Approve this replenishment?"
           description={
             isApproverStage
-              ? `Authorize Accounting to hand the cash to the custodian. Cash changes only when Accounting confirms handover.${opensSheetTab ? " Grokbot also opens this replenishment's new tab in the Google Sheet; new expenses go there." : ""}`
+              ? "Authorize Accounting to hand the cash to the custodian. Cash changes only when Accounting confirms handover."
               : "Send the reviewed request and vouchers to an independent Approver. Every replenishment requires this approval."
           }
           confirmLabel="Approve"

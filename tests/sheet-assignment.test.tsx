@@ -1,20 +1,19 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { rpc, currentTarget } = vi.hoisted(() => ({
+const { rpc } = vi.hoisted(() => ({
   rpc: vi.fn(async (name: string, args: Record<string, unknown>) => ({ error: null, name, args })),
-  currentTarget: vi.fn(async (book: string) => ({ book, sheet_id: 987654321 })),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: async () => ({ id: "u", role: "accounting" }) }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ rpc }) }));
-vi.mock("@/lib/grokbot/tabs", () => ({ currentTarget }));
 vi.mock("@/actions/sheet-read", () => ({ readSheetNow: vi.fn() }));
 
 import { configureWorkbook } from "@/actions/sheets";
 import { WorkbookAssignment } from "@/components/sheets/assignment-form";
+import { GROKBOT_TARGETS } from "@/lib/grokbot/targets";
 import { READ_WARNING, sheetProblem } from "@/lib/sheets/book-status";
 import type { Workbook } from "@/lib/sheets/types";
 
@@ -31,21 +30,18 @@ const render = (patch: Partial<Workbook> = {}) =>
 beforeEach(() => rpc.mockClear());
 
 describe("Google Sheets assignments", () => {
-  it("shows the current tab as a fact, with nothing to choose", () => {
+  it("shows the fund's tab as a fact, with nothing to choose", () => {
     const html = render();
-    expect(html).toContain("Current sheet tab");
+    expect(html).toContain("Sheet tab");
     expect(html).toContain("PCF REPLENISHMENT #16 - DECEMBER 2026");
     expect(html).toContain("#gid=2");
     expect(html).not.toContain("OLD TAB");
     expect(html).not.toContain("Active worksheet");
   });
 
-  it("saves the fund's current tab, so a page opened before a replenishment cannot send it back", async () => {
+  it("saves the fund's one tab without asking for it", async () => {
     expect(await configureWorkbook({ id: "buying", custodian, fund, enabled: true })).toEqual({ ok: true });
-    expect(rpc).toHaveBeenCalledWith("configure_sheet_workbook", { p_id: "buying", p_custodian: custodian, p_fund: fund, p_sheet: 987654321, p_enabled: true });
-    currentTarget.mockRejectedValueOnce(new Error("offline"));
-    expect(await configureWorkbook({ id: "buying", custodian, fund, enabled: true })).toMatchObject({ ok: false });
-    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith("configure_sheet_workbook", { p_id: "buying", p_custodian: custodian, p_fund: fund, p_sheet: GROKBOT_TARGETS.buying.sheet_id, p_enabled: true });
   });
 
   it("a read that was kept with a warning is not shown as a failed read", () => {

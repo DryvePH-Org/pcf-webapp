@@ -7,8 +7,8 @@
 //   The sheet subtracts only what was actually spent, once a liquidation is approved.
 //
 // So, with F the fund, S what approved liquidations spent and U advances not yet liquidated:
-//   sheet should show        = F - S + R, with R the replenished cash its tabs already hold and the app does not:
-//                              a tab opens when the approver approves, the app waits for the cash handover
+//   sheet should show        = F - S + R, with R the replenished cash its markers already hold and the app does not:
+//                              a marker is written when the approver approves, the app waits for the cash handover
 //   cash once all is settled = F - S - U
 //   cash the app records     = (that) + reimbursements owed - change still to come back
 export type TrailVoucher = { id: string; pcv_number: string; payee: string; amount: number };
@@ -33,7 +33,7 @@ export type MoneyTrail = {
   // Written to the sheet after the app last read it: the sheet has them, the balance the app holds does not yet.
   notReadBack: TrailItem[];
   notReadBackTotal: number;
-  // Replenished cash that is on the sheet's tabs and not in the app yet: waiting for the handover, or sent back.
+  // Replenished cash that is in the sheet and not in the app yet: waiting for the handover, or sent back.
   replenishedAheadTotal: number;
   sheetShouldShow: number;
   sheet: { balance: number | null; syncedAt: string | null } | null;
@@ -47,6 +47,20 @@ export type MoneyTrail = {
 const cents = (value: number) => Math.round(value * 100);
 const pesos = (value: number) => value / 100;
 
+// The markers whose cash the sheet counts and the app does not: approved and waiting for the handover, or sent back
+// (`sentBack`) and not yet replaced. A replacement takes the same number, so the marker then holds its amount instead.
+export function markersAheadOfApp(rows: { status: string; total: number | string; marker_number: number | null; approver_approved_at: string | null }[]) {
+  const latest = new Map<number, (typeof rows)[number]>();
+  for (const row of rows) {
+    if (row.marker_number === null) continue;
+    const other = latest.get(row.marker_number);
+    if (!other || (row.approver_approved_at ?? "") > (other.approver_approved_at ?? "")) latest.set(row.marker_number, row);
+  }
+  return [...latest.values()]
+    .filter((row) => row.status === "approved" || row.status === "rejected")
+    .map((row) => ({ amount: Number(row.total), sentBack: row.status === "rejected" }));
+}
+
 export function buildMoneyTrail(input: {
   fundAmount: number;
   vouchers: TrailVoucher[];
@@ -54,8 +68,8 @@ export function buildMoneyTrail(input: {
   settlements: TrailSettlement[];
   notInSheetVoucherIds?: string[];
   notReadBackVoucherIds?: string[];
-  // replenishments with an open tab that are not closed: `sentBack` when they were rejected after the tab opened
-  openTabReplenishments?: { amount: number; sentBack: boolean }[];
+  // replenishments with a marker in the sheet that are not closed (markersAheadOfApp)
+  markedReplenishments?: { amount: number; sentBack: boolean }[];
   sheet?: { balance: number | null; syncedAt: string | null } | null;
 }): MoneyTrail {
   const liquidationOf = new Map(input.liquidations.map((row) => [row.voucher_id, row]));
@@ -101,7 +115,7 @@ export function buildMoneyTrail(input: {
   const cashAfter = fund - spent - notLiquidatedTotal;
   const recorded = cashAfter + owedTotal - changeTotal;
   const ahead = (sentBack: boolean) =>
-    (input.openTabReplenishments ?? []).filter((row) => row.sentBack === sentBack).reduce((total, row) => total + cents(row.amount), 0);
+    (input.markedReplenishments ?? []).filter((row) => row.sentBack === sentBack).reduce((total, row) => total + cents(row.amount), 0);
   const waitingHandover = ahead(false);
   const sentBackTotal = ahead(true);
   const sheetShould = fund - spent + waitingHandover + sentBackTotal;
@@ -123,7 +137,7 @@ export function buildMoneyTrail(input: {
   if (waitingHandover > 0)
     reasons.push({ sign: -1, amount: pesos(waitingHandover), text: "is replenished cash the sheet already shows. The app adds it when Accounting confirms the cash was handed to the custodian." });
   if (sentBackTotal > 0)
-    reasons.push({ sign: -1, amount: pesos(sentBackTotal), text: "belongs to a replenishment that was sent back after its sheet tab was opened. The next approved replenishment corrects that tab." });
+    reasons.push({ sign: -1, amount: pesos(sentBackTotal), text: "belongs to a replenishment that was sent back after its marker was written in the sheet. The next approved replenishment corrects that marker." });
 
   return {
     fundAmount: pesos(fund),

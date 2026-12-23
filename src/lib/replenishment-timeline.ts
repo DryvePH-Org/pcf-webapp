@@ -12,10 +12,8 @@ export type TimelineInput = {
   reviewNote: string | null;
   approvedBy: string | null;
   approvedAt: string | null;
-  // whether the fund writes to a Google Sheet; a database-only fund has no sheet step
-  keepsSheet: boolean;
-  // null until the approver has approved. `tab` is null for a green marker inside a continuous tab (before phase 88)
-  marker: { state: "waiting" | "encoding" | "encoded" | "attention"; number: number | null; at: string | null; error: string | null; tab: "opened" | "changed" | null; tabTitle: string | null } | null;
+  // null when the fund keeps no sheet
+  marker: { state: "waiting" | "encoding" | "encoded" | "attention"; number: number | null; at: string | null; error: string | null } | null;
   handedOverOn: string | null;
   handedOverAmount: string | null;
   handoverNote: string | null;
@@ -49,32 +47,19 @@ export function buildReplenishmentTimeline(input: TimelineInput): TimelineStep[]
   }
 
   if (input.marker) {
-    const { marker } = input;
-    const at = marker.at ? ` · ${formatDateTime(marker.at)}` : "";
-    const name = marker.tabTitle ?? (marker.number ? `#${marker.number}` : "The new tab");
+    const number = input.marker.number ? `REPLENISHMENT #${input.marker.number}` : "the replenishment marker";
     steps.push({
       key: "sheet",
-      label: "Google Sheet tab",
-      state: marker.state === "encoded" ? "done" : marker.state === "attention" ? "stopped" : "waiting",
+      label: "Sheet marker",
+      state: input.marker.state === "encoded" ? "done" : input.marker.state === "attention" ? "stopped" : approved ? "waiting" : "todo",
       detail:
-        marker.state === "encoded"
-          ? marker.tab === "opened"
-            ? `${name} opened${at}`
-            : marker.tab === "changed"
-              ? `${name} was corrected${at}`
-              : `${marker.number ? `REPLENISHMENT #${marker.number}` : "This replenishment"} written to the Google Sheet${at}`
-          : marker.state === "attention"
-            ? `Grokbot could not finish the sheet tab${marker.error ? `: ${marker.error}` : ""}`
-            : marker.state === "encoding"
-              ? "Grokbot is opening the new tab"
-              : "Waiting for Grokbot to open the new tab",
-    });
-  } else if (input.keepsSheet && !closed) {
-    steps.push({
-      key: "sheet",
-      label: "Google Sheet tab",
-      state: approved ? "waiting" : "todo",
-      detail: approved ? "Waiting for Grokbot to open the new tab" : "Grokbot opens a new tab by itself when the approver approves",
+        input.marker.state === "encoded"
+          ? `${number} written to the Google Sheet${input.marker.at ? ` · ${formatDateTime(input.marker.at)}` : ""}`
+          : input.marker.state === "attention"
+            ? `Grokbot could not write ${number}${input.marker.error ? `: ${input.marker.error}` : ""}`
+            : approved
+              ? "Grokbot is writing the marker"
+              : "Written by Grokbot after both approvals",
     });
   }
 

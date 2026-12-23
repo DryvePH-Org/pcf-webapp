@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildMoneyTrail } from "@/lib/money-trail";
+import { buildMoneyTrail, markersAheadOfApp } from "@/lib/money-trail";
 import { cashAfterSettlements } from "@/lib/fund-cash";
 
 // The real Buying fund on 17 Nov 2026: the app said P27,635 and the sheet said P26,820.
@@ -155,24 +155,31 @@ describe("a cancelled advance whose cash is not back yet", () => {
   });
 });
 
-describe("a replenishment whose sheet tab opened before the cash was handed over", () => {
+describe("a replenishment whose marker is in the sheet before the cash was handed over", () => {
   const vouchers = [{ id: "v1", pcv_number: "B-1", payee: "Requester", amount: 700 }];
   const liquidations = [{ voucher_id: "v1", status: "approved", total_spent: 700 }];
   const base = { fundAmount: 10000, vouchers, liquidations, settlements: [{ voucher_id: "v1", kind: "return" as const, amount: 0 }] };
 
   it("is not called a mismatch: the sheet holds the cash and the app says why it does not yet", () => {
-    const trail = buildMoneyTrail({ ...base, openTabReplenishments: [{ amount: 700, sentBack: false }], sheet: { balance: 10000, syncedAt: null } });
+    const trail = buildMoneyTrail({ ...base, markedReplenishments: [{ amount: 700, sentBack: false }], sheet: { balance: 10000, syncedAt: null } });
     expect(trail).toMatchObject({ recordedCash: 9300, sheetShouldShow: 10000, sheetUnexplained: 0, difference: -700, replenishedAheadTotal: 700 });
     expect(trail.reasons).toEqual([{ sign: -1, amount: 700, text: expect.stringContaining("Accounting confirms the cash was handed") }]);
   });
 
-  it("a request sent back after its tab opened is named, and a wrong sheet is still flagged", () => {
-    const trail = buildMoneyTrail({ ...base, openTabReplenishments: [{ amount: 700, sentBack: true }], sheet: { balance: 10050, syncedAt: null } });
-    expect(trail.reasons[0].text).toContain("sent back after its sheet tab was opened");
+  it("a request sent back after its marker was written is named, and a wrong sheet is still flagged", () => {
+    const trail = buildMoneyTrail({ ...base, markedReplenishments: [{ amount: 700, sentBack: true }], sheet: { balance: 10050, syncedAt: null } });
+    expect(trail.reasons[0].text).toContain("sent back after its marker was written in the sheet");
     expect(trail.sheetUnexplained).toBe(50);
   });
 
   it("once the handover is confirmed the app and the sheet agree", () => {
-    expect(buildMoneyTrail({ fundAmount: 10000, vouchers: [], liquidations: [], settlements: [], openTabReplenishments: [], sheet: { balance: 10000, syncedAt: null } })).toMatchObject({ difference: 0, sheetUnexplained: 0, reasons: [] });
+    expect(buildMoneyTrail({ fundAmount: 10000, vouchers: [], liquidations: [], settlements: [], markedReplenishments: [], sheet: { balance: 10000, syncedAt: null } })).toMatchObject({ difference: 0, sheetUnexplained: 0, reasons: [] });
+  });
+
+  it("takes the latest request of each marker number and leaves closed ones out", () => {
+    const row = (status: string, total: number, marker_number: number | null, at: string) => ({ status, total, marker_number, approver_approved_at: at });
+    expect(markersAheadOfApp([row("closed", 500, 14, "2026-12-01"), row("rejected", 700, 15, "2026-12-10"), row("approved", 650, 15, "2026-12-12")])).toEqual([{ amount: 650, sentBack: false }]);
+    expect(markersAheadOfApp([row("rejected", 700, 15, "2026-12-10"), row("closed", 650, 15, "2026-12-12")])).toEqual([]);
+    expect(markersAheadOfApp([row("rejected", 700, 15, "2026-12-10")])).toEqual([{ amount: 700, sentBack: true }]);
   });
 });

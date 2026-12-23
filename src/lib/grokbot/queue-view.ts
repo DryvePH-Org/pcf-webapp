@@ -28,8 +28,7 @@ export function friendlyError(error: string | null): string {
   return text.length > 220 ? `${text.slice(0, 217)}…` : text;
 }
 
-// opensTab: the job of a replenishment, which opens the fund's next tab.
-export function queueState(op: QueueOp, now = Date.now(), opensTab = false): { key: QueueStateKey; label: string; detail: string } {
+export function queueState(op: QueueOp, now = Date.now()): { key: QueueStateKey; label: string; detail: string } {
   if (op.status === "completed") return { key: "written", label: STATE_LABELS.written, detail: "In the sheet." };
   if (op.status === "blocked" || op.status === "failed") return { key: "attention", label: STATE_LABELS.attention, detail: friendlyError(op.error) };
   if (isStuck(op, now)) {
@@ -44,7 +43,7 @@ export function queueState(op: QueueOp, now = Date.now(), opensTab = false): { k
     return {
       key: "sending",
       label: STATE_LABELS.sending,
-      detail: op.runner_id ? (opensTab ? "The bot is opening the new tab now. Liquidations of this fund wait until it is ready." : "The bot is writing it now.") : "Sent to the bot, waiting for it to start.",
+      detail: op.runner_id ? "The bot is writing it now." : "Sent to the bot, waiting for it to start.",
     };
   if (op.not_before && Date.parse(op.not_before) > now)
     return { key: "retry_wait", label: STATE_LABELS.retry_wait, detail: op.error || "The bot did not start it. It will be tried again soon." };

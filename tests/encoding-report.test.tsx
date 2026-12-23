@@ -66,32 +66,10 @@ describe('EncodingReport', () => {
     expect(html).toContain('PCF REPLENISHMENT #02');
   });
 
-  it('names the tab a replenishment opened, with a link to it', () => {
-    const summary = summarizeReport({ ...report, replenishment_number: 16, ranges: ['B7:O7'], checks: { new_tab_opened: true } });
-    const html = renderToStaticMarkup(
-      <EncodingReport kind="marker" info={{ ...base, state: 'encoded', summary }} workbook="MAD Docs" worksheet="PCF REPLENISHMENT #16 - DECEMBER 2026" sheetUrl="https://docs.google.com/spreadsheets/d/abc/edit#gid=555" />,
-    );
-    expect(html).toContain('opened the sheet tab of replenishment #16');
-    expect(html).toContain('Tab is ready');
-    expect(html).toContain('Open this tab in Google Sheets');
-    expect(html).toContain('MAD Docs · PCF REPLENISHMENT #16 - DECEMBER 2026');
-    expect(html).toContain('gid=555');
-    expect(html).not.toContain('green marker');
-  });
-
   it('does not offer links outside Google Sheets', () => {
     const html = renderToStaticMarkup(
       <EncodingReport kind="liquidation" info={{ ...base, state: 'encoded', summary: summarizeReport(report) }} sheetUrl="https://evil.example/x" />,
     );
     expect(html).not.toContain('evil.example');
-  });
-
-  it('says a stopped tab holds up the fund, instead of talking about rows', () => {
-    const html = renderToStaticMarkup(
-      <EncodingReport kind="marker" info={{ ...base, state: 'attention', error: 'A tab with that name exists', summary: summarizeReport(null) }}><button>Retry</button></EncodingReport>,
-    );
-    expect(html).toContain('New liquidations of this fund wait');
-    expect(html).toContain('A tab with that name exists');
-    expect(html).toContain('<button>Retry</button>');
   });
 });

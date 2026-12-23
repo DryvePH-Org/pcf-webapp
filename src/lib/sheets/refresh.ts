@@ -2,15 +2,14 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sheetsAdmin } from "./database";
 import { queueGrokbotOperation, dispatchGrokbot } from "@/lib/grokbot/delivery";
-import { currentTarget } from "@/lib/grokbot/tabs";
-import { isGrokbotBook, targetEnvelope } from "@/lib/grokbot/targets";
+import { isGrokbotBook, targetEnvelope, targetForBook } from "@/lib/grokbot/targets";
 
 // `onlyWhenIdle`: the automatic read after a finished job waits while more writes for the same sheet are queued, so the
 // bot is not asked to read a sheet that is about to change again. The read happens after the last of them.
 export async function refreshWorkbook(book: string, options: { onlyWhenIdle?: boolean } = {}) {
   if (!isGrokbotBook(book))
     throw new Error("Grokbot refresh is not configured for this workbook.");
-  const target = await currentTarget(book);
+  const target = targetForBook(book);
   if (options.onlyWhenIdle) {
     const waiting = await createAdminClient()
       .from("grokbot_operations")

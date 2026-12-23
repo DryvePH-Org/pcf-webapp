@@ -82,7 +82,7 @@ export async function replenishmentEncoding(replenishmentId: string): Promise<Re
 }
 
 // Approved liquidations in a replenishment that Grokbot has not yet written to
-// the sheet. They have to be in the tab that this replenishment closes, so the replenishment waits.
+// the sheet. The green marker must come after them, so the replenishment waits.
 export async function unencodedLiquidations(replenishmentId: string) {
   const db = createAdminClient();
   const { data: items } = await db
@@ -107,5 +107,5 @@ export async function unencodedLiquidations(replenishmentId: string) {
 
 export function waitingMessage(rows: { pcv_number: string }[]) {
   const names = rows.map((row) => row.pcv_number).join(", ");
-  return `Grokbot has not finished writing ${names} to Google Sheets yet. Those entries belong in the current tab before the replenishment opens a new one, so wait until they are encoded (or retry them from the liquidation page), then try again.`;
+  return `Grokbot has not finished writing ${names} to Google Sheets yet. The green marker must come after those entries, so wait until they are encoded (or retry them from the liquidation page), then try again.`;
 }

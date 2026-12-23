@@ -10,9 +10,14 @@ export const GROKBOT_BUYING_TARGET = {
   sheet_id: GROKBOT_TARGETS.buying.sheet_id,
   sheet_title: GROKBOT_TARGETS.buying.sheet_title,
 } as const;
-// Google's numeric tab ID, and a tab's name.
-const tabId = z.number().int().nonnegative().max(2147483647);
-const tabTitle = text({ min: 1, max: 100 });
+const targetObject = (target: { spreadsheet_id: string; sheet_id: number; sheet_title: string }) =>
+  z
+    .object({
+      spreadsheet_id: z.literal(target.spreadsheet_id),
+      sheet_id: z.literal(target.sheet_id),
+      sheet_title: z.literal(target.sheet_title),
+    })
+    .strict();
 const money = z
   .string()
   .refine(
@@ -43,15 +48,15 @@ const line = z
 const common = {
   protocol_version: z.literal("pcf.grokbot.v1"),
   operation_id: z.uuid(),
-  // Only the allowed spreadsheets (see targets.ts) can be named. The tab is checked by the database, which knows every tab a
-  // replenishment opened (grokbot_tabs).
-  target: z
-    .object({
-      spreadsheet_id: z.string().refine((id) => targetForSpreadsheet(id) !== null, "This spreadsheet has no Grokbot."),
-      sheet_id: tabId,
-      sheet_title: tabTitle,
-    })
-    .strict(),
+  // Only the allowed sheets (see targets.ts) can be named.
+  target: z.union([
+    targetObject(GROKBOT_TARGETS.buying),
+    targetObject(GROKBOT_TARGETS.dryve),
+    targetObject(GROKBOT_TARGETS.operations),
+    targetObject(GROKBOT_TARGETS.docs),
+    targetObject(GROKBOT_TARGETS.admin_bank),
+    targetObject(GROKBOT_TARGETS.selling),
+  ]),
 };
 export const grokbotFinancialEvent = z
   .discriminatedUnion("event", [
@@ -88,28 +93,19 @@ export const grokbotFinancialEvent = z
         approver_id: z.uuid(),
         custodian_name: text({ min: 1, max: 100 }),
         approval_date: z.iso.date(),
-        // The vouchers this replenishment refills (phase 82; older jobs have none).
+        // The marker goes directly under the last line of these vouchers (phase 82; older jobs have none).
         covered_vouchers: z.array(text({ min: 1, max: 100 })).min(1).max(100).optional(),
         // A request Accounting sent back after its marker was written: that marker is moved and its amount changed.
         replaces_marker: z
           .object({ replenishment_number: z.number().int().positive(), approved_amount: money })
           .strict()
           .optional(),
-        // The tab to open for this replenishment, as a copy of the target tab (phase 88).
-        new_tab: z.object({ sheet_title: tabTitle }).strict().optional(),
-        // A request sent back after its tab was opened: that tab is the target, and it is changed instead.
-        adjusts_tab: z
-          .object({ previous_sheet_id: tabId, previous_sheet_title: tabTitle, approved_amount: money })
-          .strict()
-          .optional(),
-        // The tabs their lines are in: lines stay where they were written, so older tabs can be among them.
-        covered_tabs: z.array(z.object({ sheet_id: tabId, sheet_title: tabTitle }).strict()).min(1).max(100).optional(),
       })
       .strict(),
   ])
   .superRefine((event, context) => {
     if (event.event === "pcf.liquidation.approved") {
-      const companies = targetForSpreadsheet(event.target.spreadsheet_id)?.layout.companies ?? [];
+      const companies = targetForSpreadsheet(event.target.spreadsheet_id, event.target.sheet_id)?.layout.companies ?? [];
       for (const item of event.lines) {
         const company = item.company?.trim().toUpperCase() ?? "";
         if (companies.length ? !companies.includes(company) : company !== "")
@@ -173,17 +169,6 @@ export const grokbotFinancialEvent = z
         context.addIssue({
           code: "custom",
           message: "Each covered voucher is named once.",
-        });
-      const ways = [event.new_tab, event.adjusts_tab, event.replaces_marker].filter(Boolean).length;
-      if (ways > 1)
-        context.addIssue({
-          code: "custom",
-          message: "A replenishment opens a tab, changes its tab or moves a marker, only one of them.",
-        });
-      if ((event.new_tab || event.adjusts_tab) && (!event.covered_vouchers || !event.covered_tabs))
-        context.addIssue({
-          code: "custom",
-          message: "A replenishment tab needs the vouchers it refills and the tabs they are in.",
         });
     }
   });

@@ -4,7 +4,7 @@ import type { WorkflowDatabase } from "@/lib/workflow";
 import { sheetsAdmin } from "@/lib/sheets/database";
 import type { SheetTab } from "@/lib/sheets/types";
 
-import { buildMoneyTrail, type MoneyTrail } from "./money-trail";
+import { buildMoneyTrail, markersAheadOfApp, type MoneyTrail } from "./money-trail";
 
 // The money trail for each fund the viewer already sees on the dashboard. It reads the
 // individual vouchers, liquidations and settlements with the server's own access, so
@@ -46,16 +46,16 @@ export async function loadMoneyTrails(funds: { id: string; amount: number }[]) {
   ]);
   if (liquidations.error || settlements.error || workbooks.error) throw new Error("Could not read the money trail.");
 
-  // Replenishments whose tab is open in the sheet while the app has not added their cash.
-  const flow = db as unknown as SupabaseClient<WorkflowDatabase>;
+  // Replenishments whose green marker is in the sheet while the app has not added their cash.
   const books = (workbooks.data ?? []).map((row) => row.id);
-  const tabs = books.length ? await flow.from("grokbot_tabs").select("replenishment_id").in("book", books).not("replenishment_id", "is", null) : { data: [], error: null };
-  if (tabs.error) throw new Error("Could not read the replenishment tabs.");
-  const tabReplenishments = (tabs.data ?? []).flatMap((row) => (row.replenishment_id ? [row.replenishment_id] : []));
-  const openTabs = tabReplenishments.length
-    ? await db.from("replenishments").select("fund_id, status, total").in("id", tabReplenishments).in("status", ["approved", "rejected"])
+  const written = books.length ? await db.from("sheet_rollovers").select("replenishment_id").in("book_id", books).eq("status", "synced") : { data: [], error: null };
+  if (written.error) throw new Error("Could not read the replenishment markers.");
+  const markedIds = (written.data ?? []).map((row) => row.replenishment_id);
+  const marked = markedIds.length
+    ? await db.from("replenishments").select("fund_id, status, total, marker_number, approver_approved_at").in("id", markedIds)
+        .returns<{ fund_id: string; status: string; total: number; marker_number: number | null; approver_approved_at: string | null }[]>()
     : { data: [], error: null };
-  if (openTabs.error) throw new Error("Could not read the replenishments.");
+  if (marked.error) throw new Error("Could not read the replenishments.");
 
   // Approved liquidations whose sheet update is still waiting or has failed.
   const approvedIds = (liquidations.data ?? []).filter((row) => row.status === "approved").map((row) => row.id);
@@ -97,9 +97,7 @@ export async function loadMoneyTrails(funds: { id: string; amount: number }[]) {
             const voucherId = voucherOfLiquidation.get(liquidationId);
             return voucherId && ids.has(voucherId) ? [voucherId] : [];
           }),
-        openTabReplenishments: (openTabs.data ?? [])
-          .filter((row) => row.fund_id === fund.id)
-          .map((row) => ({ amount: Number(row.total), sentBack: row.status === "rejected" })),
+        markedReplenishments: markersAheadOfApp((marked.data ?? []).filter((row) => row.fund_id === fund.id)),
         sheet: workbook
           ? { balance: tab?.ledger?.ledger_balance ?? null, syncedAt: workbook.last_synced_at }
           : null,

@@ -49,7 +49,7 @@ export function WorkbookAssignment({
       (link) => link.custodian_id === custodian && link.fund_id === item.id,
     ),
   );
-  // The tab of the latest replenishment. The app moves it, not this form.
+  // Each fund writes to one fixed tab (targets.ts), so there is nothing to choose here.
   const tab = (book.catalog as unknown as SheetTab[]).find((item) => item.sheetId === book.active_sheet_id);
   const ready = Boolean(custodian && eligibleFunds.some((item) => item.id === fund));
   const changed = custodian !== (book.custodian_id ?? "") || fund !== (book.fund_id ?? "") || enabled !== book.enabled;
@@ -110,7 +110,7 @@ export function WorkbookAssignment({
               target="_blank"
               rel="noreferrer"
             >
-              Open the current tab in Google Sheets
+              Open the sheet tab in Google Sheets
             </a>
           </CardDescription>
         </CardHeader>
@@ -174,10 +174,10 @@ export function WorkbookAssignment({
             </div>
           </div>
           <div className="space-y-1 rounded-lg border bg-muted/30 p-3">
-            <p className="text-[13px] font-medium text-muted-foreground">Current sheet tab</p>
+            <p className="text-[13px] font-medium text-muted-foreground">Sheet tab</p>
             <p className="font-medium break-words">{tab?.title ?? "No tab yet"}</p>
             <p className="text-sm text-muted-foreground">
-              New expenses go here. You do not set this: when the approver approves a replenishment, Grokbot opens the next tab and this changes by itself.
+              All expenses and replenishments of this fund go here. You do not set this.
             </p>
           </div>
           <Label className="flex min-h-11 items-center gap-3">
@@ -192,7 +192,7 @@ export function WorkbookAssignment({
           </Label>
           {!enabled ? (
             <p className="text-sm text-muted-foreground">
-              While this is off, liquidations of this fund cannot be approved and its replenishments open no tab.
+              While this is off, liquidations of this fund cannot be approved and its replenishments get no marker in the sheet.
             </p>
           ) : null}
           {custodian && !eligibleFunds.length && (

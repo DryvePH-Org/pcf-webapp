@@ -4,7 +4,6 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { Database, Json } from "@/lib/database.types";
 import { grokbotFinancialEvent } from "./contract";
 import { isStuck, recoverStalledJobs } from "./recovery";
-import { currentTarget } from "./tabs";
 import { targetForBook, targetForSpreadsheet, type GrokbotBook } from "./targets";
 
 
@@ -21,9 +20,9 @@ function configuration(book: GrokbotBook = "buying") {
 }
 
 // The book an operation belongs to, from the sheet it targets.
-function bookOf(operation: { spreadsheet_id?: string | null }): GrokbotBook {
+function bookOf(operation: { spreadsheet_id?: string | null; sheet_id?: number | null }): GrokbotBook {
   if (!operation.spreadsheet_id) return "buying";
-  const target = targetForSpreadsheet(operation.spreadsheet_id);
+  const target = targetForSpreadsheet(operation.spreadsheet_id, operation.sheet_id ?? undefined);
   if (!target) throw new Error("Grokbot is not configured for this destination.");
   return target.book;
 }
@@ -54,19 +53,14 @@ export async function queueGrokbotOperation(input: {
   // An operation belongs to the sheet its own payload names (that is what the bot is
   // told to write to); a caller that also names a book must agree with it.
   const named = (payload as { target?: { spreadsheet_id?: string; sheet_id?: number } }).target;
-  const sheet = named?.spreadsheet_id
-    ? targetForSpreadsheet(named.spreadsheet_id)
+  const target = named?.spreadsheet_id
+    ? targetForSpreadsheet(named.spreadsheet_id, named.sheet_id)
     : targetForBook(input.book ?? "buying");
-  if (!sheet) throw new Error("Grokbot is not configured for this destination.");
-  if (input.book && input.book !== sheet.book)
+  if (!target) throw new Error("Grokbot is not configured for this destination.");
+  if (input.book && input.book !== target.book)
     throw new Error("The operation names a different sheet than the one requested.");
-  const book = sheet.book;
+  const book = target.book;
   configuration(book);
-  // The tab in the payload, or the tab the workbook writes in now. The database refuses a tab it does not know.
-  const target = {
-    spreadsheet_id: sheet.spreadsheet_id,
-    sheet_id: named?.sheet_id ?? (await currentTarget(book)).sheet_id,
-  };
   const db = createAdminClient();
   const id = input.id ?? randomUUID();
   const token = grokbotCallbackToken(id, book);
@@ -155,11 +149,8 @@ async function deliverOperation(
 ) {
   const book = bookOf(operation);
   // Never hand a bot a job addressed to another sheet.
-  const declared = (operation.payload as { target?: { spreadsheet_id?: string; sheet_id?: number } } | null)?.target;
-  if (
-    (declared?.spreadsheet_id && declared.spreadsheet_id !== operation.spreadsheet_id) ||
-    (declared?.sheet_id !== undefined && declared.sheet_id !== operation.sheet_id)
-  )
+  const declared = (operation.payload as { target?: { spreadsheet_id?: string } } | null)?.target?.spreadsheet_id;
+  if (declared && declared !== operation.spreadsheet_id)
     throw new Error("This operation's payload names a different sheet than its destination.");
   const { url, secret } = configuration(book);
   const db = createAdminClient();

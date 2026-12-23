@@ -93,8 +93,7 @@ export function WorkbookOverview({
         <div>
           <h2 className="text-lg font-semibold">Current workbook balances</h2>
           <p className="text-sm text-muted-foreground">
-            Balances from each fund&apos;s current sheet tab, as of its last read. A new
-            tab starts with the balance forwarded from the one before it.
+            Balances from each fund&apos;s sheet tab, as of its last read.
           </p>
         </div>
         <Link
@@ -123,7 +122,7 @@ export function WorkbookOverview({
           },
           {
             key: "worksheet",
-            header: "Current sheet tab",
+            header: "Sheet tab",
             cell: (row) => (
               <div className="w-64 space-y-2 whitespace-normal">
                 <p>

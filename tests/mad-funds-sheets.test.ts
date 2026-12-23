@@ -107,8 +107,8 @@ describe("three more Grokbot sheets", () => {
   it("are their own targets with their own bot settings", () => {
     const books = ["docs", "admin_bank", "selling"] as const;
     for (const book of books) {
-      const { spreadsheet_id } = GROKBOT_TARGETS[book];
-      expect(targetForSpreadsheet(spreadsheet_id)?.book).toBe(book);
+      const { spreadsheet_id, sheet_id } = GROKBOT_TARGETS[book];
+      expect(targetForSpreadsheet(spreadsheet_id, sheet_id)?.book).toBe(book);
     }
     const envs = Object.values(GROKBOT_TARGETS).map((target) => target.env.url);
     expect(new Set(envs).size).toBe(envs.length);
@@ -116,7 +116,7 @@ describe("three more Grokbot sheets", () => {
 
   it("keeps the two copies of one template apart by spreadsheet", () => {
     expect(GROKBOT_TARGETS.docs.sheet_id).toBe(GROKBOT_TARGETS.admin_bank.sheet_id);
-    expect(targetForSpreadsheet(GROKBOT_TARGETS.admin_bank.spreadsheet_id)?.book).toBe("admin_bank");
+    expect(targetForSpreadsheet(GROKBOT_TARGETS.admin_bank.spreadsheet_id, GROKBOT_TARGETS.docs.sheet_id)?.book).toBe("admin_bank");
   });
 
   it("accepts a job for each new sheet", () => {

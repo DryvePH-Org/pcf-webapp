@@ -4,7 +4,6 @@ import { dispatchGrokbot, queueGrokbotOperation } from "@/lib/grokbot/delivery";
 import { GROKBOT_TARGETS } from "@/lib/grokbot/targets";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/grokbot/tabs", () => ({ currentTarget: async () => ({ sheet_id: 555 }) }));
 const { state, rpc } = vi.hoisted(() => ({
   state: {
     inserted: [] as Record<string, unknown>[],
@@ -117,11 +116,4 @@ it("delivers a correctly saved DRYVE job to the DRYVE bot only", async () => {
   await dispatchGrokbot();
   expect(vi.mocked(fetch).mock.calls).toHaveLength(1);
   expect(String(vi.mocked(fetch).mock.calls[0][0])).toBe("https://api2.cursor.sh/automations/webhook/dryve");
-});
-
-it("sends a job that names no tab to the tab the workbook uses now, and keeps the tab a job names", async () => {
-  await queueGrokbotOperation({ kind: "integration_test", book: "dryve", payload: {} });
-  expect(state.inserted.at(-1)).toMatchObject({ spreadsheet_id: GROKBOT_TARGETS.dryve.spreadsheet_id, sheet_id: 555 });
-  await queueGrokbotOperation({ kind: "liquidation_approved", id, payload: event("dryve"), liquidationId: id });
-  expect(state.inserted.at(-1)).toMatchObject({ sheet_id: GROKBOT_TARGETS.dryve.sheet_id });
 });

@@ -31,7 +31,7 @@ const APPROVER: FlowStepText[] = [
 const ACCOUNTING: FlowStepText[] = [
   { en: "Review and approve the replenishment", tl: "Suriin at i-approve ang replenishment" },
   { en: "The approver approves it (within 24 hours)", tl: "Ia-approve ito ng approver (sa loob ng 24 oras)" },
-  { en: "A new sheet tab opens by itself; new expenses go there", tl: "Kusang magbubukas ang bagong tab sa sheet; doon na mapupunta ang mga bagong gastos" },
+  { en: "The green marker is added to the sheet by itself", tl: "Kusang madadagdag ang berdeng marker sa sheet" },
   { en: "Hand the cash to the custodian and confirm it", tl: "Ibigay ang pera sa custodian at i-confirm ito" },
 ];
 
@@ -61,7 +61,7 @@ export const WHOLE_FLOW: { title: FlowStepText; steps: (FlowStepText & { who: Fl
       { who: { en: "Custodian", tl: "Custodian" }, en: "Bundles the finished vouchers and submits", tl: "Iniipon ang mga tapos na voucher at sinusubmit" },
       { who: { en: "Accounting", tl: "Accounting" }, en: "Reviews and approves", tl: "Sinusuri at ina-approve" },
       { who: { en: "Approver", tl: "Approver" }, en: "Approves within 24 hours, from Telegram", tl: "Ina-approve sa loob ng 24 oras, sa Telegram" },
-      { who: { en: "Grokbot", tl: "Grokbot" }, en: "Opens the replenishment's new tab in the Google Sheet by itself", tl: "Kusang binubuksan ang bagong tab ng replenishment sa Google Sheet" },
+      { who: { en: "Grokbot", tl: "Grokbot" }, en: "Adds the replenishment's green marker to the Google Sheet by itself", tl: "Kusang idinadagdag ang berdeng marker ng replenishment sa Google Sheet" },
       { who: { en: "Accounting", tl: "Accounting" }, en: "Hands over the cash; the fund is full again", tl: "Ibinibigay ang pera; puno ulit ang fund" },
     ],
   },

@@ -142,13 +142,11 @@ describe("DRYVE events and results", () => {
     expect(grokbotFinancialEvent.safeParse({ ...event, lines: [withoutCompany] }).success).toBe(false);
   });
 
-  it("does not let a Buying line carry a company, nor name an unknown spreadsheet", () => {
+  it("does not let a Buying line carry a company, nor name a mixed-up target", () => {
     const buying = GROKBOT_TARGETS.buying;
     const buyingTarget = { spreadsheet_id: buying.spreadsheet_id, sheet_id: buying.sheet_id, sheet_title: buying.sheet_title };
     expect(grokbotFinancialEvent.safeParse({ ...event, target: buyingTarget }).success).toBe(false);
-    expect(grokbotFinancialEvent.safeParse({ ...event, target: buyingTarget, lines: [{ ...line, company: "" }] }).success).toBe(true);
-    // any tab may be named here since every replenishment opens one; the database refuses a tab it does not know
-    expect(grokbotFinancialEvent.safeParse({ ...event, target: { ...event.target, spreadsheet_id: "another-spreadsheet" } }).success).toBe(false);
+    expect(grokbotFinancialEvent.safeParse({ ...event, target: { ...buyingTarget, sheet_id }, lines: [{ ...line, company: "" }] }).success).toBe(false);
   });
 
   it("accepts a completed DRYVE report only with its own checks", () => {
@@ -166,9 +164,9 @@ describe("DRYVE events and results", () => {
   });
 
   it("knows each sheet by its spreadsheet and keeps each bot's settings apart", () => {
-    expect(targetForSpreadsheet(spreadsheet_id)?.book).toBe("dryve");
+    expect(targetForSpreadsheet(spreadsheet_id, sheet_id)?.book).toBe("dryve");
     expect(targetForSpreadsheet(GROKBOT_TARGETS.buying.spreadsheet_id)?.book).toBe("buying");
-    expect(targetForSpreadsheet("another-spreadsheet")).toBeNull();
+    expect(targetForSpreadsheet(spreadsheet_id, 1)).toBeNull();
     expect(GROKBOT_TARGETS.dryve.env).not.toEqual(GROKBOT_TARGETS.buying.env);
   });
 });

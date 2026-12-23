@@ -12,8 +12,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Json } from "@/lib/database.types";
 import { sheetsAdmin } from "@/lib/sheets/database";
 import { grokbotFinancialEvent } from "@/lib/grokbot/contract";
-import { currentTarget } from "@/lib/grokbot/tabs";
-import { isGrokbotBook, targetEnvelope } from "@/lib/grokbot/targets";
+import { isGrokbotBook, targetEnvelope, targetForBook } from "@/lib/grokbot/targets";
 import {
   dispatchGrokbot,
   queueGrokbotOperation,
@@ -93,13 +92,13 @@ export async function previewSheetApproval(id: string) {
         "This workbook is not connected to a Grokbot yet. Configure it before approving this sheet update.",
       );
     // Each sheet has its own bot and its own allowed destination.
-    const target = await currentTarget(w.data.id);
+    const target = targetForBook(w.data.id);
     if (
       w.data.spreadsheet_id !== target.spreadsheet_id ||
       w.data.active_sheet_id !== target.sheet_id
     )
       throw new Error(
-        `This fund now uses the tab ${target.sheet_title}, but its settings still name another one. Ask an administrator to check Google Sheets assignments.`,
+        `Grokbot writes to the tab ${target.sheet_title}, but this fund's settings name another one. Ask an administrator to check Google Sheets assignments.`,
       );
     if (existing.data?.status === "synced")
       throw new Error(
@@ -119,10 +118,10 @@ export async function previewSheetApproval(id: string) {
       .eq("status", "pending")
       .limit(1);
     if (pendingRollover.error)
-      throw new Error("Could not check whether a new sheet tab is being opened.");
+      throw new Error("Could not check whether a replenishment marker is still being written.");
     if (!existing.data && pendingRollover.data?.length)
       throw new Error(
-        "Grokbot is opening a new sheet tab for a replenishment of this fund. Try again once that tab is ready.",
+        "Grokbot is still writing the green marker of a replenishment of this fund. Try again once it is in the sheet.",
       );
     const items = await db
       .from("liquidation_items")

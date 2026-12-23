@@ -76,7 +76,7 @@ type WorkflowFunctions = {
       set_fund_expense_tags: { Args: { p_fund: string; p_tags: string[] }; Returns: undefined };
       approve_liquidation_without_sheet: { Args: { p_id: string }; Returns: undefined };
       apply_grokbot_book_snapshot: { Args: { p_book: string; p_rows: Json; p_tab: Json; p_token: string }; Returns: undefined };
-      queue_grokbot_replenishment: { Args: { p_id: string; p_operation: string; p_hash: string; p_book?: string; p_new_tab?: boolean }; Returns: string };
+      queue_grokbot_replenishment: { Args: { p_id: string; p_operation: string; p_hash: string; p_book?: string }; Returns: string };
       mark_notifications_read: { Args: { p_ids: string[] }; Returns: undefined };
       mark_all_notifications_read: { Args: Record<string, never>; Returns: undefined };
       prune_notifications: { Args: Record<string, never>; Returns: number };
@@ -193,7 +193,6 @@ export type WorkflowDatabase = Omit<Database, "public"> & {
       telegram_drafts: Table<{ id: string; chat_id: number; profile_id: string; fund_id: string | null; amount: number | null; purpose: string | null; transcript: string | null; status: string; request_id: string | null; message_id: number | null; created_at: string; updated_at: string }>;
       telegram_updates: Table<{ update_id: number; received_at: string }>;
       request_approval_emails: Table<{ request_id: string; created_at: string; emailed_at: string | null }>;
-      grokbot_tabs: Table<{ spreadsheet_id: string; sheet_id: number; book: string; sheet_title: string; replenishment_number: number | null; replenishment_id: string | null; previous_sheet_id: number | null; is_current: boolean; created_at: string }>;
       sheet_edit_log: Table<{ id: string; book_id: string; fund_id: string | null; liquidation_id: string | null; line_id: string | null; voucher: string; kind: "tag_changed" | "tag_unknown" | "amount_differs" | "number_unknown" | "missing_in_sheet"; summary: string; app_value: string; sheet_value: string; sheet_row: number | null; applied: boolean; detected_at: string; resolved_at: string | null }>;
       liquidation_item_photos: Table<{ liquidation_id: string; item_id: string; position: number; path: string; created_at: string }>;
       fund_export_templates: Table<{ fund_id: string; file_name: string; storage_path: string; uploaded_by: string | null; uploaded_at: string }>;

@@ -14,8 +14,6 @@ export type EncodingSummary = {
   warnings: string[];
   completedAt: string | null;
   replenishmentNumber: number | null;
-  // what happened to the replenishment's own tab; null for a green marker inside a continuous tab (before phase 88)
-  tab: "opened" | "changed" | null;
 };
 
 const text = (value: unknown, max = 300) =>
@@ -45,7 +43,6 @@ export function summarizeReport(report: unknown): EncodingSummary {
   const warnings = Array.isArray(data.warnings)
     ? data.warnings.map((warning) => text(warning, 400)).filter((warning): warning is string => warning !== null).slice(0, 20)
     : [];
-  const checks = data.checks && typeof data.checks === "object" ? (data.checks as Record<string, unknown>) : {};
   return {
     verified: data.verified === true,
     rowsWritten: typeof data.rows_written === "number" && Number.isInteger(data.rows_written) ? data.rows_written : null,
@@ -59,7 +56,6 @@ export function summarizeReport(report: unknown): EncodingSummary {
     warnings,
     completedAt: typeof data.completed_at === "string" && !Number.isNaN(Date.parse(data.completed_at)) ? data.completed_at : null,
     replenishmentNumber: typeof data.replenishment_number === "number" && Number.isInteger(data.replenishment_number) ? data.replenishment_number : null,
-    tab: checks.new_tab_opened === true ? "opened" : checks.tab_adjusted === true ? "changed" : null,
   };
 }
 

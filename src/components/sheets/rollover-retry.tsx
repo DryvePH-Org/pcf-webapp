@@ -7,7 +7,7 @@ import { retrySheetRollover } from "@/actions/sheets";
 import { Button } from "@/components/ui/button";
 import { usePending } from "@/lib/use-single-flight";
 
-// Sends a replenishment's sheet job to Grokbot again. The bot checks the sheet first, so no second tab is opened.
+// Sends a replenishment's sheet job to Grokbot again. The bot checks the sheet first, so no second marker is written.
 export function RolloverRetry({ id }: { id: string }) {
   const [pending, setPending, isBusy] = usePending();
   const router = useRouter();
@@ -30,7 +30,7 @@ export function RolloverRetry({ id }: { id: string }) {
         }
       }}
     >
-      {pending ? "Asking Grokbot…" : "Retry the sheet tab"}
+      {pending ? "Asking Grokbot…" : "Retry the sheet marker"}
     </Button>
   );
 }

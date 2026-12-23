@@ -2,19 +2,19 @@
 
 Paste this whole document into the Grokbot automation's saved instructions, replacing the previous routine and any temporary override. The webhook delivers the operation data and a scoped completion callback. Protocol version is `pcf.grokbot.v1`.
 
-**Routine version: 2026-12-22.2 (every replenishment opens its own tab in this spreadsheet, section 6.3, and the job names the tab in use; the green marker goes right after the last line it refills, and a marker of a request sent back is moved instead of repeated; voucher numbers carry the fund letters; Operations Parts & Repairs; every run in its own folder; staff-prepared rows, audit rows never overwritten, small ledger).** There are no temporary overrides in this version. If an older override or bypass note is still saved above or below this routine, it no longer applies; ignore it.
+**Routine version: 2026-12-17.1 (the green marker goes right after the last line it refills, and a marker of a request sent back is moved instead of repeated; voucher numbers carry the fund letters; Operations Parts & Repairs; every run in its own folder; staff-prepared rows, audit rows never overwritten, small ledger).** There are no temporary overrides in this version. If an older override or bypass note is still saved above or below this routine, it no longer applies; ignore it.
 
 **Working with staff edits.** Office staff edit this sheet by hand: they type entries, fix typos, delete rows, and sometimes tidy the audit tab. Adapt to the sheet as it is now instead of expecting it to match earlier runs. Block only for the real problems listed in section 7.4. Everything else that looks unusual is handled by the rules below and reported as a warning.
 
 ## 1. Authorized destination
 
-Every financial write must resolve to this destination.
+Every financial write must resolve to this exact destination.
 
 | Setting | Required value |
 | --- | --- |
 | Spreadsheet ID | `1uG_1IEvMSnKl2WcQFbRA0mCWs6vudCCPlVVDifkjiak` |
-| Numeric sheet ID / gid | The job's `target.sheet_id`: the **tab in use**. The first one is `180635821`; each replenishment opens the next one |
-| Native tab title | The job's `target.sheet_title`. The first one is `PCF REPLENISHMENT #1 (NEW)`; later ones read `PCF REPLENISHMENT #N - MONTH YYYY`, for example `PCF REPLENISHMENT #1 - DECEMBER 2026` |
+| Numeric sheet ID / gid | `180635821` |
+| Native tab title | `PCF REPLENISHMENT #1 (NEW)` |
 | Currency | Philippine pesos |
 | Time zone | Asia/Manila |
 | First replenishment marker | `PCF REPLENISHMENT #01` |
@@ -24,17 +24,9 @@ Every financial write must resolve to this destination.
 
 Resolve the spreadsheet ID and numeric sheet ID through the connected Google Sheets tools before planning a write. A title match alone is insufficient. A different destination or an ambiguous tab produces `blocked`.
 
-**The tab in use.** Every approved replenishment opens a new tab in this spreadsheet, and the expenses after it go there. The PCF web app keeps track of the tab in use and names it in every job (`target.sheet_id` and `target.sheet_title`). Accept that tab only when all of this is true; otherwise report `blocked` and say which part failed:
-
-- A tab with that numeric ID exists in the spreadsheet above.
-- It is the first tab (`180635821`), or a tab this automation opened: its title reads `PCF REPLENISHMENT #N - MONTH YYYY` with N greater than 0, or the `GROKBOT EDIT AUDIT` tab records that this automation opened that numeric ID. A tab staff only renamed is still the same tab: continue and add a warning with the new title.
-- Its header row is the ledger header described in section 2.
-
-In this document "the ledger tab" means the tab the job names, and a cell address or row number given for the first tab is only a guide on a later tab: re-read the live tab. **Write allowlist:** the tab in use; for a replenishment job with `new_tab`, the tab it opens (section 6.3), and then the target itself is read-only; and the `GROKBOT EDIT AUDIT` tab. An earlier tab is read-only unless a job names it as its target: a liquidation that stopped halfway is finished in the tab where it started.
-
 Use the Google Sheets connection authenticated as `admin.manilaautodisplay@gmail.com` for every write, including audit rows, formatting, and tab creation. Verify the selected connection's account identity and edit capability. If identity or access cannot be verified, report `blocked` with the required account and access problem.
 
-The older tabs `PCF REPLENISHMENT #1` to `#5` in this spreadsheet are archives and are read-only. They are not tabs this automation opened: a new tab carries the month in its title (`PCF REPLENISHMENT #1 - DECEMBER 2026`). All financial entry values belong to the ledger tab. Audit records belong to the audit tab. Every other workbook and tab is outside the write allowlist. This sheet belongs to the Operations (Parts & Repairs) fund only; never write anything for the Buying or DRYVE funds here.
+The older tabs `PCF REPLENISHMENT #1` to `#5` in this spreadsheet are archives and are read-only. Only the `PCF REPLENISHMENT #1 (NEW)` ledger tab and the `GROKBOT EDIT AUDIT` tab are write destinations in this spreadsheet. All financial entry values belong to the fixed ledger tab. Audit records belong to the audit tab. Every other workbook and tab is outside the write allowlist. This sheet belongs to the Operations (Parts & Repairs) fund only; never write anything for the Buying or DRYVE funds here.
 
 ## 2. Source observations
 
@@ -60,7 +52,7 @@ The webhook is a compact notification containing `operation_id`, `callback.url`,
 - `operation_id` is a stable UUID reused for retries.
 - `event` identifies the requested operation.
 - `mode` is `production`, `dry_run`, or `test`.
-- `target` contains the fixed spreadsheet ID, and the numeric sheet ID and title of the tab in use (section 1).
+- `target` contains the fixed spreadsheet ID, sheet ID, and title.
 - `callback.url` is the operation's HTTPS endpoint on `pcf.dryveph.io`.
 - `callback.token` authorizes that operation's status and result.
 - `payload` contains the validated business fields.
@@ -84,7 +76,7 @@ Write descriptive text as literal strings using typed Sheets `stringValue` updat
 More than one run can be active at the same time, for this sheet or for another one, and runs may share a machine. Never let one run touch another's data.
 
 - Create a new folder for every run, named after the `operation_id` in the webhook plus the time this run started (for example `runs/<operation_id>-<start time>`). Keep every file of this run in it: the downloaded job, the payload, the routine copy, the runner ID, snapshots and notes. Never use a fixed or shared file name, and never read a file that belongs to another folder.
-- Before you use any downloaded data, the `operation_id` inside the downloaded job must equal the `operation_id` of the webhook that started this run, and its target spreadsheet ID must equal section 1 and its target tab must pass the checks of section 1. If either differs, report `blocked` for the webhook's operation, say exactly what did not match, and change nothing in any sheet. Never carry on with a different job than the one the webhook named.
+- Before you use any downloaded data, the `operation_id` inside the downloaded job must equal the `operation_id` of the webhook that started this run, and its target spreadsheet ID and numeric sheet ID must equal the destination in section 1. If either differs, report `blocked` for the webhook's operation, say exactly what did not match, and change nothing in any sheet. Never carry on with a different job than the one the webhook named.
 - Store this run's runner ID only in this run's folder, and read it back from there for every callback. If a second run starts for the same operation, each run keeps its own runner ID; the run whose claim is not accepted (HTTP 409) ends at once.
 
 ## 4. Start every run with these checks
@@ -180,7 +172,7 @@ Its `payload` has the following required fields in addition to the four repeated
 | Field | Type and meaning |
 | --- | --- |
 | `replenishment_id` | UUID identifying this replenishment |
-| `replenishment_number` | Positive integer: the number of this replenishment, and of the tab it opens |
+| `replenishment_number` | Positive integer for this continuous tab's next marker |
 | `expected_previous_replenishment_number` | Nonnegative integer for the greatest existing marker, initially `0` |
 | `approved_amount` | Positive money string for the approved inflow |
 | `accounting_approved_at` | UTC timestamp of Accounting approval |
@@ -189,19 +181,8 @@ Its `payload` has the following required fields in addition to the four repeated
 | `approver_id` | UUID of the independent Approver |
 | `custodian_name` | Custodian name, 1–100 characters |
 | `approval_date` | Posting date in `YYYY-MM-DD` format, supplied by the webapp |
-| `covered_vouchers` | List of the voucher numbers this replenishment refills. Jobs queued before routine 2026-12-17.1 do not have it |
+| `covered_vouchers` | List of the voucher numbers this replenishment refills (section 6.1). Jobs queued before routine 2026-12-17.1 do not have it |
 | `replaces_marker` | Optional object with `replenishment_number` and `approved_amount`: a marker already on this tab that this job moves and changes (section 6.2) |
-| `covered_tabs` | List of `{ sheet_id, sheet_title }`: the tabs in which the lines of `covered_vouchers` stand. Lines stay in the tab they were written in, so older tabs can be in it |
-| `new_tab` | Object with `sheet_title`: open a new tab with exactly this title (section 6.3) |
-| `adjusts_tab` | Object with `previous_sheet_id`, `previous_sheet_title` and `approved_amount`: the tab of this replenishment is already open and is changed (section 6.4) |
-
-**Which way.** Look at the job first; it has at most one of the three objects.
-
-- `new_tab`: follow section 6.3. No green marker is written in the tab in use.
-- `adjusts_tab`: follow section 6.4.
-- `replaces_marker`, or none of the three (a job queued before this change): the older way, a green marker row inside the tab in use, by the rules below and sections 6.1 and 6.2.
-
-The rules about the approvals and the numbers hold for all of them.
 
 Require `replenishment_number = expected_previous_replenishment_number + 1`. The initial pair is `1` and `0`, producing `PCF REPLENISHMENT #01` in column F. The (NEW) tab has no marker yet; its M6 beginning balance is not a marker. Column D remains empty on this row. When the job has `replaces_marker`, the check in section 6.2 step 1 replaces this one.
 
@@ -236,8 +217,6 @@ The next expense goes on the next available ledger row beneath the marker. Expen
 
 ### 6.1 Where the marker goes
 
-Only for a job without `new_tab` and `adjusts_tab`.
-
 This rule decides the marker row and wins over the general row choice in section 7.2 (including rule 3a). It applies when the payload has `covered_vouchers`.
 
 1. A ledger row belongs to a covered voucher when its voucher, read from column D (`PCF#`), is exactly one of `covered_vouchers`.
@@ -262,89 +241,9 @@ Accounting sometimes sends back an approved replenishment after its marker was w
 6. Re-point the balance formulas as in section 6.1, step 6. Then reconcile the totals: TOTAL IN changes by `approved_amount` minus `replaces_marker.approved_amount`, and TOTAL OUT does not change.
 7. Report `rows_written: 1`, `in_amount` = the new `approved_amount`, `out_amount: "0.00"`, `before_balance` and `after_balance` = the ledger's ending balance before and after the move (after = before + new amount − old amount), and `checks.marker_replaced: true`, besides the usual checks.
 
-### 6.3 Opening the tab of a new replenishment (`new_tab`)
-
-A new tab in this same spreadsheet, with the same format, continues the tab in use: the balance forwarded, then the replenished cash, then the expenses that come from now on. Below, "previous tab" is the job's `target` and "new tab" is the one you open.
-
-**Nothing moves.** Every line already written stays in the tab where it stands, also a line this replenishment does not refill. The previous tab is not changed at all: no value, no marker, no format, no title.
-
-**Check first, before any write.**
-
-1. The last replenishment on the previous tab must equal `expected_previous_replenishment_number`: the greatest `REPLENISHMENT #<number>` label (with or without `PCF ` or a leading zero) whose row holds an IN amount. A tab with no replenishment counts as `0`.
-2. Read the lines of `covered_vouchers` on the tabs named in `covered_tabs` (read-only). Every covered voucher has at least one row there, and the N (OUT) amounts of all those rows add up exactly to `approved_amount`. The voucher is read from column D (`PCF#`). If one is missing or the sum differs, block and list each covered voucher with its tab, rows and OUT total.
-3. No tab is already titled `new_tab.sheet_title`. If one is, look in the audit tab: opened by this same operation, continue from where it stopped and never open a second one; otherwise block and name it. Staff may have made it by hand.
-4. Your Google tools can duplicate a tab (`duplicateSheet`). If they cannot, block with that reason. Never rebuild the format by hand.
-5. Record in the `planned` audit event the previous tab's ending balance and the new title.
-
-**Open and prepare the new tab.**
-
-6. Duplicate the previous tab, title the copy exactly `new_tab.sheet_title`, and place it directly left of the previous tab. Keep the numeric ID Google gives it. Write an `applied` audit row at once: `new tab opened: <title>, id <numeric ID>, continues <previous tab ID>`.
-7. On the new tab only, empty the ledger: clear every value in B:O from the first expense row to the last ledger row, except the balance formulas and the number formulas. That includes subtotals, notes and earlier marker rows, and column L (INPUT VAT): this is a copy, so nothing of the original is lost. Give every ledger row the ordinary expense-row format, fill and dropdown. Clear cell notes and comments of the old lines. Keep the title block, headers, widths, summaries, totals and sign-offs.
-8. Write the funding rows:
-
-| Row | What it holds |
-| --- | --- |
-| 6 | The label `BEGINNING BALANCE` stays in B6. M6 = the balance forwarded, as a formula to the previous tab. O6 stays `=L6+M6-N6` |
-| 7 | B7 `PCF REPLENISHMENT #1` (the job's `replenishment_number`, no zero padding), E7 `approval_date` as a real date, H7 `custodian_name`, M7 `approved_amount` as a number, O7 `=O6+L7+M7-N7`. N7, C7 and D7 stay empty. In the copied tab row 7 was an expense row: replace all of it |
-| 8 onward | The expenses of this tab |
-
-   The balance forwarded is a formula to the previous tab's balance cell of its last ledger row, for example `='PCF REPLENISHMENT #1 (NEW)'!O200` with the real title and row, when that cell shows the ending balance; otherwise to the lowest balance cell that does. It may be negative: a fund may be below zero. Never type it as a number. Keep the row's format and merges; give the replenishment row the green fill `#00FF00` used for funding. If a merge hides one of the cells above, keep the merge and leave that detail out with a warning.
-9. Every ledger row gets the simple balance formula that refers to the row directly above it, down to the last ledger row, so the refilled balance shows all the way down. Column B starts at 1 again on the first expense row of the new tab.
-10. Adjust what stands beside and below on the new tab:
-
-- The cash summary Q5:S6, its copy at C45:E45 and both tag summaries stay; their formulas now read the new tab.
-- When the copied tab has more ledger rows than needed, leave them. When it has fewer than 40 free rows, add rows first by section 7.6.
-
-Where your tools allow it, send steps 7 to 10 as one `batchUpdate`, so all of it happens or none of it.
-
-**Verify, then report.** Read both tabs back.
-
-- Previous tab: its values, formulas and ending balance are the same as before.
-- New tab: no expense line is left in the ledger; balance forwarded = the previous tab's ending balance; ending balance = balance forwarded + `approved_amount`; its totals and summaries count nothing of the old ledger and show no error; no formula of it reads the previous tab except the balance forwarded.
-- A Staff-prepared marker with this operation's number on the previous tab (a label without an amount) stays untouched; add a warning so staff can remove it.
-
-If you cannot finish, delete **only the tab this run created** (the numeric ID from step 6) and report `failed`. If that is not possible, report `failed` with both tab IDs and the exact state. Never delete any other tab.
-
-Report like this. `sheet_id` stays the job's target, the previous tab:
-
-```json
-{
-  "event": "pcf.replenishment.approved",
-  "sheet_id": 180635821,
-  "new_tab": { "sheet_id": 987654321, "sheet_title": "PCF REPLENISHMENT #1 - DECEMBER 2026" },
-  "ranges": ["B6:O7"],
-  "rows_written": 1,
-  "replenishment_number": 1,
-  "in_amount": "31000.00",
-  "out_amount": "0.00",
-  "before_balance": "8250.00",
-  "opening_balance": "8250.00",
-  "after_balance": "39250.00",
-  "checks": { "new_tab_opened": true, "previous_tab_unchanged": true }
-}
-```
-
-- `before_balance`: the previous tab's ending balance. `opening_balance`: the balance forwarded on the new tab, the same amount. `after_balance`: the new tab's ending balance. Balances below zero carry a minus sign, for example `"-250.00"`.
-- `rows_written` is `1` (the replenishment row). `ranges` names only the funding rows written on the new tab, in plain A1 form without a tab title.
-- The usual checks of section 9 are added to these two. `green_marker` and `marker_after_covered_lines` are left out: there is no marker. Report a check as `true` only when you verified it.
-
-From the next job on, the web app names the new tab as the target, and new expenses go there directly under the funding rows.
-
-### 6.4 Changing a tab that is already open (`adjusts_tab`)
-
-Accounting sometimes sends back an approved replenishment after its tab was opened, and the custodian prepares it again with other vouchers or another amount. The new job keeps the number. Its `target` is the tab already opened for that number, and `adjusts_tab` names the tab before it. No tab is opened, renamed or deleted, and no expense line moves on any tab.
-
-1. The replenishment row of the target tab (row 7) must carry `replenishment_number`, and its M (IN) must equal `adjusts_tab.approved_amount`. Its balance forwarded must refer to the tab `adjusts_tab.previous_sheet_id`. If not, block.
-2. Check the covered lines as in section 6.3, step 2.
-3. On the replenishment row change only the amount, the date and the custodian. Everything below follows by formula. Change nothing else on the target tab, and nothing on any other tab except the audit tab.
-4. Verify: the balances, totals and summaries of the target tab show no error, and the previous tab is the same as before.
-5. Report the fields of section 6.3 without `new_tab` and `opening_balance`, with `checks.tab_adjusted: true` in place of `new_tab_opened`. `sheet_id` is the target tab. `before_balance` and `after_balance` are its ending balance before and after: after = before + the new amount − `adjusts_tab.approved_amount`.
-
 ## 7. Row placement and formulas
 
 ### 7.1 Classify every ledger row
-
-On a tab opened by a replenishment the funding rows (rows 6 and 7) come first and the expenses start right under them; the funding rows are never expense rows and never change outside sections 6.3 and 6.4. The row numbers below describe the first tab.
 
 Ledger rows run from the first row under the beginning balance (row 7) to the last row before the `TOTAL DISBURSEMENTS` row (row 31 initially; it moves down when rows are inserted). Read columns B:O of each row and give it exactly one class.
 
@@ -372,7 +271,6 @@ Input VAT (column L) never decides a row's class and is never written. A row wit
 
 ### 7.3 Expense numbers (column B)
 
-- On a tab opened by a replenishment the numbers start at 1 again and continue only within that tab.
 - For each expense row, write B = (the B number of the nearest expense row above it) + 1. If there is no expense row above, write 1.
 - Replenishment marker rows leave B empty and do not use up a number.
 - Prefilled template numbers in target rows are placeholders. Overwrite them with the number from this rule.
@@ -384,7 +282,7 @@ Block (`blocked`, with the exact reason) only for these:
 
 - The destination spreadsheet, sheet ID or editor account cannot be verified (section 1).
 - The payload is invalid or its amounts do not add up (sections 3, 5, 6).
-- The replenishment number does not follow the last one on the tab (section 6), or a tab with the new title was already made by someone else (section 6.3).
+- The replenishment number does not follow the greatest marker on the tab (section 6).
 - Staff edits overtook your target rows twice in a row (section 4, step 8).
 - Formulas needed for the balance or summaries are unreadable or already show errors in the rows you would depend on.
 - This operation's entries already appear on the sheet but do not match the payload (possible duplicate or partial earlier run).
@@ -504,7 +402,7 @@ Example completed result follows.
 
 Every actual result must use its real operation ID, ranges, amounts, verification findings, and completion timestamp.
 
-Webapp-dispatched callbacks include a top-level `runner_id` alongside `operation_id`, `status` and `report`. Financial completion is accepted only when the target, editor, audit evidence, row count and reconciled amounts match the operation, with every listed check true. Replenishment reports additionally include the exact `replenishment_number` and the fields and checks of section 6.3 or 6.4; only a job without `new_tab` and `adjusts_tab` reports `checks.green_marker: true` instead. A zero-row liquidation still gets an audit record and the required successful zero-write checks. Callback validation failures return an actionable HTTP 422 response. Correct the report using actual evidence or report failed with the unresolved issue.
+Webapp-dispatched callbacks include a top-level `runner_id` alongside `operation_id`, `status` and `report`. Financial completion is accepted only when the target, editor, audit evidence, row count and reconciled amounts match the operation, with every listed check true. Replenishment reports additionally include `checks.green_marker: true` and the exact `replenishment_number`. A zero-row liquidation still gets an audit record and the required successful zero-write checks. Callback validation failures return an actionable HTTP 422 response. Correct the report using actual evidence or report failed with the unresolved issue.
 
 For a blocked run, POST `status: "blocked"`, a concise `error`, and the inspected facts in `report`. For a failed or partially applied write, POST `status: "failed"` with applied ranges, failed step, and reconciliation details. Claim completion only after every required check passes.
 
@@ -535,7 +433,7 @@ Use these columns in A1:V1 in this exact order.
 | G | STAGE | planned, applied, verified, restored, blocked, or failed |
 | H | EDITOR ACCOUNT | Verified Google connection email |
 | I | SOURCE ID | Liquidation/replenishment ID, or empty for setup/test |
-| J | LEDGER TAB ID | The numeric ID of the ledger tab this event changed (the job's target; the new tab's ID for the event that opened it) |
+| J | LEDGER TAB ID | 180635821 |
 | K | LEDGER RANGES | Exact ledger ranges affected or planned |
 | L | ROW COUNT | Number of financial rows affected, zero for setup |
 | M | BEFORE BALANCE PHP | Numeric balance before this stage, if observed |
@@ -576,7 +474,7 @@ A `pcf.workbook.refresh` event is strictly read-only, including the audit tab. I
 }
 ```
 
-The example grid demonstrates the cell structure. The actual snapshot is a complete A1-based grid covering every used ledger, summary and signoff row, with empty arrays/objects preserving row/column positions. Include user-entered formulas under `userEnteredValue.formulaValue`, computed numeric values under `effectiveValue.numberValue`, literal text under `stringValue`, and display text under `formattedValue`. Read the tab the job names: its real `sheet_id` and title go in the snapshot (the IDs above are those of the first tab). The server accepts 60–1000 rows for the first tab and 45–1000 rows for a tab opened by a replenishment and at most 30 columns per row, with a total callback limit of 2,000,000 bytes. Trim trailing unused rows/columns while retaining all required content. Report blocked when the complete used content exceeds these bounds. Refreshes update the app's saved Operations snapshot while preserving historical imports. They make zero Google cell changes.
+The example grid demonstrates the cell structure. The actual snapshot is a complete A1-based grid covering every used ledger, summary and signoff row, with empty arrays/objects preserving row/column positions. Include user-entered formulas under `userEnteredValue.formulaValue`, computed numeric values under `effectiveValue.numberValue`, literal text under `stringValue`, and display text under `formattedValue`. The server accepts 60–1000 rows and at most 30 columns per row, with a total callback limit of 2,000,000 bytes. Trim trailing unused rows/columns while retaining all required content. Report blocked when the complete used content exceeds these bounds. Refreshes update the app's saved Operations snapshot while preserving historical imports. They make zero Google cell changes.
 
 A `test` authorizes only the exact test entries and ranges explicitly supplied in that request. Test entries must carry `TEST ONLY` labels. Preserve an exact before-state and provide both the applied-state and restored-state reports. Test cleanup restores only its own captured cells after verifying that their current values still match its verified test after-state. Concurrent staff changes require a blocked cleanup report.
 

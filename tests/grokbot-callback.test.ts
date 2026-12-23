@@ -3,15 +3,6 @@ import { createHash } from "node:crypto";
 import { beforeEach, expect, it, vi } from "vitest";
 import { GET, POST } from "@/app/api/grokbot/operations/[id]/route";
 vi.mock("@/lib/grokbot/delivery", () => ({ dispatchGrokbot: vi.fn() }));
-vi.mock("@/lib/grokbot/tabs", async () => {
-  const { GROKBOT_TARGETS } = await import("@/lib/grokbot/targets");
-  return {
-    targetOfOperation: async (operation: { sheet_id: number }) =>
-      operation.sheet_id === 555
-        ? { ...GROKBOT_TARGETS.buying, sheet_id: 555, sheet_title: "PCF REPLENISHMENT #16 - DECEMBER 2026" }
-        : GROKBOT_TARGETS.buying,
-  };
-});
 // work that runs after the answer is sent is not part of these tests
 vi.mock("next/server", () => ({ after: vi.fn() }));
 const id = "91000000-0000-4000-8000-000000000001";
@@ -267,28 +258,4 @@ it("accepts a read of a long, below-zero ledger, and still refuses an oversized 
 
   state.record = { ...state.record, kind: "liquidation_approved" };
   expect((await POST(request(body), context)).status).toBe(413);
-});
-
-it("reads a tab a replenishment opened under its own ID and title, though it is shorter than the first tab", async () => {
-  const runner = "91000000-0000-4000-8000-000000000003";
-  const word = (value: string) => ({ userEnteredValue: { stringValue: value }, effectiveValue: { stringValue: value }, formattedValue: value });
-  const amount = (value: number, formula?: string) => ({ userEnteredValue: formula ? { formulaValue: formula } : { numberValue: value }, effectiveValue: { numberValue: value } });
-  const headers = ["#", "TAG", "PCF#", "DATE", "PARTICULAR", "PLATE", "POINT PERSON", "COMPANY / PAYEE", "SI/OR#", "TIN NUMBER", "INPUT VAT", "IN", "OUT", "BALANCE"];
-  const row = (cells: Record<number, object>) => Array.from({ length: 15 }, (_, index) => cells[index] ?? {});
-  // the balance forwarded is below zero, then the replenished cash, then the first expense
-  const grid: object[][] = [[], [], [], [], [{}, ...headers.map(word)],
-    row({ 5: word("BALANCE FORWARDED"), 12: amount(-18730, "='PCF REPLENISHMENT - BUYING (NOV-DEC 2026)'!O210"), 14: amount(-18730, "=L6+M6-N6") }),
-    row({ 4: word("12/22/2026"), 5: word("PCF REPLENISHMENT #16"), 12: amount(40000), 14: amount(21270, "=O6+L7+M7-N7") }),
-    row({ 1: amount(1), 2: word("NCE - MEALS"), 3: word("B-0101"), 4: word("12/22/2026"), 5: word("LUNCH"), 7: word("SAMPLE PERSON"), 13: amount(750), 14: amount(20520, "=O7+L8+M8-N8") }),
-    ...Array.from({ length: 40 }, (_, index) => row({ 14: amount(20520, `=O${index + 8}+L${index + 9}+M${index + 9}-N${index + 9}`) })),
-    row({ 3: word("PREPARED BY:") })];
-  const tab = { spreadsheet_id: GROKBOT_BUYING_TARGET.spreadsheet_id, sheet_id: 555, sheet_title: "PCF REPLENISHMENT #16 - DECEMBER 2026" };
-  const read = (snapshot: object) => ({ operation_id: id, status: "completed", runner_id: runner, report: { verified: true, spreadsheet_id: tab.spreadsheet_id, sheet_id: 555, checks: { write_scope: true }, snapshot } });
-  state.record = { ...state.record, sheet_id: 555, kind: "workbook_refresh", status: "running", runner_id: runner, payload: { refresh_token: "91000000-0000-4000-8000-000000000005" } };
-  // the closed tab's content under the open tab's job is refused
-  expect((await POST(request(read({ ...GROKBOT_BUYING_TARGET, grid })), context)).status).toBe(422);
-  expect((await POST(request(read({ ...tab, grid })), context)).status).toBe(200);
-  const saved = (rpc.mock.calls as unknown as [string, { p_rows: { voucher: string }[]; p_tab: { sheetId: number; title: string; replenishmentNumber: number; ledger: object } }][]).find(([name]) => name === "apply_grokbot_book_snapshot")![1];
-  expect(saved.p_rows.map((line) => line.voucher)).toEqual(["B-0101"]);
-  expect(saved.p_tab).toMatchObject({ sheetId: 555, title: tab.sheet_title, replenishmentNumber: 16, ledger: { opening_balance: -18730, outflows: 750, ledger_balance: 20520, formula_errors: 0 } });
 });

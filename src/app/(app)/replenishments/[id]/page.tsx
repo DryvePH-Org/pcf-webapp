@@ -205,9 +205,8 @@ export default async function ReplenishmentDetailPage({
     reviewNote: replenishment.review_note,
     approvedBy: stages.approver_id ? (profileNames.get(stages.approver_id) ?? "—") : null,
     approvedAt: stages.approver_approved_at,
-    keepsSheet,
     marker: markerEncoding
-      ? { state: markerEncoding.state, number: markerEncoding.summary.replenishmentNumber, at: markerEncoding.updatedAt, error: markerEncoding.error, tab: markerEncoding.summary.tab, tabTitle: markerEncoding.worksheet ?? null }
+      ? { state: markerEncoding.state, number: markerEncoding.summary.replenishmentNumber, at: markerEncoding.updatedAt, error: markerEncoding.error }
       : null,
     handedOverOn: stages.handed_over_on,
     handedOverAmount: stages.handed_over_amount === null ? null : String(stages.handed_over_amount),
@@ -300,7 +299,6 @@ export default async function ReplenishmentDetailPage({
             deadline: status === "accounting_approved" && stages.approver_due_at ? deadlineLabel(new Date(stages.approver_due_at), new Date()) : null,
             created_at: replenishment.created_at,
           }}
-          opensSheetTab={keepsSheet}
           today={todayInAppTz()}
           viewer={{ id: user.id, role: user.role }}
         />
@@ -328,20 +326,20 @@ export default async function ReplenishmentDetailPage({
 
         {status === "accounting_approved" ? (
           <Callout tone="info" title="Accounting approved. Waiting for the approver">
-            After the approver approves, {keepsSheet ? "Grokbot opens this replenishment's new tab in the Google Sheet by itself, and " : ""}Accounting hands the cash to the custodian. The fund&apos;s budget does not change yet.
+            After the approver approves, {keepsSheet ? "Grokbot adds the green marker to the Google Sheet by itself, and " : ""}Accounting hands the cash to the custodian. The fund&apos;s budget does not change yet.
             {stages.approver_due_at ? <> The approver has 24 hours, until {formatDateTime(stages.approver_due_at)}; after that the app reminds them every hour on Telegram.</> : null}
           </Callout>
         ) : null}
 
         {status === "approved" ? (
           <Callout tone="warning" title="Approved. Next: confirm the cash was handed to the custodian">
-            The fund&apos;s budget in the app comes back only when Accounting presses <strong>Confirm cash handed to custodian</strong>. Until then the app still counts the vouchers in this replenishment as cash out.{keepsSheet ? " The new Google Sheet tab does not wait for the cash: Grokbot opens it as soon as the approver approves." : ""}
+            The fund&apos;s budget in the app comes back only when Accounting presses <strong>Confirm cash handed to custodian</strong>. Until then the app still counts the vouchers in this replenishment as cash out.{keepsSheet ? " The green marker in the Google Sheet does not wait for the cash: Grokbot adds it as soon as the approver approves." : ""}
           </Callout>
         ) : null}
 
         {unencoded.length > 0 ? (
           <Callout tone="warning" title="Waiting for Grokbot to write these liquidations to Google Sheets">
-            {unencoded.map(item => item.pcv_number).join(", ")}. These entries have to be in the current sheet tab before this replenishment opens a new one, so approval is paused until Grokbot has written them. They are listed on each liquidation page, where the custodian can retry.
+            {unencoded.map(item => item.pcv_number).join(", ")}. The green replenishment marker has to come after these entries in the sheet, so approval is paused until Grokbot has written them. They are listed on each liquidation page, where the custodian can retry.
           </Callout>
         ) : null}
 
@@ -355,9 +353,9 @@ export default async function ReplenishmentDetailPage({
               request.
               {stages.marker_number ? (
                 <>
-                  {" "}Its number #{stages.marker_number} is kept. The next approved replenishment of this fund
-                  takes number #{stages.marker_number}, and Grokbot corrects what is already in the Google Sheet
-                  instead of opening a second tab.
+                  {" "}Its green marker #{stages.marker_number} stays on the Google Sheet. The next approved
+                  replenishment of this fund takes number #{stages.marker_number}, and Grokbot moves that marker
+                  under its last line with the new amount.
                 </>
               ) : null}
             </AlertDescription>
@@ -548,7 +546,7 @@ export default async function ReplenishmentDetailPage({
 
             {markerEncoding ? (
               <EncodingReport
-                title="Replenishment tab in Google Sheets"
+                title="Green marker in Google Sheets"
                 kind="marker"
                 info={markerEncoding}
                 workbook={markerEncoding.workbook}
@@ -562,7 +560,7 @@ export default async function ReplenishmentDetailPage({
                 ) : null}
               </EncodingReport>
             ) : status === "approved" && keepsSheet ? (
-              <Callout tone="info" title="The new sheet tab has not been sent to Grokbot yet">
+              <Callout tone="info" title="The green marker has not been sent to Grokbot yet">
                 This usually takes a few seconds after the approval. Refresh the page; if it stays like this, tell an administrator.
               </Callout>
             ) : null}
