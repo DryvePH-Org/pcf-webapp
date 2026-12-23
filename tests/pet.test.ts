@@ -8,6 +8,9 @@ import { pickQuip, quipsFor } from "@/lib/chewy-quips";
 import { chewyHello } from "@/lib/chewy";
 import { CHEWY_COLORS, DEFAULT_PET, PATTERNS_FOR, PET_MOVES, PET_PRESETS, PET_SPECIES, petSchema, petToSave, readPet, withSpecies } from "@/lib/pet";
 import { recolorPixels, stripeColor, stripUrl } from "@/lib/pet-colors";
+import { chooseRide } from "@/lib/pet-rides";
+import { isChristmas } from "@/lib/season";
+import RIDES from "@/components/chewy/rides.json";
 
 describe("pet settings", () => {
   it("is Chewy as it always was when nothing is saved, or the saved data is bad", () => {
@@ -102,6 +105,47 @@ describe("recoloring", () => {
     const solid = px(WHITE);
     recolorPixels(solid, colors, "solid");
     expect([...solid.slice(0, 3)]).toEqual([16, 32, 48]);
+  });
+});
+
+describe("the Christmas party", () => {
+  it("runs from 1 December to 6 January in Manila, every year", () => {
+    expect(isChristmas(new Date("2026-11-30T15:59:00Z"))).toBe(false);
+    expect(isChristmas(new Date("2026-11-30T16:00:00Z"))).toBe(true);
+    expect(isChristmas(new Date("2027-01-06T15:59:00Z"))).toBe(true);
+    expect(isChristmas(new Date("2027-01-06T16:00:00Z"))).toBe(false);
+    expect(isChristmas(new Date("2027-12-25T00:00:00Z"))).toBe(true);
+  });
+
+  it("dresses every pet, in every move", () => {
+    for (const species of PET_SPECIES) for (const mood of Object.keys(MOODS)) expect(existsSync(`public${stripUrl(mood, species, true)}`), `${species} ${mood}`).toBe(true);
+  });
+
+  it("keeps the clothes' own colors on a custom-made pet", () => {
+    const clothes: [number, number, number][] = [[214, 40, 57], [38, 146, 84], [248, 250, 253], [158, 106, 62]];
+    const data = new Uint8ClampedArray(clothes.flatMap((c) => [...c, 255]));
+    recolorPixels(data, { fur: "#102030", second: "#405060", eyes: "#708090", outline: "#000000" }, "solid", "dog");
+    expect([...data]).toEqual(clothes.flatMap((c) => [...c, 255]));
+  });
+});
+
+describe("the ride home", () => {
+  // a computer: the floor is at the bottom of the side menu
+  const floor = { x: 130, y: 810 };
+  const from = (height: number, christmas = true) => chooseRide({ x: 800, y: height * 900 }, floor, height, christmas);
+
+  it("goes by where the pet was let go", () => {
+    expect([from(0.1), from(0.3), from(0.4), from(0.6), from(0.7), from(0.95)]).toEqual(["parol", "parol", "lights", "lights", "sleigh", "sleigh"]);
+    expect([from(0.1, false), from(0.5, false), from(0.9, false)]).toEqual(["balloon", "balloon", "car"]);
+  });
+
+  it("is always the sleigh when the floor is above, as in the top bar of a phone", () => {
+    for (const height of [0.2, 0.5, 0.9]) expect(chooseRide({ x: 200, y: height * 800 }, { x: 180, y: 56 }, height, true)).toBe("sleigh");
+  });
+
+  it("is a hop when it was hardly moved, and every ride has its picture", () => {
+    expect(chooseRide({ x: 150, y: 790 }, floor, 0.88, true)).toBe("hop");
+    for (const name of Object.keys(RIDES)) expect(existsSync(`public/chewy/rides/${name}.png`), name).toBe(true);
   });
 });
 

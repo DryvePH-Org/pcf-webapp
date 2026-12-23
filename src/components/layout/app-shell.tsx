@@ -23,11 +23,14 @@ import type { Lang } from "@/i18n";
 export function AppShell({
   user,
   badges: pendingBadges,
+  christmas,
   children,
 }: {
   user: { full_name: string; role: Role; otherRole: Role | null; pet: PetSettings; language: Lang | null };
   // arrives after the page has started to show; empty until then
   badges?: Promise<NavIndicators>;
+  // the pets' Christmas party, by the server's clock
+  christmas: boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -74,7 +77,7 @@ export function AppShell({
   const { primary, overflow } = mobileNavFor(user.role);
 
   return (
-    <PetProvider initial={user.pet}>
+    <PetProvider initial={user.pet} christmas={christmas}>
     <div className="min-h-svh bg-background">
       <SidebarNav groups={groups} user={user} badges={badges} />
 

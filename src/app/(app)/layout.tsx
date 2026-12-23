@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 
 import { I18nProvider } from "@/i18n/client";
 import { getLang } from "@/i18n/server";
+import { isChristmas } from "@/lib/season";
 import { AppShell } from "@/components/layout/app-shell";
 import { UpdateBanner } from "@/components/layout/update-banner";
 import { currentBuildId } from "@/lib/build-id";
@@ -22,7 +23,7 @@ export default async function AppLayout({
   return (
     <>
       <I18nProvider lang={await getLang()}>
-        <AppShell user={user} badges={badges}>
+        <AppShell user={user} badges={badges} christmas={isChristmas(new Date())}>
           {children}
         </AppShell>
         <UpdateBanner loadedId={currentBuildId()} />

@@ -36,21 +36,23 @@ export function recolorPixels(data: Uint8ClampedArray, colors: PetColors, patter
 }
 
 // the cat's pictures kept their first names (chewy-*.png); the others are dog-*.png, bunny-*.png, parrot-*.png
-export const stripUrl = (mood: string, species: PetSettings["species"] = "cat") => `/chewy/${species === "cat" ? "chewy" : species}-${mood}.png`;
-const petKey = (mood: string, pet: PetSettings) => `${pet.species}|${mood}|${pet.colors.fur}${pet.colors.second}${pet.colors.eyes}${pet.colors.outline}|${pet.pattern}`;
+// At Christmas the same moods in party clothes, in a folder of their own; the clothes keep their colors on every pet.
+export const stripUrl = (mood: string, species: PetSettings["species"] = "cat", christmas = false) =>
+  `/chewy/${christmas ? "christmas/" : ""}${species === "cat" ? "chewy" : species}-${mood}.png`;
+const petKey = (mood: string, pet: PetSettings, christmas: boolean) => `${christmas ? "christmas|" : ""}${pet.species}|${mood}|${pet.colors.fur}${pet.colors.second}${pet.colors.eyes}${pet.colors.outline}|${pet.pattern}`;
 const made = new Map<string, string>();
 const making = new Map<string, Promise<string>>();
 
 // The picture of this mood in the pet's colors right away, when it is Chewy or already made; otherwise null.
-export function petStripNow(mood: string, pet: PetSettings): string | null {
-  return looksLikeChewy(pet) ? stripUrl(mood) : (made.get(petKey(mood, pet)) ?? null);
+export function petStripNow(mood: string, pet: PetSettings, christmas = false): string | null {
+  return looksLikeChewy(pet) ? stripUrl(mood, "cat", christmas) : (made.get(petKey(mood, pet, christmas)) ?? null);
 }
 
 // The picture of this mood in the pet's colors (a data URL), made once per look and kept for the visit.
-export function petStrip(mood: string, pet: PetSettings): Promise<string> {
-  const now = petStripNow(mood, pet);
+export function petStrip(mood: string, pet: PetSettings, christmas = false): Promise<string> {
+  const now = petStripNow(mood, pet, christmas);
   if (now) return Promise.resolve(now);
-  const id = petKey(mood, pet);
+  const id = petKey(mood, pet, christmas);
   let job = making.get(id);
   if (!job) {
     job = new Promise<string>((resolve, reject) => {
@@ -70,7 +72,7 @@ export function petStrip(mood: string, pet: PetSettings): Promise<string> {
         resolve(url);
       };
       img.onerror = () => reject(new Error("Picture not loaded"));
-      img.src = stripUrl(mood, pet.species);
+      img.src = stripUrl(mood, pet.species, christmas);
     }).finally(() => making.delete(id));
     making.set(id, job);
   }

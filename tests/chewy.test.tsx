@@ -7,7 +7,7 @@ import { Chewy, type ChewyMood } from "@/components/chewy/chewy";
 import MOODS from "@/components/chewy/moods.json";
 
 import { chewyHello, chewyHelps, chewySays } from "@/lib/chewy";
-import { pickQuip, quipsFor, quipText, type QuipMoment } from "@/lib/chewy-quips";
+import { HELD, pickQuip, quipsFor, quipText, type QuipMoment } from "@/lib/chewy-quips";
 
 const calm = { waiting: 0, waitingHref: null, receiptsDue: false, night: false };
 
@@ -57,6 +57,11 @@ describe("Chewy's animation", () => {
       expect(html, mood).toContain(`background-size:${frames * 100}% 100%`);
     }
   });
+
+  it("wears its party clothes at Christmas only", () => {
+    expect(renderToStaticMarkup(<Chewy christmas />)).toContain("/chewy/christmas/chewy-idle.png");
+    expect(renderToStaticMarkup(<Chewy christmas={false} />)).toContain("url(/chewy/chewy-idle.png)");
+  });
 });
 
 describe("Chewy's strips", () => {
@@ -65,6 +70,9 @@ describe("Chewy's strips", () => {
     for (const [mood, { frames }] of Object.entries(MOODS)) {
       const png = readFileSync(join(process.cwd(), "public", "chewy", `chewy-${mood}.png`));
       expect([png.readUInt32BE(16), png.readUInt32BE(20)], mood).toEqual([frames * 20, 20]);
+      // the Christmas frames are taller, so a hat fits
+      const party = readFileSync(join(process.cwd(), "public", "chewy", "christmas", `chewy-${mood}.png`));
+      expect([party.readUInt32BE(16), party.readUInt32BE(20)], mood).toEqual([frames * 20, 26]);
     }
   });
 });
@@ -92,6 +100,23 @@ describe("what Chewy says on its own", () => {
     for (let i = 0; i < 10; i++) said.unshift(pickQuip(moment, said).en);
     expect(new Set(said).size).toBe(10);
     expect(quipText(pickQuip(moment, [], () => 0), "tl")).toBe(quipsFor(moment)[0].tl);
+  });
+
+  it("talks Christmas until Three Kings, and has something to say about a ride home", () => {
+    const party = quipsFor(moment);
+    const plain = quipsFor({ ...moment, now: new Date("2027-02-08T03:00:00Z") });
+    const says = (lines: typeof party) => lines.map((quip) => quip.en);
+    expect(says(party)).toContain("Merry Christmas!");
+    // its box is a gift and its butterfly a snowflake then
+    expect(says(party)).not.toContain("A butterfly! Hold on…");
+    expect(says(plain)).toContain("A butterfly! Hold on…");
+    expect(says(plain)).not.toContain("Merry Christmas!");
+    const landed = quipsFor({ ...moment, landed: true });
+    for (const quip of [...party, ...landed, ...HELD]) {
+      expect(quip.tl.trim(), quip.en).toBeTruthy();
+      expect(Math.max(quip.en.length, quip.tl.length), quip.en).toBeLessThanOrEqual(60);
+    }
+    expect(says(quipsFor({ ...moment, landed: true, now: new Date("2027-02-08T03:00:00Z") }))).not.toContain("Merry Christmas! Again!");
   });
 
   it("knows Friday and payday in Manila", () => {

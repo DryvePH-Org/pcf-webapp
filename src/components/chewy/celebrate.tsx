@@ -3,7 +3,7 @@
 import { toast } from "sonner";
 
 import { Chewy } from "./chewy";
-import { currentPet } from "./pet-context";
+import { currentChristmas, currentPet } from "./pet-context";
 
 // The pet, wherever it is walking, hops when this is sent.
 export const CHEWY_HAPPY_EVENT = "chewy:happy";
@@ -17,7 +17,7 @@ export function celebrate(message: string) {
     return;
   }
   toast.success(message, {
-    icon: <Chewy mood="happy" pet={pet} decorative className="-my-3 -ml-3 size-10" />,
+    icon: <Chewy mood="happy" pet={pet} christmas={currentChristmas()} decorative className="-my-3 -ml-3 size-10" />,
     classNames: { icon: "!size-auto !mr-2" },
   });
   window.dispatchEvent(new Event(CHEWY_HAPPY_EVENT));

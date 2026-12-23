@@ -106,5 +106,13 @@
   "butterfly": {
     "frames": 10,
     "ms": 2200
+  },
+  "held": {
+    "frames": 4,
+    "ms": 680
+  },
+  "ride": {
+    "frames": 4,
+    "ms": 880
   }
 }

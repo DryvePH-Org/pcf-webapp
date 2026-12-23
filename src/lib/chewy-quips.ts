@@ -2,6 +2,7 @@ import type { ChewyMood } from "@/components/chewy/chewy";
 import type { Lang } from "@/lib/flow-text";
 import type { Role } from "@/lib/permissions";
 import type { PetSpecies } from "@/lib/pet";
+import { isChristmas } from "@/lib/season";
 
 // What Chewy says on its own, now and then, in a little bubble: chatter, not instructions (what needs doing is in the
 // menu a tap opens). A line can come with something to do (a wave, a wink). This file is loaded only when Chewy first
@@ -18,6 +19,8 @@ export type QuipMoment = {
   petted?: boolean;
   // something was just finished in the app (cash released, a liquidation filed)
   cheered?: boolean;
+  // just back on its floor after being carried about
+  landed?: boolean;
   // the kind of pet its owner chose (a cat unless they changed it)
   species?: PetSpecies;
 };
@@ -60,6 +63,40 @@ const ANY: Quip[] = [
   { en: "*licks paw thoughtfully*", tl: "*dinidilaan ang paa, nag-iisip*", mood: "groom" },
   { en: "Who moved my coin?", tl: "Sino'ng gumalaw ng barya ko?", mood: "look" },
   { en: "I'm a cat of numbers.", tl: "Pusa ako ng numero.", mood: "think" },
+];
+
+// The Christmas party (1 December to 6 January). The box is a gift, the butterfly a snowflake and the coin a bauble then,
+// so the lines about those wait until January.
+const CHRISTMAS: Quip[] = [
+  { en: "Merry Christmas!", tl: "Maligayang Pasko!", mood: "wave" },
+  { en: "Do you like my outfit?", tl: "Bagay ba sa'kin ang suot ko?", mood: "happy" },
+  { en: "Is it noche buena yet?", tl: "Noche buena na ba?", mood: "think" },
+  { en: "A present! I'm getting in.", tl: "May regalo! Papasok ako.", mood: "box" },
+  { en: "A snowflake! Hold on…", tl: "May snowflake! Sandali lang…", mood: "butterfly" },
+  { en: "Shiny! Is this for the tree?", tl: "Makintab! Para ba 'to sa Christmas tree?", mood: "play" },
+  { en: "Gingerbread. Don't tell anyone.", tl: "Gingerbread. Atin-atin lang.", mood: "snack" },
+  { en: "Aguinaldo? Keep the receipt!", tl: "Aguinaldo? Itago ang resibo!", mood: "wink" },
+  { en: "Jingle all the way ♪", tl: "Sa may bahay ang aming bati ♪", mood: "dance" },
+  { en: "Pick me up! I know a ride home.", tl: "Buhatin mo ako! May sundo ako pauwi.", mood: "wave" },
+];
+const NOT_AT_CHRISTMAS = new Set(["Is that a box? I'm getting in.", "A butterfly! Hold on…", "Shiny coin! Mine now.", "I counted the coins. All here!", "If it fits, I sits."]);
+
+// While someone carries it, and once it is home again.
+export const HELD: Quip[] = [
+  { en: "Whoa! Where are we going?", tl: "Hala! Saan tayo pupunta?" },
+  { en: "I can see everything from here!", tl: "Kita ko ang lahat mula rito!" },
+  { en: "Careful! I'm precious cargo.", tl: "Dahan-dahan! Mahalaga ako." },
+  { en: "Wheee!", tl: "Wiii!" },
+];
+const LANDED: Quip[] = [
+  { en: "Again! Again!", tl: "Isa pa! Isa pa!" },
+  { en: "Best ride ever.", tl: "Ang saya ng sakay ko." },
+  { en: "Home again. Back to work.", tl: "Nakauwi na. Balik trabaho." },
+  { en: "Can I liquidate that trip?", tl: "Puwede bang i-liquidate ang biyahe?" },
+];
+const LANDED_CHRISTMAS: Quip[] = [
+  { en: "Merry Christmas! Again!", tl: "Maligayang Pasko! Isa pa!" },
+  { en: "Home in time for noche buena.", tl: "Umabot ako sa noche buena." },
 ];
 
 const TIPS: Quip[] = [
@@ -162,11 +199,14 @@ const OWN: Record<Exclude<PetSpecies, "cat">, { any: Quip[]; petted: Quip[] }> =
 export function quipsFor(moment: QuipMoment): Quip[] {
   const species = moment.species ?? "cat";
   const own = species === "cat" ? null : OWN[species];
+  const party = isChristmas(moment.now);
   const fits = (lines: Quip[]) => (own ? lines.filter((quip) => !CAT_ONLY.has(quip.en)) : lines);
+  if (moment.landed) return party ? [...LANDED, ...LANDED_CHRISTMAS] : LANDED;
   if (moment.petted) return [...fits(PETTED), ...(own?.petted ?? [])];
   if (moment.cheered) return CHEERS;
   if (moment.night) return fits(NIGHT);
-  return [...fits(ANY), ...(own?.any ?? []), ...TIPS, ...fits(BY_ROLE[moment.role] ?? []), ...byTime(moment.now), ...(moment.waiting > 0 ? WAITING : [])];
+  const any = party ? [...ANY.filter((quip) => !NOT_AT_CHRISTMAS.has(quip.en)), ...CHRISTMAS] : ANY;
+  return [...fits(any), ...(own?.any ?? []), ...TIPS, ...fits(BY_ROLE[moment.role] ?? []), ...byTime(moment.now), ...(moment.waiting > 0 ? WAITING : [])];
 }
 
 // A line not said lately. `recent` holds the English text of the last few lines; `roll` is Math.random by default.

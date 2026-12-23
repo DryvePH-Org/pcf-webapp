@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
@@ -11,21 +12,26 @@ import { chewyAsk, chewyHello, chewyHelps, chewySays, type ChewyState } from "@/
 import type { Quip, QuipMoment } from "@/lib/chewy-quips";
 import { isQuiet } from "@/lib/quiet-hours";
 import type { PetSettings } from "@/lib/pet";
-import { stripUrl } from "@/lib/pet-colors";
+import { petStrip, stripUrl } from "@/lib/pet-colors";
 import { cn } from "@/lib/utils";
 
 import { CHEWY_HAPPY_EVENT } from "./celebrate";
 import MOODS from "./moods.json";
 import { Chewy, moodMs, type ChewyMood } from "./chewy";
 import { usePet } from "./pet-context";
+import type { Hold } from "./pet-flight";
+
+const loadFlight = () => import("./pet-flight");
+const PetFlight = dynamic(loadFlight, { ssr: false });
 
 // Chewy lives here: a strip of floor in the app's frame (the bottom of the sidebar, or the top bar on smaller screens).
 // Left alone it potters about: strolls, looks around, yawns, licks a paw, bats a peso coin, chases a butterfly, sits
 // in a box. Now and then it says something in a little bubble. When something waits for you it sits up with a "!",
 // at night it naps, it hops when you finish something, a stroke (or a long press) makes it purr, and a tap gets a
-// heart and what it has to say.
+// heart and what it has to say. Pull it off its floor and it can be carried over the whole app; let go, it rides home
+// (pet-flight.tsx).
 //
-// It is kept light: only timers, no frame loop; nothing runs while the tab is in the background or while this copy
+// It is kept light: only timers, no frame loop on the floor; nothing runs while the tab is in the background or while this copy
 // of Chewy is hidden (the sidebar on a phone, the top bar on a computer); the animation is CSS; the lines it says are
 // loaded the first time it speaks.
 // 40 pixels, or 80 for a big pet in the side menu
@@ -50,6 +56,10 @@ const nextBubbleIn = () => 40_000 + Math.random() * Math.random() * 200_000;
 const STROKE_PX = 60;
 const HOLD_MS = 450;
 const PURR_AFTER_MS = 900;
+// a mouse that moves this far with the button down picks the pet up; a finger strokes it first, so it has to pull this far
+// off the pet
+const PULL_PX = 6;
+const PULL_OFF_PX = 14;
 
 // a move the owner has left on, or null when every one is off (then it just sits)
 export function pickPastime(off: readonly string[], roll = Math.random()): ChewyMood | null {
@@ -78,10 +88,12 @@ function stateFrom(badges: NavIndicators, now: Date): ChewyState {
 
 // Every strip of this pet downloaded once, while the browser is idle, so a new mood never shows an empty frame.
 const preloaded = new Set<string>();
-function preloadStrips(species: PetSettings["species"]) {
-  if (preloaded.has(species)) return;
-  preloaded.add(species);
-  for (const mood of Object.keys(MOODS)) new Image().src = stripUrl(mood, species);
+function preloadStrips(species: PetSettings["species"], christmas: boolean) {
+  const set = `${species}|${christmas}`;
+  if (preloaded.has(set)) return;
+  preloaded.add(set);
+  for (const mood of Object.keys(MOODS)) new Image().src = stripUrl(mood, species, christmas);
+  void loadFlight().then((flight) => flight.preloadRides(christmas), () => undefined);
 }
 
 // what Chewy says, and where: the middle of Chewy and the room the bubble has, all measured from the left of the floor
@@ -89,7 +101,7 @@ type Bubble = { text: string; center: number; min: number; max: number };
 
 export function ChewyPet({ role, badges, bubble = "above", canBeBig = false, className }: { role: Role; badges: NavIndicators; bubble?: "above" | "below"; canBeBig?: boolean; className?: string }) {
   const lang = useFlowLang();
-  const { pet, openSettings } = usePet();
+  const { pet, christmas, openSettings } = usePet();
   // the latest settings, for timers that started earlier
   const petNow = useRef<PetSettings>(pet);
   useEffect(() => {
@@ -110,6 +122,9 @@ export function ChewyPet({ role, badges, bubble = "above", canBeBig = false, cla
   const [now, setNow] = useState(() => new Date());
   // false while the tab is in the background: Chewy rests then, and so does the page
   const [awake, setAwake] = useState(true);
+  // off its floor: carried by someone, or on its way home. The flight is a little longer: the sleigh still has to leave
+  const [away, setAway] = useState(false);
+  const [flight, setFlight] = useState<number | null>(null);
 
   const state = stateFrom(badges, now);
   const says = chewySays(state, lang);
@@ -134,8 +149,8 @@ export function ChewyPet({ role, badges, bubble = "above", canBeBig = false, cla
 
   useEffect(() => {
     const idle = window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 3000));
-    idle(() => preloadStrips(pet.species));
-  }, [pet.species]);
+    idle(() => preloadStrips(pet.species, christmas));
+  }, [pet.species, christmas]);
 
   // a short moment (a hop, a heart), then back to whatever Chewy was doing
   const moment = useRef(0);
@@ -149,10 +164,12 @@ export function ChewyPet({ role, badges, bubble = "above", canBeBig = false, cla
   const recent = useRef<string[]>([]);
   const quips = useRef<typeof import("@/lib/chewy-quips") | null>(null);
   const hush = useRef(0);
+  // the same as away, for timers
+  const awayNow = useRef(false);
   async function speak(extra: Partial<QuipMoment> = {}) {
     const container = floor.current;
     const cat = walker.current;
-    if (!container || !cat || !shown()) return;
+    if (!container || !cat || !shown() || awayNow.current) return;
     quips.current ??= await import("@/lib/chewy-quips");
     const { pickQuip, quipText } = quips.current;
     const quip: Quip = pickQuip({ now: new Date(), role, waiting: state.waiting, night: state.night, species: petNow.current.species, ...extra }, recent.current);
@@ -221,22 +238,27 @@ export function ChewyPet({ role, badges, bubble = "above", canBeBig = false, cla
   const purrEnds = useRef(0);
   const holdTimer = useRef(0);
   const skipClick = useRef(false);
+  // stop where it is if it was walking
+  function stopWalking() {
+    if (!walker.current || activity !== "walk") return;
+    setX(new DOMMatrixReadOnly(getComputedStyle(walker.current).transform).m41);
+    setWalkMs(0);
+    setActivity(null);
+  }
   function purr() {
     window.clearTimeout(purrEnds.current);
     purrEnds.current = window.setTimeout(() => setPurring(false), PURR_AFTER_MS);
     if (purring) return;
-    // stop where it is if it was walking
-    if (walker.current && activity === "walk") {
-      setX(new DOMMatrixReadOnly(getComputedStyle(walker.current).transform).m41);
-      setWalkMs(0);
-      setActivity(null);
-    }
+    stopWalking();
     setPurring(true);
     stroke.current.pets += 1;
     // the first pet, then every third one, gets a word (unless its owner asked for quiet)
     if (stroke.current.pets % 3 === 1 && !open && pet.chat !== "never") void speak({ petted: true });
   }
   function onPointerMove(event: ReactPointerEvent) {
+    follow(event);
+    if (awayNow.current) return;
+    if (hold.current.down && pulled(event)) return pickUp();
     const s = stroke.current;
     if (event.pointerType === "touch" && !s.held && event.buttons === 0) return;
     const at = event.timeStamp;
@@ -248,6 +270,13 @@ export function ChewyPet({ role, badges, bubble = "above", canBeBig = false, cla
     if (s.distance > STROKE_PX || s.held) purr();
   }
   function onPointerDown(event: ReactPointerEvent) {
+    skipClick.current = false;
+    if (event.button === 0) {
+      follow(event);
+      pressed.current = { x: event.clientX, y: event.clientY };
+      // its carried look in this pet's own colors, ready before it is needed
+      for (const mood of ["held", "ride"]) petStrip(mood, pet, christmas).catch(() => undefined);
+    }
     if (event.pointerType === "mouse") return;
     stroke.current = { ...stroke.current, distance: 0, x: event.clientX, y: event.clientY, at: event.timeStamp, held: false };
     window.clearTimeout(holdTimer.current);
@@ -257,12 +286,61 @@ export function ChewyPet({ role, badges, bubble = "above", canBeBig = false, cla
       purr();
     }, HOLD_MS);
   }
-  function onPointerUp() {
+  function onPointerUp(event: ReactPointerEvent) {
+    // leaving the pet with the button still down is not letting go
+    if (event.type !== "pointerleave") follow(event);
     window.clearTimeout(holdTimer.current);
+    if (awayNow.current) return;
     if (stroke.current.held) {
       stroke.current.held = false;
       purr();
     }
+  }
+
+  // ---------------------------------------------------------------- carrying
+  // where the hand is, for the pet in the air; it is written here first, then by the pet in the air when it is caught again
+  const hold = useRef<Hold>({ x: 0, y: 0, down: false });
+  const pressed = useRef({ x: 0, y: 0 });
+  function follow(event: ReactPointerEvent) {
+    if (event.type === "pointerdown") {
+      if (event.button !== 0) return;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      hold.current = { x: event.clientX, y: event.clientY, down: true };
+    } else if (event.type === "pointermove") {
+      if (hold.current.down) hold.current = { ...hold.current, x: event.clientX, y: event.clientY };
+    } else hold.current = { ...hold.current, down: false };
+  }
+  function pulled(event: ReactPointerEvent) {
+    if (event.pointerType === "mouse") return Math.hypot(event.clientX - pressed.current.x, event.clientY - pressed.current.y) > PULL_PX;
+    const box = event.currentTarget.getBoundingClientRect();
+    const off = Math.max(box.left - event.clientX, event.clientX - box.right, box.top - event.clientY, event.clientY - box.bottom);
+    return off > PULL_OFF_PX;
+  }
+  function pickUp() {
+    for (const timer of [holdTimer.current, purrEnds.current, moment.current, hush.current]) window.clearTimeout(timer);
+    stroke.current.held = false;
+    // the click that ends this press is not a tap
+    skipClick.current = true;
+    stopWalking();
+    awayNow.current = true;
+    setPurring(false);
+    setActivity(null);
+    setSaying(null);
+    setOpen(false);
+    setAway(true);
+    setFlight((last) => (last ?? 0) + 1);
+  }
+  // the middle of its place on the floor, at its feet
+  function floorSpot() {
+    if (!shown() || !walker.current) return null;
+    const box = walker.current.getBoundingClientRect();
+    return { x: box.left + box.width / 2, y: box.bottom };
+  }
+  function landed() {
+    awayNow.current = false;
+    setAway(false);
+    play("happy", 1800);
+    if (petNow.current.chat !== "never") void speakNow.current({ landed: true });
   }
 
   // the floor can shrink (a phone turned, a window narrowed): Chewy stays on it
@@ -276,7 +354,7 @@ export function ChewyPet({ role, badges, bubble = "above", canBeBig = false, cla
 
   // left alone: sit a while, then do something, then sit again
   useEffect(() => {
-    if (!awake || settled || open || purring || !pet.enabled || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!awake || settled || open || purring || away || !pet.enabled || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     let timer = 0;
     const sit = () => {
       timer = window.setTimeout(next, (4000 + Math.random() * 6000) * SIT_FOR[petNow.current.energy]);
@@ -314,7 +392,7 @@ export function ChewyPet({ role, badges, bubble = "above", canBeBig = false, cla
       // stop pottering, but let a heart or a hop that just started finish
       setActivity((current) => (current && PASTIMES.some(([pastime]) => pastime === current) ? null : current));
     };
-  }, [awake, settled, open, purring, pet.enabled, px]);
+  }, [awake, settled, open, purring, away, pet.enabled, px]);
 
   // the first time someone opens the app on this device, Chewy says hello and introduces itself
   useEffect(() => {
@@ -402,7 +480,7 @@ export function ChewyPet({ role, badges, bubble = "above", canBeBig = false, cla
     <div ref={floor} className={cn("relative min-w-10 print:hidden", px > CHEWY_PX ? "h-20" : "h-10", className)}>
       <div
         ref={walker}
-        className="absolute bottom-0 left-0"
+        className={cn("absolute bottom-0 left-0", away && "opacity-0")}
         style={{ transform: `translateX(${x}px)`, transition: `transform ${mood === "walk" ? walkMs : 0}ms linear` }}
       >
         <button
@@ -421,16 +499,34 @@ export function ChewyPet({ role, badges, bubble = "above", canBeBig = false, cla
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
           onPointerLeave={onPointerUp}
+          onLostPointerCapture={onPointerUp}
           onContextMenu={(event) => event.preventDefault()}
           aria-expanded={open}
           aria-label={lang === "en" ? chewyHello("en", pet.name, pet.species).replace("Hi! I'm ", "").replace(".", "") : `Si ${pet.name}`}
-          title={lang === "en" ? `${pet.name}. Tap to talk, stroke to pet` : `Si ${pet.name}. I-tap para kausapin, haplusin para alagaan`}
+          title={lang === "en" ? `${pet.name}. Tap to talk, stroke to pet, drag to carry` : `Si ${pet.name}. I-tap para kausapin, haplusin para alagaan, hilahin para buhatin`}
           // a finger on Chewy pets it; it does not scroll or select the page
           className="block touch-none select-none rounded-md outline-none [-webkit-touch-callout:none] focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <Chewy mood={mood} flip={facingLeft && mood === "walk"} decorative className={px > CHEWY_PX ? "size-20" : undefined} />
+          <Chewy mood={mood} christmas={christmas} flip={facingLeft && mood === "walk"} decorative className={px > CHEWY_PX ? "block size-20" : "block"} />
         </button>
       </div>
+      {/* a little snow on its floor for the Christmas party */}
+      {christmas ? <div aria-hidden className="chewy pointer-events-none absolute inset-x-0 bottom-0 h-[10px] bg-[url(/chewy/christmas/snow.png)] bg-[length:120px_10px] !bg-repeat-x" /> : null}
+
+      {flight !== null ? (
+        <PetFlight
+          key={flight}
+          pet={pet}
+          christmas={christmas}
+          px={px}
+          lang={lang}
+          hold={hold}
+          home={floorSpot}
+          onPointer={follow}
+          onLanded={landed}
+          onGone={() => setFlight(null)}
+        />
+      ) : null}
 
       {saying ? (
         // chatter only, so screen readers are not interrupted: what needs doing is in the menu

@@ -276,6 +276,21 @@ def party(fall, **pose):
     return img
 
 
+# how far off its floor a carried pet hangs, so its dangling feet fit in the frame
+LIFT = 1
+
+
+def held(i):
+    """Carried about by someone's hand: feet dangling and swinging, a little surprised."""
+    global TOP
+    keep, feet = TOP, ((1, 2, 10, 11) if PAW == "W" else (4, 5, 7, 8))
+    swing = (-1, 0, 1, 0)[i]
+    TOP = {**keep, **{(x, 14): "#" for x in feet}, **{(x + swing, 15): PAW for x in feet}}
+    img = cat(eyes=("wide", "wide", "wide", "closed")[i], dy=-LIFT, mouth="small" if i == 1 else "none")
+    TOP = keep
+    return img
+
+
 # Each mood: its frames and how long each frame shows (ms). The app reads src/components/chewy/moods.json.
 def moods():
     """Every mood of the pet now set in BODY, TAILS and the rest (see SPECIES)."""
@@ -372,6 +387,10 @@ def moods():
                             cat(eyes="right", tail="mid", extras=(("fly_shut", 12, 1),)), cat(eyes="right", tail="up", extras=(("fly_open", 16, 2),)),
                             cat(eyes="right", tail="up", wave="b", extras=(("fly_shut", 16, 0),)), cat(eyes="right", tail="mid", extras=(("fly_open", 13, 0),)),
                             cat(eyes="up", extras=(("fly_shut", 8, 0),)), cat(eyes="happy", extras=(("fly_open", 3, 1),)), cat(eyes="happy")]),
+        # picked up and carried
+        "held": (170, [held(i) for i in range(4)]),
+        # on the ride home: paws in the air
+        "ride": (220, [cat(eyes="happy", dx=1, tail="up", arms=arms) for arms in ("half", "up", "half", "up")]),
     }
 
 # ---------------------------------------------------------------- the other pets
@@ -528,22 +547,36 @@ PARROT = dict(
 # the cat's pictures keep their old names (chewy-*.png); the others are dog-*.png and so on
 SPECIES = {"chewy": CAT, "dog": DOG, "bunny": BUNNY, "parrot": PARROT}
 
-out = Path(__file__).resolve().parent.parent / "public" / "chewy"
-for prefix in SPECIES:
-    for old in out.glob(f"{prefix}-*.png"):
-        old.unlink()
-timing = None
-for prefix, parts in SPECIES.items():
-    globals().update(parts)
-    made = {}
-    for mood, (ms, frames) in moods().items():
-        strip = Image.new("RGBA", (W * len(frames), H), (0, 0, 0, 0))
-        for i, img in enumerate(frames):
-            strip.paste(img, (i * W, 0))
-        strip.save(out / f"{prefix}-{mood}.png")
-        made[mood] = {"frames": len(frames), "ms": ms * len(frames)}
-    # every pet plays the same timing, so one moods.json serves them all
-    assert timing is None or made == timing, prefix
-    timing = made
-    print(prefix, len(made), "moods")
-(Path(__file__).resolve().parent.parent / "src" / "components" / "chewy" / "moods.json").write_text(json.dumps(timing, indent=2) + "\n")
+PUBLIC = Path(__file__).resolve().parent.parent / "public" / "chewy"
+
+
+def main():
+    for prefix in SPECIES:
+        for old in PUBLIC.glob(f"{prefix}-*.png"):
+            old.unlink()
+    timing = None
+    for prefix, parts in SPECIES.items():
+        globals().update(parts)
+        made = {}
+        for mood, (ms, frames) in moods().items():
+            save(PUBLIC / f"{prefix}-{mood}.png", frames)
+            made[mood] = {"frames": len(frames), "ms": ms * len(frames)}
+        # every pet plays the same timing, so one moods.json serves them all
+        assert timing is None or made == timing, prefix
+        timing = made
+        print(prefix, len(made), "moods")
+    (Path(__file__).resolve().parent.parent / "src" / "components" / "chewy" / "moods.json").write_text(json.dumps(timing, indent=2) + "\n")
+
+
+def save(path, frames):
+    """One strip: the frames side by side."""
+    w, h = frames[0].size
+    strip = Image.new("RGBA", (w * len(frames), h), (0, 0, 0, 0))
+    for i, img in enumerate(frames):
+        strip.paste(img, (i * w, 0))
+    strip.save(path)
+
+
+# scripts/draw-chewy-extras.py borrows the pets from here for the Christmas pictures
+if __name__ == "__main__":
+    main()

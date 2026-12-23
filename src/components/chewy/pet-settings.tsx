@@ -149,7 +149,7 @@ export function PetSettingsDialog({ open, onOpenChange }: { open: boolean; onOpe
                   type="button"
                   aria-pressed={draft.species === species}
                   onClick={() => draft.species !== species && change(withSpecies(draft, species))}
-                  className={cn("flex flex-col items-center gap-1 rounded-lg border p-1.5 text-xs font-medium", draft.species === species ? "border-primary ring-2 ring-primary/30" : "hover:bg-muted")}
+                  className={cn("flex flex-col items-center gap-1 rounded-lg border p-1.5 pt-3.5 text-xs font-medium", draft.species === species ? "border-primary ring-2 ring-primary/30" : "hover:bg-muted")}
                 >
                   <Chewy mood="idle" once pet={withSpecies(draft, species)} decorative />
                   {SPECIES_LABELS[species]}
@@ -181,7 +181,7 @@ export function PetSettingsDialog({ open, onOpenChange }: { open: boolean; onOpe
                     type="button"
                     aria-pressed={chosen}
                     onClick={() => change({ colors: preset.colors, pattern: preset.pattern ?? "classic" })}
-                    className={cn("flex flex-col items-center gap-1 rounded-lg border p-1.5 text-[11px] leading-tight", chosen ? "border-primary ring-2 ring-primary/30" : "hover:bg-muted")}
+                    className={cn("flex flex-col items-center gap-1 rounded-lg border p-1.5 pt-3.5 text-[11px] leading-tight", chosen ? "border-primary ring-2 ring-primary/30" : "hover:bg-muted")}
                   >
                     <Chewy mood="idle" once pet={{ ...draft, colors: preset.colors, pattern: preset.pattern ?? "classic" }} decorative />
                     {preset.name}
