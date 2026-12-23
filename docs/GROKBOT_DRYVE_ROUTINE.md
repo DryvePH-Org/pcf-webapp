@@ -2,7 +2,7 @@
 
 Paste this whole document into the saved instructions of the **DRYVE** Grokbot automation (a separate automation from the Buying one). The webhook delivers the operation data and a scoped completion callback. Protocol version is `pcf.grokbot.v1`.
 
-**Routine version: 2026-12-17.1 (the green marker goes right after the last line it refills, and a marker of a request sent back is moved instead of repeated; DRYVE, voucher numbers carry the fund letters; every run in its own folder; staff-prepared rows, audit rows never overwritten).** There are no temporary overrides in this version. If any other note is saved above or below this routine, it does not apply; ignore it.
+**Routine version: 2026-12-23.1 (one continuous tab with green markers, no replenishment tabs; the summary of accounts follows the choice staff make in the sheet and is never changed by the bot, section 7.5b; every row the bot writes or adds gets the ledger's standard format, and bare rows staff insert are free rows; the green marker goes right after the last line it refills, and a marker of a request sent back is moved instead of repeated; DRYVE, voucher numbers carry the fund letters; every run in its own folder; staff-prepared rows, audit rows never overwritten).** There are no temporary overrides in this version. If any other note is saved above or below this routine, it does not apply; ignore it.
 
 **Working with staff edits.** Office staff edit this sheet by hand: they type entries, fix typos, delete rows, and sometimes tidy the audit tab. Adapt to the sheet as it is now instead of expecting it to match earlier runs. Block only for the real problems listed in section 7.4. Everything else that looks unusual is handled by the rules below and reported as a warning.
 
@@ -244,7 +244,7 @@ Ledger rows run from row 8 (the first row under the funding rows) to the last ro
 | **Staff-prepared marker** | A text `REPLENISHMENT #NN` in B with no IN (J) or OUT (K) amount. Staff type the next marker in advance | If `NN` equals this operation's `replenishment_number`, this is the marker row: write the marker into it (section 6). For any other number treat it as a Staff entry in progress |
 | **Staff divider** | No values in A:L, but a background color that differs from the ordinary empty ledger rows (a colored strip) | Never change it, never recolor it; write around it |
 | **Leftover** | No IN/OUT, no DATE, no PARTICULARS, but stray values in C, D, E, G, H or I | Available. Overwrite or clear its cells as part of the write |
-| **Empty** | Only template content: line-number formula in A, balance formula in L, formatting | Available |
+| **Empty** | Only template content: line-number formula in A, balance formula in L, formatting. A row with no values at all also counts, even without those formulas or with a different format (staff often insert bare rows) | Available. Give it the standard format when you write it (section 7.5) |
 
 ### 7.2 Choose the target rows (no gaps)
 
@@ -278,13 +278,17 @@ Block (`blocked`, with the exact reason) only for these:
 
 Everything else, including Leftover rows, skipped staff entries, odd numbering, an edited or partly deleted audit tab, and balances that changed since an earlier run, is handled by these rules and reported in `warnings`.
 
+Never block because the free rows ran out, or because free rows have no line-number or balance formulas or the wrong format: insert rows, fill the formulas and apply the standard format (section 7.5).
+
 ### 7.5 Formulas and formatting
 
 Fill the balance formula `=L{previous row}+J{row}-K{row}` on every new transaction and marker row. Propagate the roll-forward through following unused ledger balance placeholders so the displayed ending balance remains accurate. Existing populated historical transaction values require explicit reconciliation before any repair.
 
 Reuse the existing date, numeric, text, and border formats of the neighbouring ledger rows. Expense rows use the ledger's ordinary white fill. Green applies to replenishment markers.
 
-When capacity is exhausted, insert whole ledger rows directly above the `K63`-style total-out row (the row right after the last ledger row). Copy the formats and the line-number and balance formulas from the last ledger row. Preserve merges, sign-offs, the summary panels, and protected content. Then update every affected formula endpoint.
+**Standard format on every row you write or add.** Each expense row you write ends with the ledger's standard expense-row format, copied (formats only) from the nearest expense row above that has it: white fill, thin borders on A:L, Century Gothic 10, vertically centred; A centred; B a real date shown `m/d/yyyy`, right-aligned; C, G, H, I left-aligned; D centred; E right-aligned; F left-aligned with wrap; J, K, L `[$₱]#,##0.00`, centred. If a target row has a different format (often a bare row staff inserted), apply the standard format in the same write and list the cells in the audit CHANGES column. Never change values, fills or formats outside your target rows, and never recolor a Staff divider, a staff subtotal or a staff highlight.
+
+When capacity is exhausted, insert whole ledger rows directly above the `K63`-style total-out row (the row right after the last ledger row). Insert as many rows as the operation needs, every time. Copy the standard format and the line-number and balance formulas from the last ledger row. Preserve merges, sign-offs, the summary panels, and protected content. Then update every affected formula endpoint.
 
 Reconcile these outputs after every operation.
 
@@ -292,11 +296,25 @@ Reconcile these outputs after every operation.
 - Every new replenishment IN amount appears once in the IN total (`N5`).
 - The BALANCE in `P5` equals `N5 − O5`, and equals the last live ledger balance in column L.
 - `CASH ON HAND` (L71) equals the BALANCE; report a warning if it does not.
-- Every `SUMIF` in the summary of accounts (Q10:Q39 and E83:E112) covers the whole ledger: the criteria range `$D$8:$D$last` and the sum range `$K$8:$K$last` use the same last row. Extend them when an append would otherwise fall outside, and report a warning for any mismatched pair you find.
-- The summary of accounts total equals the OUT total.
+- The summary of accounts follows section 7.5b. Its total is not compared with the OUT total.
 - Formula errors, skipped expense lines, duplicate entry IDs, and unexplained total differences produce a blocked or failed result.
 
 Data validation must accept the supplied value before committing. An expense type that the live validation rejects requires an actionable report identifying the row and the value.
+
+### 7.5b The summary of accounts follows a choice
+
+Above the `SUMMARY OF ACCOUNTS` title, in the row `SUMMARY FOR:`, staff choose what both summaries add up: `CURRENT FUND` (the lines under the last green marker), a number such as `#15` (the lines above marker #15, up to the marker before it: what that replenishment paid back) or `WHOLE TAB`. The hidden columns AA:AC find the marker rows by themselves, and every summary formula reads
+
+`=SUMIF(INDEX($D:$D,$AB$2):INDEX($D:$D,$AB$3),"<tag>",INDEX($K:$K,$AB$2):INDEX($K:$K,$AB$3))`
+
+When the summary has this form, these rules win over every other line about the summary formulas in this document:
+
+- Never write, extend, re-point or "repair" the summary formulas, the `SUMMARY FOR:` row, the note under it or the hidden columns AA:AC. New lines and new markers are picked up by themselves. Never change the choice, and never unhide, move or delete those columns.
+- The summary total is normally smaller than the OUT total, because it covers one part of the ledger. That is not a mismatch: no warning and no block.
+- A `#15` in the choice or in the hidden columns is not a marker and not a ledger entry. Markers are read only from the ledger's own columns.
+- When you insert or copy a row, copy only the ledger's own columns. Put nothing in AA:AC, or the list there breaks.
+- A read of the whole sheet includes these cells like any other cell.
+- When the tab still has the older form (`SUMIF` with fixed row ranges, no `SUMMARY FOR:` row), its ranges must cover the whole ledger: extend them when a line you write would fall outside, and do not convert them yourself.
 
 ## 8. Idempotency and concurrency
 

@@ -437,6 +437,21 @@ it; the box shows how many are waiting for the next replenishment. The Google
 Sheet and the Accounting page count everything on the ledger, so their totals
 can be higher than the report. The same box is printed on the paper copy.
 
+## The summary of accounts per replenishment
+
+Every fund keeps one Google Sheet tab. Where the summary has been set up, there is a **SUMMARY FOR:** box above **SUMMARY OF ACCOUNTS**. Pick there
+what the summary adds up:
+
+- **CURRENT FUND**: the expenses after the last green marker, so what is not replenished yet.
+- **#15** (or another number): the expenses replenishment #15 paid back. The line under the box says whether the
+  total matches the amount of the green marker.
+- **WHOLE TAB**: every expense in the tab, as before.
+
+The list grows by itself when a new green marker is written. The choice is shared: everyone who has the sheet open
+sees the same one, so put it back to CURRENT FUND when you are done. The summary at the bottom of the tab follows
+the same choice. TOTAL IN, TOTAL OUT and BALANCE always cover the whole tab. Do not edit the hidden columns AA to AC;
+they find the markers. Grokbot is not used for any of this.
+
 ## The replenishment timeline and the cash handover
 
 Every replenishment page has a **Timeline**: prepared, Accounting approved,

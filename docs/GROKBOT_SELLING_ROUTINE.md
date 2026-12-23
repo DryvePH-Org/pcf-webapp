@@ -2,7 +2,7 @@
 
 Paste this whole document into the Grokbot automation's saved instructions, replacing the previous routine and any temporary override. The webhook delivers the operation data and a scoped completion callback. Protocol version is `pcf.grokbot.v1`.
 
-**Routine version: 2026-12-17.1 (the green marker goes right after the last line it refills, and a marker of a request sent back is moved instead of repeated; first version for MAD Selling; the same rules as the Buying, DRYVE and Operations bots; voucher numbers carry the fund letters and lead PARTICULARS; every run in its own folder; staff-prepared rows, audit rows never overwritten).** There are no temporary overrides in this version. If an older override or bypass note is still saved above or below this routine, it no longer applies; ignore it.
+**Routine version: 2026-12-23.1 (one continuous tab with green markers, no replenishment tabs; the summary of accounts follows the choice staff make in the sheet and is never changed by the bot, section 7.5b; the green marker goes right after the last line it refills, and a marker of a request sent back is moved instead of repeated; first version for MAD Selling; the same rules as the Buying, DRYVE and Operations bots; voucher numbers carry the fund letters and lead PARTICULARS; every run in its own folder; staff-prepared rows, audit rows never overwritten).** There are no temporary overrides in this version. If an older override or bypass note is still saved above or below this routine, it no longer applies; ignore it.
 
 **Working with staff edits.** Office staff edit this sheet by hand: they type entries, fix typos, delete rows, and sometimes tidy the audit tab. Adapt to the sheet as it is now instead of expecting it to match earlier runs. Block only for the real problems listed in section 7.4. Everything else that looks unusual is handled by the rules below and reported as a warning.
 
@@ -31,6 +31,8 @@ Use the Google Sheets connection authenticated as `admin.manilaautodisplay@gmail
 Staff open a new tab for each month. Even when a newer `REPLENISHMENT#…` tab exists, write only to the tab with the numeric ID `1264318836`; a newer tab is a change the PCF web app must make first. When you see one, add the warning `a newer tab <title> exists; the app still names REPLENISHMENT#15 - DECEMBER 2026` and continue.
 
 ## 2. Source observations
+
+**Find every column by its header, first of all.** The column letters in this document are written for a sheet whose `DATE` header is in column A. Staff add or remove columns: on 2026-12-22 the live tab had an empty column A, so everything stood one column further right (`DATE` in B, `IN` in L, `OUT` in M, `BALANCE` in N, the summary panel from Q). Before planning, find the header row (`DATE`, `EXPENSE TYPE`, `POINT PERSON`, … `IN`, `OUT`, `BALANCE`), measure how many columns `DATE` is away from column A, and move **every** column letter in this document by that number: cells, ranges, formulas, fills and inserted ranges. Use and report the real letters. If the headers do not each appear once in that order, report `blocked`. Never insert or delete a column yourself.
 
 Reviewed layout of the ledger tab (re-read the live sheet every run; these facts only orient you):
 
@@ -302,12 +304,27 @@ Reconcile these outputs after every operation.
 
 - Every new OUT amount appears once in `TOTAL DISBURSEMENT` (L49 initially, `=SUM(L7:L47)`). When a row you write is below its end row, extend its range to the last ledger row, and add the warning `TOTAL DISBURSEMENT now ends at row <n>`.
 - The last live ledger balance in column M equals M6 plus every IN amount in the ledger minus every OUT amount.
-- Every `SUMIF` in the two summaries of accounts (S5:S53 and C65:C101) whose range ends above a row you wrote is extended to the last ledger row, criteria range and sum range together. Never change a criterion's text. Report a warning for every pair you extended and for every mismatched pair you find.
+- When a summary of accounts still has fixed row ranges (section 7.5b, last rule): Every `SUMIF` in the two summaries of accounts (S5:S53 and C65:C101) whose range ends above a row you wrote is extended to the last ledger row, criteria range and sum range together. Never change a criterion's text. Report a warning for every pair you extended and for every mismatched pair you find.
 - `CASH ON HAND` (L55) and the rows around it are the custodian's own figures (`=$B$2+B3-L$54`). Never change them; report a warning if CASH ON HAND differs from the last ledger balance.
 - All existing Input VAT cell values are preserved.
 - Formula errors in the rows you depend on, skipped expense lines, duplicate entry IDs, and unexplained total differences produce a blocked or failed result. The existing `#REF!` in G55 is outside the ledger and is reported once as a warning, not a block.
 
 Data validation must accept the supplied value before committing. A custom tag that the live validation rejects requires an actionable report identifying the row and tag.
+
+### 7.5b The summary of accounts follows a choice
+
+Above the `SUMMARY OF ACCOUNTS` title, in the row `SUMMARY FOR:`, staff choose what both summaries add up: `CURRENT FUND` (the lines under the last green marker), a number such as `#15` (the lines above marker #15, up to the marker before it: what that replenishment paid back) or `WHOLE TAB`. The hidden columns AA:AC find the marker rows by themselves, and every summary formula reads
+
+`=SUMIF(INDEX($B:$B,$AB$2):INDEX($B:$B,$AB$3),"<tag>",INDEX($L:$L,$AB$2):INDEX($L:$L,$AB$3))`
+
+When the summary has this form, these rules win over every other line about the summary formulas in this document:
+
+- Never write, extend, re-point or "repair" the summary formulas, the `SUMMARY FOR:` row, the note under it or the hidden columns AA:AC. New lines and new markers are picked up by themselves. Never change the choice, and never unhide, move or delete those columns.
+- The summary total is normally smaller than the OUT total, because it covers one part of the ledger. That is not a mismatch: no warning and no block.
+- A `#15` in the choice or in the hidden columns is not a marker and not a ledger entry. Markers are read only from the ledger's own columns.
+- When you insert or copy a row, copy only the ledger's own columns. Put nothing in AA:AC, or the list there breaks.
+- A read of the whole sheet includes these cells like any other cell.
+- When the tab still has the older form (`SUMIF` with fixed row ranges, no `SUMMARY FOR:` row), its ranges must cover the whole ledger: extend them when a line you write would fall outside, and do not convert them yourself.
 
 ### 7.5a Staff edits specific to this sheet
 
@@ -338,7 +355,7 @@ The ledger has 42 rows. Before writing, count the target rows the operation need
 1. Insert the missing rows (plus nothing more than 10 spare rows, never fewer than needed) **immediately above the `TOTAL DISBURSEMENT` row, as cells in columns A:M only**: use `insertRange` on `A<total_row>:M<total_row + n - 1>` with `shiftDimension: ROWS`. Do **not** insert whole rows: the summary of accounts in P:S sits on the same rows as the ledger and must not move. If the tools cannot do a cell-range insert, report `blocked` with that reason rather than inserting whole rows.
 2. Copy the format, borders, number formats and data validation of the last existing ledger row into the new rows (`copyPaste` with `PASTE_FORMAT` and `PASTE_DATA_VALIDATION`), so the EXPENSE TYPE dropdown covers every new row.
 3. Fill column M with the balance formula `=M<prev>+K<row>-L<row>` on every new row. Leave J untouched.
-4. Extend the ranges named in section 7.5 (`TOTAL DISBURSEMENT`, the S-column and C-column `SUMIF`s) so they end at the new last ledger row. Read each one back. If Sheets already extended some endpoints automatically, do not extend them a second time.
+4. Extend the ranges named in section 7.5 (`TOTAL DISBURSEMENT`, the S-column and C-column `SUMIF`s) so they end at the new last ledger row. A summary of accounts in the form of section 7.5b has no endpoints: leave it alone. Read each one back. If Sheets already extended some endpoints automatically, do not extend them a second time.
 5. The totals, unliquidated lines, CASH ON HAND, sign-offs and the lower summary of accounts move down with the inserted cells. Read them back after the insert: the PREPARED BY, CHECKED BY and APPROVED BY names and the CASH ON HAND formula must be unchanged.
 6. Record the insert (range, number of rows, old and new endpoints) in the audit CHANGES column and in the report's `ranges`. Add a warning `ledger extended by <n> rows`.
 7. After extending, verify the full set of reconciliation checks in 7.5. A formula that still ends above a row you will write, or a new error in any total, produces `blocked` before any entry is written.

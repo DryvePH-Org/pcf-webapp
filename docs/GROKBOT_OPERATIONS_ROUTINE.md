@@ -2,7 +2,7 @@
 
 Paste this whole document into the Grokbot automation's saved instructions, replacing the previous routine and any temporary override. The webhook delivers the operation data and a scoped completion callback. Protocol version is `pcf.grokbot.v1`.
 
-**Routine version: 2026-12-17.1 (the green marker goes right after the last line it refills, and a marker of a request sent back is moved instead of repeated; voucher numbers carry the fund letters; Operations Parts & Repairs; every run in its own folder; staff-prepared rows, audit rows never overwritten, small ledger).** There are no temporary overrides in this version. If an older override or bypass note is still saved above or below this routine, it no longer applies; ignore it.
+**Routine version: 2026-12-23.1 (one continuous tab with green markers, no replenishment tabs; the summary of accounts follows the choice staff make in the sheet and is never changed by the bot, section 7.5b; the green marker goes right after the last line it refills, and a marker of a request sent back is moved instead of repeated; voucher numbers carry the fund letters; Operations Parts & Repairs; every run in its own folder; staff-prepared rows, audit rows never overwritten, small ledger).** There are no temporary overrides in this version. If an older override or bypass note is still saved above or below this routine, it no longer applies; ignore it.
 
 **Working with staff edits.** Office staff edit this sheet by hand: they type entries, fix typos, delete rows, and sometimes tidy the audit tab. Adapt to the sheet as it is now instead of expecting it to match earlier runs. Block only for the real problems listed in section 7.4. Everything else that looks unusual is handled by the rules below and reported as a warning.
 
@@ -303,13 +303,28 @@ Reconcile these outputs after every operation.
 - Every new replenishment IN amount appears once in the IN total.
 - The summary balance equals its original beginning balance plus cumulative inflows and the sheet's established VAT adjustments, minus cumulative outflows.
 - The last live ledger balance agrees with the corresponding cumulative balance.
-- Existing summary formulas include newly allocated rows. Extend range endpoints when an append would otherwise fall outside them.
+- The TOTAL IN and TOTAL OUT formulas include newly allocated rows. Extend their range endpoints when an append would otherwise fall outside them. The summary of accounts follows section 7.5b.
 - Existing CE/NCE summary criteria retain their classifications.
 - Custom tags appear in ledger rows. Report custom tags whose categories lack a corresponding fixed summary formula.
 - All existing Input VAT cell values are preserved.
 - Formula errors, skipped expense lines, duplicate entry IDs, and unexplained total differences produce a blocked or failed result.
 
 Data validation must accept the supplied value before committing. A custom tag that the live validation rejects requires an actionable report identifying the row and tag.
+
+### 7.5b The summary of accounts follows a choice
+
+Above the `SUMMARY OF ACCOUNTS` title, in the row `SUMMARY FOR:`, staff choose what both summaries add up: `CURRENT FUND` (the lines under the last green marker), a number such as `#15` (the lines above marker #15, up to the marker before it: what that replenishment paid back) or `WHOLE TAB`. The hidden columns AA:AC find the marker rows by themselves, and every summary formula reads
+
+`=SUMIF(INDEX($C:$C,$AB$2):INDEX($C:$C,$AB$3),"<tag>",INDEX($N:$N,$AB$2):INDEX($N:$N,$AB$3))`
+
+When the summary has this form, these rules win over every other line about the summary formulas in this document:
+
+- Never write, extend, re-point or "repair" the summary formulas, the `SUMMARY FOR:` row, the note under it or the hidden columns AA:AC. New lines and new markers are picked up by themselves. Never change the choice, and never unhide, move or delete those columns.
+- The summary total is normally smaller than the OUT total, because it covers one part of the ledger. That is not a mismatch: no warning and no block.
+- A `#15` in the choice or in the hidden columns is not a marker and not a ledger entry. Markers are read only from the ledger's own columns.
+- When you insert or copy a row, copy only the ledger's own columns. Put nothing in AA:AC, or the list there breaks.
+- A read of the whole sheet includes these cells like any other cell.
+- When the tab still has the older form (`SUMIF` with fixed row ranges, no `SUMMARY FOR:` row), its ranges must cover the whole ledger: extend them when a line you write would fall outside, and do not convert them yourself.
 
 ### 7.5a Staff edits specific to this sheet
 
@@ -339,7 +354,7 @@ The ledger has 24 rows. Before writing, count the target rows the operation need
 1. Insert the missing rows (plus nothing more than 10 spare rows, never fewer than needed) **immediately above the `TOTAL DISBURSEMENTS` row, as cells in columns B:O only**: use `insertRange` on `B<total_row>:O<total_row + n - 1>` with `shiftDimension: ROWS`. Do **not** insert whole rows. The summary tables in columns Q:T, the sign-offs below, the `OK` note and merges to the right of column O must not move apart from the ledger. If the tools cannot do a cell-range insert, report `blocked` with that reason rather than inserting whole rows.
 2. Copy the format, borders, number formats and data validation of the last existing ledger row into the new rows (`copyPaste` with `PASTE_FORMAT` and `PASTE_DATA_VALIDATION`). Extend the tag dropdown so it covers every new row.
 3. Fill column B with the continuing number formula and column O with the simple balance formula `=O<prev>+L<row>+M<row>-N<row>` on every new row. Leave L untouched.
-4. Extend every formula endpoint that ended at the old last ledger row so it ends at the new last ledger row. These are exactly: `N31` (`SUM(N7:N30)`), Q6 and C45 (`$L$7:$L$30`, `$M$7:$M$30`), R6 and D45 (`$N$6:$N$30`), every T-column and E-column `SUMIF` (`$C$7:$C$30`, `$N$7:$N$30`), and the data validation range. Read each one back and confirm none still ends at the old row. If Sheets already extended some endpoints automatically, do not extend them a second time.
+4. Extend every formula endpoint that ended at the old last ledger row so it ends at the new last ledger row. A summary of accounts in the form of section 7.5b has no endpoints: leave it alone. These are exactly: `N31` (`SUM(N7:N30)`), Q6 and C45 (`$L$7:$L$30`, `$M$7:$M$30`), R6 and D45 (`$N$6:$N$30`), every T-column and E-column `SUMIF` (`$C$7:$C$30`, `$N$7:$N$30`), and the data validation range. Read each one back and confirm none still ends at the old row. If Sheets already extended some endpoints automatically, do not extend them a second time.
 5. The sign-offs, `TOTAL DISBURSEMENTS` label and the summary tables keep their content and move with the rows as Sheets moves them. Read them back after the insert: the PREPARED BY, CHECKED BY and APPROVED BY names must be unchanged.
 6. Record the insert (range, number of rows, old and new endpoints) in the audit CHANGES column and in the report's `ranges`. Add a warning `ledger extended by <n> rows`.
 7. After extending, verify the full set of reconciliation checks in 7.5. A formula that still ends at the old row, or an error in any summary cell, produces `blocked` before any entry is written.

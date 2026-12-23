@@ -105,6 +105,14 @@ it("offers unused CE and NCE Others tags from account summary formulas", () => {
   expect(tags).toEqual(["CE - OTHERS", "NCE - OTHERS"]);
 });
 
+it("reads the tags of a summary that follows the SUMMARY FOR choice", () => {
+  const cell = (formulaValue: string) => ({ userEnteredValue: { formulaValue } });
+  const summary = (tag: string) => cell(`=SUMIF(INDEX($C:$C,$AB$2):INDEX($C:$C,$AB$3),"${tag}",INDEX($N:$N,$AB$2):INDEX($N:$N,$AB$3))`);
+  expect(sheetExpenseTags([[summary("NCE - FACILITATION (SOP) / VERIFICATION"), summary("CE - TIRES")]])).toEqual(["CE - TIRES", "NCE - FACILITATION (SOP) / VERIFICATION"]);
+  // the cells that pick the rows hold no tags
+  expect(sheetExpenseTags([[cell('=IF($R$7="WHOLE TAB",8,MAX(8,MAXIFS($AB$7:$AB$60,$AB$7:$AB$60,"<="&$AB$3)+1))')]])).toEqual([]);
+});
+
 it("recognizes the continuous Buying ledger's signoff boundary", () => {
   const rows = structuredClone(grid);
   rows[9] = [{}, {}, {}, s("PREPARED BY:")];

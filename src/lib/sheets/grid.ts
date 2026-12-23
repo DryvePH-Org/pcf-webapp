@@ -45,13 +45,14 @@ export function findLedgerBoundary(
   );
 }
 
-/** Account-summary formulas also include tags with no historical expenses yet. */
+/** Account-summary formulas also include tags with no historical expenses yet. The range is either plain
+ * (`SUMIF($C$8:$C$340,"TAG",…`) or follows the choice in SUMMARY FOR (`SUMIF(INDEX($C:$C,$AB$2):INDEX($C:$C,$AB$3),"TAG",…`). */
 export function sheetExpenseTags(grid: Cell[][]): string[] {
   const tags = new Set<string>();
   for (const row of grid) {
     for (const cell of row) {
       const formula = cell?.userEnteredValue?.formulaValue ?? "";
-      for (const match of formula.matchAll(/SUMIF\([^,]+,\s*"([^"]+)"/gi))
+      for (const match of formula.matchAll(/SUMIF\((?:INDEX\([^()]*\):INDEX\([^()]*\)|[^,]+),\s*"([^"]+)"/gi))
         tags.add(match[1]);
     }
   }
