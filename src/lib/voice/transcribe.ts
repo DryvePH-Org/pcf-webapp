@@ -1,20 +1,14 @@
 import "server-only";
+import { groqBase, GroqBusyError, groqKeys, groqWaitSeconds, resetGroqLine, throughGroq } from "@/lib/groq-line";
 import { cleanText } from "@/lib/validators/text";
 
 // Speech to text for short voice notes (Filipino, English or Taglish). ElevenLabs Scribe is used when its key is
 // set, with Groq Whisper as the fallback, so one provider being down never stops a request.
 // The *_API_BASE settings exist only so tests can point at a local stand-in; production leaves them unset.
 const elevenBase = () => process.env.ELEVENLABS_API_BASE || "https://api.elevenlabs.io";
-const groqBase = () => process.env.GROQ_API_BASE || "https://api.groq.com";
-
-// Both Groq keys. Voice starts with the second one and receipt photos with the first, so they share the free
-// allowance (a few requests a minute, about a hundred a day per model) instead of using up the same one.
-export function voiceKeys(env: Record<string, string | undefined> = process.env): string[] {
-  return [...new Set([env.GROQ_API_KEY_2, env.GROQ_API_KEY].filter((key): key is string => Boolean(key)))];
-}
 
 export function transcriptionConfigured() {
-  return Boolean(process.env.ELEVENLABS_API_KEY || voiceKeys().length);
+  return Boolean(process.env.ELEVENLABS_API_KEY || groqKeys().length);
 }
 
 // Every service is at its limit. Nothing is broken: it works again after the wait.
@@ -29,13 +23,27 @@ const waitSeconds = (response: Response) => {
   return value > 0 ? value : 60;
 };
 
-// While every service is at its limit nobody is asked to speak for nothing. A daily limit can last hours, so it is
-// tried again after five minutes at most.
+// Two speech models: each has its own allowance, so the second is a real backup and not the same limit again.
+// Speech is not counted in tokens.
+const SPEECH = [{ model: "whisper-large-v3-turbo", tokens: 0 }, { model: "whisper-large-v3", tokens: 0 }];
+// How long a recording waits in line before the person is told to wait or use the form.
+const WAIT_IN_LINE_MS = 25_000;
+// A daily limit can last hours; it is looked at again after five minutes at most.
 const MAX_PAUSE_SECONDS = 300;
-let busyUntil = 0;
-export const voiceBusySeconds = (now = Date.now()) => Math.max(0, Math.ceil((busyUntil - now) / 1000));
+
+let elevenBusyUntil = 0;
+// Seconds until voice can be used, or 0 when a recording made now would be read. While every service is at its limit
+// nobody is asked to speak for nothing.
+export function voiceBusySeconds(now = Date.now()) {
+  const eleven = process.env.ELEVENLABS_API_KEY ? Math.max(0, Math.ceil((elevenBusyUntil - now) / 1000)) : null;
+  if (eleven === 0) return 0;
+  const groq = groqKeys().length ? groqWaitSeconds(SPEECH, "voice") : null;
+  const wait = Math.min(eleven ?? Infinity, groq ?? Infinity);
+  return !Number.isFinite(wait) || wait * 1000 <= WAIT_IN_LINE_MS ? 0 : Math.min(wait, MAX_PAUSE_SECONDS);
+}
 export const clearVoiceBusy = () => {
-  busyUntil = 0;
+  elevenBusyUntil = 0;
+  resetGroqLine();
 };
 
 async function withElevenLabs(file: Blob, name: string) {
@@ -49,79 +57,62 @@ async function withElevenLabs(file: Blob, name: string) {
     method: "POST",
     headers: { "xi-api-key": process.env.ELEVENLABS_API_KEY ?? "" },
     body: form,
-    signal: AbortSignal.timeout(20000),
+    signal: AbortSignal.timeout(15000),
   });
-  if (response.status === 429) throw new VoiceBusyError(waitSeconds(response));
+  if (response.status === 429) {
+    elevenBusyUntil = Date.now() + waitSeconds(response) * 1000;
+    throw new VoiceBusyError(waitSeconds(response));
+  }
   if (!response.ok) throw new Error(`ElevenLabs answered ${response.status}`);
   return String((await response.json()).text ?? "");
 }
 
-// Two speech models: each has its own allowance, so the second is a real backup and not the same limit again.
-const GROQ_SPEECH_MODELS = ["whisper-large-v3-turbo", "whisper-large-v3"];
-
-async function withGroq(file: Blob, name: string, key: string, model: string) {
-  const form = new FormData();
-  form.set("file", file, name);
-  form.set("model", model);
-  form.set("response_format", "json");
-  const response = await fetch(`${groqBase()}/openai/v1/audio/transcriptions`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${key}` },
-    body: form,
-    signal: AbortSignal.timeout(20000),
+async function withGroq(file: Blob, name: string) {
+  const { response } = await throughGroq({
+    priority: "voice",
+    kinds: SPEECH,
+    maxWaitMs: WAIT_IN_LINE_MS,
+    send: (key, model) => {
+      const form = new FormData();
+      form.set("file", file, name);
+      form.set("model", model);
+      form.set("response_format", "json");
+      return fetch(`${groqBase()}/openai/v1/audio/transcriptions`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}` },
+        body: form,
+        signal: AbortSignal.timeout(20000),
+      });
+    },
   });
-  if (response.status === 429) throw new VoiceBusyError(waitSeconds(response));
-  if (!response.ok) throw new Error(`Groq answered ${response.status}`);
   return String((await response.json()).text ?? "");
 }
 
 // The service answered but heard no words (silence, noise): the person should speak again, nothing is broken.
 export class UnclearRecordingError extends Error {}
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-// Worth waiting for: a short limit, or a hiccup. No new try starts after STOP_MS, so an answer always comes back
-// before the connection itself would be cut (100 seconds).
-const WORTH_WAITING_SECONDS = 15;
-const STOP_MS = 45_000;
-
-// The text of a recording, or an error when no service could read it. Every service is tried, and once more after a
-// short wait: a slower answer is better than asking someone to speak again.
+// The text of a recording, or an error when no service could read it. ElevenLabs is tried first when it is set up;
+// Groq then waits its turn in the shared line and tries both keys and both speech models, more than once: a slower
+// answer is better than asking someone to speak again.
 export async function transcribeAudio(file: Blob, name: string): Promise<string> {
+  if (!transcriptionConfigured()) throw new Error("Voice input is not configured.");
+  let silent = false;
+  let busy: number | null = null;
   const attempts: [string, () => Promise<string>][] = [];
-  if (process.env.ELEVENLABS_API_KEY) attempts.push(["ElevenLabs", () => withElevenLabs(file, name)]);
-  for (const model of GROQ_SPEECH_MODELS) for (const key of voiceKeys()) attempts.push([`Groq ${model}`, () => withGroq(file, name, key, model)]);
-  if (!attempts.length) throw new Error("Voice input is not configured.");
-  const waiting = voiceBusySeconds();
-  if (waiting) throw new VoiceBusyError(waiting);
-
-  const began = Date.now();
-  let limits: number[] = [];
-  let silent = 0;
-  for (let round = 0; round < 2; round++) {
-    limits = [];
-    for (const [provider, run] of attempts) {
-      if (Date.now() - began > STOP_MS) break;
-      try {
-        const text = cleanText(await run()).slice(0, 5000);
-        if (text) return text;
-        // two services heard nothing: there is nothing to hear
-        if (++silent >= 2) break;
-      } catch (error) {
-        if (error instanceof VoiceBusyError) limits.push(error.seconds);
-        // never log the key or the audio; the provider name and status are enough to find the problem
-        console.error("transcription failed with", provider, error instanceof Error ? error.message : "unknown error");
-      }
+  if (process.env.ELEVENLABS_API_KEY && Date.now() >= elevenBusyUntil) attempts.push(["ElevenLabs", () => withElevenLabs(file, name)]);
+  if (groqKeys().length) attempts.push(["Groq", () => withGroq(file, name)]);
+  for (const [provider, attempt] of attempts) {
+    try {
+      const text = cleanText(await attempt()).slice(0, 5000);
+      if (text) return text;
+      silent = true;
+    } catch (error) {
+      if (error instanceof VoiceBusyError || error instanceof GroqBusyError) busy = Math.min(busy ?? Infinity, error.seconds);
+      // never log the key or the audio; the provider name and status are enough to find the problem
+      console.error("transcription failed with", provider, error instanceof Error ? error.message : "unknown error");
     }
-    if (silent) throw new UnclearRecordingError("Could not read the recording.");
-    const allLimited = limits.length === attempts.length;
-    const wait = allLimited ? Math.min(...limits) : 2;
-    if (round === 1 || wait > WORTH_WAITING_SECONDS || Date.now() - began > STOP_MS - wait * 1000) break;
-    await sleep(wait * 1000);
   }
-  if (limits.length === attempts.length) {
-    const seconds = Math.min(...limits, MAX_PAUSE_SECONDS);
-    busyUntil = Date.now() + seconds * 1000;
-    throw new VoiceBusyError(seconds);
-  }
+  if (silent) throw new UnclearRecordingError("Could not read the recording.");
+  if (busy !== null || !attempts.length) throw new VoiceBusyError(Math.min(busy ?? MAX_PAUSE_SECONDS, MAX_PAUSE_SECONDS));
   throw new Error("Could not read the recording.");
 }

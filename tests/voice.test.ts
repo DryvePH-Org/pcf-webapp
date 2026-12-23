@@ -49,6 +49,10 @@ describe("extracting a request without a language model", () => {
 });
 
 describe("speech to text", () => {
+  beforeEach(() => {
+    clearVoiceBusy();
+    vi.stubEnv("GROQ_API_KEY_2", "");
+  });
   const calls: { url: string; headers: Record<string, string> }[] = [];
   const reply = (handlers: Record<string, () => Response>) =>
     vi.stubGlobal(
@@ -160,10 +164,10 @@ describe("speech to text", () => {
     clearVoiceBusy();
   });
 
-  it("still fills the request from the words when the language model is at its limit", async () => {
+  it("still fills the request from the words when the language model is at its limit", { timeout: 10_000 }, async () => {
     vi.stubEnv("GROQ_API_KEY", "one");
     vi.stubEnv("GROQ_API_KEY_2", "two");
-    const all = vi.fn(async () => new Response("{}", { status: 429 }));
+    const all = vi.fn(async () => new Response("{}", { status: 429, headers: { "retry-after": "60" } }));
     vi.stubGlobal("fetch", all);
     expect(await extractBudgetRequest("800 para sa gasolina sa DRYVE", [{ id: "d", name: "DRYVE PCF" }])).toEqual({ amount: "800.00", purpose: "800 para sa gasolina sa DRYVE", fund_id: "d" });
     expect(all).toHaveBeenCalledTimes(4);

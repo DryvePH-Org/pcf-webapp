@@ -1,13 +1,11 @@
 import "server-only";
 import { z } from "zod";
+import { groqBase, groqKeys, noteGroqTokens, throughGroq, type GroqKind } from "@/lib/groq-line";
 import { isPositiveMoney } from "@/lib/money";
 import { cleanText } from "@/lib/validators/text";
-import { voiceKeys } from "@/lib/voice/transcribe";
 
 export type SpokenRequest = { amount: string; purpose: string; fund_id: string };
 export type FundChoice = { id: string; name: string };
-
-const groqBase = () => process.env.GROQ_API_BASE || "https://api.groq.com";
 
 // A peso amount said or typed in digits: "2500", "2,500.50", "₱3,000", "5k". More than one different number, or none,
 // is ambiguous and gives "" so the person is asked, never guessed.
@@ -50,44 +48,53 @@ export function fundNamed(said: string, funds: FundChoice[]): string | null {
 
 // Which language models read the sentence, in order. The first has its own allowance, so voice does not use up the one
 // receipt photos need; the receipt model is the backup.
-const requestModels = () => [
-  { model: process.env.GROQ_REQUEST_MODEL || "openai/gpt-oss-120b", reasoning_effort: "low" },
-  { model: process.env.GROQ_RECEIPT_MODEL || "qwen/qwen3.8-27b", reasoning_effort: "none" },
+const requestModels = (): (GroqKind & { effort: string })[] => [
+  { model: process.env.GROQ_REQUEST_MODEL || "openai/gpt-oss-120b", tokens: 900, effort: "low" },
+  { model: process.env.GROQ_RECEIPT_MODEL || "qwen/qwen3.8-27b", tokens: 900, effort: "none" },
 ];
-// no new try starts after this; the words themselves are used instead
-const STOP_MS = 15_000;
+// Short: when the models are busy the words themselves are used instead, and the person checks them anyway.
+const WAIT_IN_LINE_MS = 6_000;
 
 // The amount, purpose and fund of a spoken request. A language model reads Filipino/Taglish well; without one the
 // amount is read from the digits and the whole sentence becomes the purpose, which the person reviews anyway.
 export async function extractBudgetRequest(transcript: string, funds: FundChoice[]): Promise<SpokenRequest> {
   // Without a language model (or when all fail) the fund is only taken from a name that was clearly said.
   const fallback: SpokenRequest = { amount: guessAmount(transcript), purpose: cleanText(transcript).slice(0, 300), fund_id: fundNamed(transcript, funds) ?? "" };
-  const began = Date.now();
-  for (const choice of requestModels()) {
-    for (const key of voiceKeys()) {
-      if (Date.now() - began > STOP_MS) return fallback;
-      try {
-        const result = await askModel(choice, key, transcript, funds);
-        return {
-          amount: isPositiveMoney(result.amount) ? result.amount : fallback.amount,
-          purpose: cleanText(result.purpose) || fallback.purpose,
-          fund_id: funds.some((fund) => fund.id === result.fund_id) ? result.fund_id : "",
-        };
-      } catch (error) {
-        console.error("request extraction failed with", choice.model, error instanceof Error ? error.message : "unknown error");
-      }
+  if (!groqKeys().length) return fallback;
+  const models = requestModels();
+  // an answer that makes no sense is asked once more, from the backup model
+  for (const kinds of [models, models.slice(1)]) {
+    try {
+      const result = await askModel(kinds, transcript, funds);
+      if (!result) continue;
+      return {
+        amount: isPositiveMoney(result.amount) ? result.amount : fallback.amount,
+        purpose: cleanText(result.purpose) || fallback.purpose,
+        fund_id: funds.some((fund) => fund.id === result.fund_id) ? result.fund_id : "",
+      };
+    } catch (error) {
+      console.error("request extraction failed", error instanceof Error ? error.message : "unknown error");
+      return fallback;
     }
   }
   return fallback;
 }
 
-async function askModel(choice: { model: string; reasoning_effort: string }, key: string, transcript: string, funds: FundChoice[]): Promise<SpokenRequest> {
-  const response = await fetch(`${groqBase()}/openai/v1/chat/completions`, {
+const answerSchema = z.object({ amount: z.string(), purpose: z.string().max(300), fund_id: z.string() });
+
+async function askModel(kinds: (GroqKind & { effort: string })[], transcript: string, funds: FundChoice[]): Promise<SpokenRequest | null> {
+  const { response, model: used } = await throughGroq({
+    priority: "voice",
+    kinds,
+    maxWaitMs: WAIT_IN_LINE_MS,
+    lastTryMs: 6_000,
+    send: (key, model) => fetch(`${groqBase()}/openai/v1/chat/completions`, {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     signal: AbortSignal.timeout(12000),
     body: JSON.stringify({
-      ...choice,
+      model,
+      reasoning_effort: kinds.find((kind) => kind.model === model)?.effort,
       temperature: 0,
       max_completion_tokens: 1200,
       response_format: { type: "json_object" },
@@ -100,10 +107,14 @@ async function askModel(choice: { model: string; reasoning_effort: string }, key
         { role: "user", content: JSON.stringify({ transcript, funds }) },
       ],
     }),
+  }),
   });
-  if (!response.ok) throw new Error(`answered ${response.status}`);
-  const completion = await response.json();
-  return z
-    .object({ amount: z.string(), purpose: z.string().max(300), fund_id: z.string() })
-    .parse(JSON.parse(completion.choices[0].message.content));
+  try {
+    const completion = await response.json();
+    // the receipt model's size is learned from photos, which are much bigger
+    if (used === kinds[0].model && kinds.length > 1) noteGroqTokens(used, completion.usage?.total_tokens);
+    return answerSchema.parse(JSON.parse(completion.choices[0].message.content));
+  } catch {
+    return null;
+  }
 }

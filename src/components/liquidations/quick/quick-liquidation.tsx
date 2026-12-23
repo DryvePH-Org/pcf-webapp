@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { saveLiquidation } from "@/actions/liquidations";
-import { readQuickReceipt, setEntryMode, type QuickReadResult } from "@/actions/quick-liquidation";
+import { setEntryMode } from "@/actions/quick-liquidation";
 import { celebrate } from "@/components/chewy/celebrate";
 import { ActionBar } from "@/components/shared/action-bar";
 import { Callout } from "@/components/shared/callout";
@@ -17,6 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useMessages } from "@/i18n/client";
 import { browserStore, normalizeForm } from "@/lib/liquidation-backup";
 import { uploadLiquidationReceipt } from "@/lib/liquidation-receipts";
+import type { QuickReadResult } from "@/lib/quick-reader";
 import { formatPHP, parseMoney } from "@/lib/money";
 import type { QuickRead } from "@/lib/quick-read";
 import { cleanPlate, withoutPlate } from "@/lib/plate-in-text";
@@ -150,6 +151,13 @@ export function QuickLiquidation({
     return () => clearTimeout(timer);
   }, [lines, department, unspent, uploading, initial, isBusy]);
 
+  // the number shown while waiting in line goes down by itself between answers
+  useEffect(() => {
+    if (waiting < 2) return;
+    const timer = setTimeout(() => setWaiting((seconds) => Math.max(1, seconds - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+
   // ---- reading, one photo at a time ----
   const queue = useRef<string[]>([]);
   const running = useRef(false);
@@ -168,7 +176,13 @@ export function QuickLiquidation({
         }
         let result: QuickReadResult;
         try {
-          result = await readQuickReceipt({ liquidationId: initial.id, itemId: id, path: line.receipt_path, retry });
+          const answer = await fetch("/api/liquidations/quick-read", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ liquidationId: initial.id, itemId: id, path: line.receipt_path, retry }),
+          });
+          if (!answer.ok) throw new Error();
+          result = (await answer.json()) as QuickReadResult;
         } catch {
           // The phone lost its connection for a moment: ask again before giving up on the photo.
           if (++dropped <= 3) {
@@ -179,19 +193,16 @@ export function QuickLiquidation({
         }
         dropped = 0;
         retry = false;
+        if (result.ok || result.kind !== "limit") setWaiting(0);
         if (result.ok) {
           const read = result.read;
           setLines((current) => applyRead(current, id, read));
           queue.current.shift();
         } else if (result.kind === "limit") {
-          // the reader asked us to wait: wait, then read the same photo
-          for (let left = result.seconds; left > 0; left--) {
-            // everything still waiting was typed or removed meanwhile: nothing to wait for
-            if (!linesRef.current.some((item) => item.reading)) break;
-            setWaiting(left);
-            await sleep(1000);
-          }
-          setWaiting(0);
+          // others are ahead: show about how long, and ask again (the place in line is kept)
+          setWaiting(result.seconds);
+          await sleep(result.seconds > 60 ? 8000 : 1000);
+          continue;
         } else if (result.kind === "paused") {
           // stop asking: every photo still waiting becomes "Type it" right away
           setDown(true);
@@ -206,6 +217,7 @@ export function QuickLiquidation({
       }
     } finally {
       running.current = false;
+      setWaiting(0);
     }
   }, [initial.id, setLines]);
 
@@ -490,7 +502,7 @@ export function QuickLiquidation({
       {lines.length || noSpend ? (
         <ActionBar className="space-y-2.5">
           <div className="flex items-baseline justify-between gap-2 text-sm" aria-live="polite">
-            {waiting ? (
+            {waiting && readingCount ? (
               <span className="text-muted-foreground">{m.waitLimit(waiting)}</span>
             ) : readingCount && step === "receipts" ? (
               <span className="font-medium">{m.reading(readingCount)}</span>

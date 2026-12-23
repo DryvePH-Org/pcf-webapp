@@ -1,3 +1,4 @@
+import { groqBase, GroqBusyError, groqKeys, noteGroqTokens, throughGroq, type GroqPriority } from "@/lib/groq-line";
 import { z } from "zod";
 import { cleanText } from "@/lib/validators/text";
 import { parseMoney } from "@/lib/money";
@@ -119,31 +120,38 @@ export class RateLimitedError extends Error {
   }
 }
 
-const groqBase = () => process.env.GROQ_API_BASE || "https://api.groq.com";
+const receiptModel = () => process.env.GROQ_RECEIPT_MODEL || "qwen/qwen3.8-27b";
+// about what one photo uses until a real answer says so
+const RECEIPT_TOKENS = 3500;
 
 export async function extractPhilippineReceipt(
   file: Blob,
   allowedTags: string[],
-  // the background reader paces itself and switches keys, so it passes the key and does not wait on a limit here
-  options: { key?: string; waitOnLimit?: boolean } = {},
+  // Every reading waits its turn in the shared line (groq-line.ts), which picks the key. The same ticket keeps its
+  // place when the caller comes back to wait more.
+  options: { priority?: GroqPriority; maxWaitMs?: number; ticket?: string } = {},
 ) {
-  const key = options.key ?? process.env.GROQ_API_KEY;
-  const waitOnLimit = options.waitOnLimit ?? true;
-  if (!key)
+  if (!groqKeys().length)
     throw new Error(
       "Receipt extraction is not configured. Ask an administrator to enable it.",
     );
+  const picture = Buffer.from(await file.arrayBuffer()).toString("base64");
   let response: Response;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    response = await fetch(`${groqBase()}/openai/v1/chat/completions`, {
+  try {
+    ({ response } = await throughGroq({
+      priority: options.priority ?? "person",
+      kinds: [{ model: receiptModel(), tokens: RECEIPT_TOKENS }],
+      maxWaitMs: options.maxWaitMs ?? 20_000,
+      ticket: options.ticket,
+      send: (key, model) => fetch(`${groqBase()}/openai/v1/chat/completions`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${key}`,
         "Content-Type": "application/json",
       },
-      signal: AbortSignal.timeout(45000),
+      signal: AbortSignal.timeout(30000),
       body: JSON.stringify({
-        model: process.env.GROQ_RECEIPT_MODEL || "qwen/qwen3.8-27b",
+        model,
         temperature: 0,
         reasoning_effort: "none",
         max_completion_tokens: 1200,
@@ -176,40 +184,27 @@ export async function extractPhilippineReceipt(
               {
                 type: "image_url",
                 image_url: {
-                  url: `data:${file.type};base64,${Buffer.from(await file.arrayBuffer()).toString("base64")}`,
+                  url: `data:${file.type};base64,${picture}`,
                 },
               },
             ],
           },
         ],
       }),
-    });
-    if (response.ok) break;
-    const failure = (await response
-      .clone()
-      .json()
-      .catch(() => null)) as { error?: { code?: string } } | null;
-    if (attempt === 0 && failure?.error?.code === "json_validate_failed")
-      continue;
-    // The account reads only a few receipts a minute: wait the few seconds Groq asks for, once.
-    if (waitOnLimit && response.status === 429 && attempt < 2 && retryAfterSeconds(response) <= 25) {
-      await new Promise((resolve) => setTimeout(resolve, retryAfterSeconds(response) * 1000 + 500));
-      continue;
-    }
-    break;
+    }),
+    }));
+  } catch (error) {
+    if (error instanceof GroqBusyError) throw new RateLimitedError(Math.max(5, error.seconds));
+    throw new Error("Receipt extraction is unavailable. Try again or enter the details manually.", { cause: error });
   }
-  if (!response!.ok) {
-    if (response!.status === 429) throw new RateLimitedError(Math.max(5, Math.ceil(retryAfterSeconds(response!))));
-    throw new Error(
-      "Receipt extraction is unavailable. Try again or enter the details manually.",
-    );
-  }
-  const data = (await response!.json()) as {
+  const data = (await response.json()) as {
+    usage?: { total_tokens?: number };
     choices?: {
       finish_reason?: string;
       message?: { content?: string | null };
     }[];
   };
+  noteGroqTokens(receiptModel(), data.usage?.total_tokens);
   const choice = data.choices?.[0];
   if (choice?.finish_reason !== "stop" || !choice.message?.content)
     throw new ReceiptUnreadableError();
@@ -220,11 +215,6 @@ export async function extractPhilippineReceipt(
     throw new ReceiptUnreadableError();
   }
   return validateReceiptExtraction(parsed, allowedTags);
-}
-
-function retryAfterSeconds(response: Response): number {
-  const header = Number(response.headers.get("retry-after"));
-  return Number.isFinite(header) && header > 0 ? header : 20;
 }
 
 // The custodian's review takes only the supplier and TIN from the picture. The amount spent, the date, the tag, the

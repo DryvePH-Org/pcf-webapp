@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { normalizeAccountingFilters, accountingUrl } from "@/lib/accounting";
 import { summarizeLedger } from "@/lib/sheets/ledger-summary";
 import { validateReceiptExtraction } from "@/lib/receipt-extraction";
@@ -100,6 +100,7 @@ it("validates uncertainty and never infers NON VAT from a missing TIN", () => {
   expect(validateReceiptExtraction(value, []).suggestion.tin).toBe("NON VAT");
 });
 
+vi.mock("server-only", () => ({}));
 it("reads the app's own records unless the Google Sheet copy is asked for, and accepts a database-only fund", () => {
   const fund = "fund:00000000-0000-4000-8000-000000000001";
   const defaults = normalizeAccountingFilters({}, null, "2026-11-19");

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { extractCustodianReceipt } from "@/actions/custodian-receipts";
+vi.mock("server-only", () => ({}));
 const { state, rpc, download } = vi.hoisted(() => ({
   state: { user: { id: "custodian", role: "custodian" } },
   rpc: vi.fn(),

@@ -199,21 +199,15 @@ export const telegramLiquidationStore: LiqDeps["store"] = {
   },
 };
 
-// Receipt reading is limited to a few pictures a minute on the plan we have, so the pictures are read one after the
-// other, however many people send them at the same moment.
-let readingChain: Promise<unknown> = Promise.resolve();
-function inLine<T>(work: () => Promise<T>): Promise<T> {
-  const next = readingChain.then(work, work);
-  readingChain = next.catch(() => undefined);
-  return next;
-}
+// The card is already shown and the work goes on after the answer to Telegram, so a photo can wait in line for long.
+const WAIT_IN_LINE_MS = 180_000;
 
 // A Telegram photo is read here for its amount; the whole reading is kept for the custodian's review too, so the
 // background reader (phase 72) does not pay to read the same photo again when the liquidation is submitted.
 async function readAndKeep(picture: Blob, where?: ReadWhere): Promise<string> {
   const fund = where ? await db().from("liquidations").select("fund_id").eq("id", where.liquidationId).maybeSingle() : null;
   const tags = fund?.data ? await db().rpc("receipt_read_tags", { p_fund: fund.data.fund_id }) : null;
-  const result = await inLine(() => extractPhilippineReceipt(picture, (tags?.data as string[] | null) ?? []));
+  const result = await extractPhilippineReceipt(picture, (tags?.data as string[] | null) ?? [], { maxWaitMs: WAIT_IN_LINE_MS });
   if (where && fund?.data) {
     await db()
       .from("receipt_reads")

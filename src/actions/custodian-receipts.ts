@@ -1,6 +1,7 @@
 "use server";
 
 import { mayReviewOwner } from "@/lib/self-approval";
+import { groqKeys } from "@/lib/groq-line";
 import { extractPhilippineReceipt, RateLimitedError, supplierAndTinOnly } from "@/lib/receipt-extraction";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -76,8 +77,7 @@ export async function extractCustodianReceipt(id: string, path: string) {
   });
   if (access.error || !access.data)
     return { ok: false as const, error: "This fund is not assigned to you." };
-  const key = process.env.GROQ_API_KEY;
-  if (!key)
+  if (!groqKeys().length)
     return {
       ok: false as const,
       error:
@@ -105,7 +105,7 @@ export async function extractCustodianReceipt(id: string, path: string) {
   )
     return { ok: false as const, error: "Use a receipt image up to 5 MB." };
   try {
-    const extracted = await extractPhilippineReceipt(file, tags.data ?? []);
+    const extracted = await extractPhilippineReceipt(file, tags.data ?? [], { ticket: path });
     return { ok: true as const, ...supplierAndTinOnly(extracted) };
   } catch (error) {
     if (error instanceof RateLimitedError)
