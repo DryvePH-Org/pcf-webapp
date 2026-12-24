@@ -186,7 +186,14 @@ payment. Only the employee being paid cannot authorize their own extra payment.
 Reimbursement cannot exceed the available cash, and cannot be paid while the
 voucher is flagged. A return can still be recorded.
 
-Print or export the saved form from its detail page. Submitted/approved forms
+**Print** on the detail page prints the liquidation and all its receipts in one
+go, on separate paper: the form first, then the receipts, up to 9 on a sheet.
+Each receipt shows its line number and amount from the form. To change it, use
+**Choose what to print**: leave out the form, the receipts or one receipt, make
+the receipts larger (up to 4 on a sheet), or pick A4, short or long bond. The
+next print includes everything again; only the paper size is remembered. PDF and
+HEIC files cannot go on the receipt paper: the app lists them so you can open
+and print each one. You can also export the saved form. Submitted/approved forms
 are locked; only flagged forms can be corrected by their owner. A fully unused
 advance closes when its entire cash return is recorded, without replenishment.
 

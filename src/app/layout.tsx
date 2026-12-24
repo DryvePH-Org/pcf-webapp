@@ -52,7 +52,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       lang={lang === "tl" ? "fil" : "en"}
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">
+      <body className="min-h-full flex flex-col print:block print:min-h-0">
         {children}
         <Toaster position="top-center" />
         <ServiceWorkerRegister />

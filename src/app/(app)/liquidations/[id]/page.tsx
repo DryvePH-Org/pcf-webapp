@@ -16,7 +16,6 @@ import { sheetsAdmin } from "@/lib/sheets/database";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { PageHeader } from "@/components/layout/page-header";
-import { PrintButton } from "@/components/layout/print-button";
 import { CsvExportButton } from "@/components/shared/csv-export-button";
 import { LiquidationForm } from "@/components/liquidations/liquidation-form";
 import { QuickLiquidation } from "@/components/liquidations/quick/quick-liquidation";
@@ -24,6 +23,8 @@ import { SwitchToQuick } from "@/components/liquidations/quick/switch-to-quick";
 import { quickRead, type QuickRead } from "@/lib/quick-read";
 import { LiquidationCorrection } from "@/components/admin/liquidation-correction";
 import { LiquidationPrintSheet } from "@/components/liquidations/liquidation-print-sheet";
+import { LiquidationPrintArea, LiquidationPrintButtons, LiquidationPrintProvider } from "@/components/liquidations/liquidation-print";
+import { printPictures } from "@/lib/receipt-print";
 import { LiquidationActions } from "@/components/liquidations/liquidation-actions";
 import { WithdrawLiquidation } from "@/components/liquidations/withdraw-liquidation";
 import { isGrokbotBook, targetForBook } from "@/lib/grokbot/targets";
@@ -189,8 +190,8 @@ export default async function LiquidationDetailPage({ params, searchParams }: { 
     receipt: item.receipt_path ? `Attached${(extraByItem.get(item.id) ?? []).length ? ` (+${(extraByItem.get(item.id) ?? []).length} more)` : ""}` : item.no_receipt_reason ? `None: ${item.no_receipt_reason}` : "None",
   }));
   const trail = await loadRequestTrail(db, { key: "liquidation", id }, msgs.common.trail);
-  return <div className="space-y-6">
-    <LiquidationPrintSheet
+  return <LiquidationPrintProvider pcv={l.pcv_number} name={l.employee_name} pictures={printPictures(rows, extraByItem, receiptRows.data ?? [])}><div className="space-y-6">
+    <LiquidationPrintArea><LiquidationPrintSheet
       pcv={l.pcv_number} fund={l.fund_name} statusLabel={LIQUIDATION_LABELS[l.status]} name={l.employee_name}
       department={l.department} filingDate={l.filing_date} advance={Number(l.amount_received)} spent={Number(l.total_spent)}
       settlementLabel={difference.kind === "return" ? "Cash to return" : difference.kind === "reimbursement" ? "Owed to employee" : "Difference"}
@@ -199,10 +200,10 @@ export default async function LiquidationDetailPage({ params, searchParams }: { 
       filedBy={filedForOwner ? filing.filed_by_name : null}
       reviewedLine={l.reviewed_at ? `${l.reviewer_name}, ${formatDateTime(l.reviewed_at)}${l.review_note ? `. Note: ${l.review_note}` : ""}` : null}
       settlementNote={settlement ? `${settlement.kind === "return" ? "Cash received back" : "Reimbursement paid"}: ${formatPHP(settlement.amount)} (${formatDateTime(settlement.created_at)})` : null}
-    />
+    /></LiquidationPrintArea>
     <div className="space-y-6 print:hidden">
     <RequestTrail steps={trail} />
-    <div className="print:hidden"><PageHeader title={m.title} description={`${l.pcv_number} · ${l.fund_name}`} actions={<>{quickMode ? null : <><PrintButton /><CsvExportButton filename={`${l.pcv_number}-liquidation.csv`} header={["PCV", "Name", "Department", "Filing date", "Particulars", "Category", "Amount", "Receipt attached", "Missing receipt reason", "Advance", "Total spent", "Return amount", "Reimbursement amount", "Status"]} rows={rows.length ? rows.map(item => [l.pcv_number, l.employee_name, l.department, l.filing_date, item.particulars, flow.flow_version === 2 ? "" : nameByCategory.get(item.category_id) ?? "", item.amount, item.receipt_path ? "Yes" : "No", item.no_receipt_reason ?? "", l.amount_received, l.total_spent, difference.kind === "return" ? difference.amount : "0", difference.kind === "reimbursement" ? difference.amount : "0", LIQUIDATION_LABELS[l.status]]) : [[l.pcv_number, l.employee_name, l.department, l.filing_date, l.unspent_reason ?? "No expenses", "", 0, "No", "", l.amount_received, l.total_spent, difference.amount, "0", LIQUIDATION_LABELS[l.status]]]} /></>}<Link className="tap-link text-sm underline" href="/liquidations">{m.allLiquidations}</Link></>} /></div>
+    <div className="print:hidden"><PageHeader title={m.title} description={`${l.pcv_number} · ${l.fund_name}`} actions={<>{quickMode ? null : <><LiquidationPrintButtons /><CsvExportButton filename={`${l.pcv_number}-liquidation.csv`} header={["PCV", "Name", "Department", "Filing date", "Particulars", "Category", "Amount", "Receipt attached", "Missing receipt reason", "Advance", "Total spent", "Return amount", "Reimbursement amount", "Status"]} rows={rows.length ? rows.map(item => [l.pcv_number, l.employee_name, l.department, l.filing_date, item.particulars, flow.flow_version === 2 ? "" : nameByCategory.get(item.category_id) ?? "", item.amount, item.receipt_path ? "Yes" : "No", item.no_receipt_reason ?? "", l.amount_received, l.total_spent, difference.kind === "return" ? difference.amount : "0", difference.kind === "reimbursement" ? difference.amount : "0", LIQUIDATION_LABELS[l.status]]) : [[l.pcv_number, l.employee_name, l.department, l.filing_date, l.unspent_reason ?? "No expenses", "", 0, "No", "", l.amount_received, l.total_spent, difference.amount, "0", LIQUIDATION_LABELS[l.status]]]} /></>}<Link className="tap-link text-sm underline" href="/liquidations">{m.allLiquidations}</Link></>} /></div>
     {filedForOwner && l.status !== "draft" ? <Callout tone="info" title={m.filedByFor(filing.filed_by_name, l.employee_name)}>{isOwner ? m.filedForYouBody : m.filedForOtherBody}</Callout> : null}
     {nextStep()}
     {mayWithdraw ? <WithdrawLiquidation id={id} blocked={withdrawBlocked} /> : null}
@@ -298,7 +299,7 @@ export default async function LiquidationDetailPage({ params, searchParams }: { 
     {receiptRows.data?.length ? <section className="space-y-3 rounded-xl border p-4"><h2 className="font-semibold">{m.receiptEntries}</h2>{receiptRows.data.map(row=><div key={row.id} className="space-y-1 border-t pt-3 text-sm"><p>{row.supplier} · {row.tag} · {formatDate(row.expense_date)}</p><p>{row.particulars} · {formatPHP(row.amount)}</p><p>{m.tin} {row.tin} · {m.plate} {row.plate||'—'} · {m.receipt} {row.receipt_number||'—'}</p><p className="text-muted-foreground">{row.receipt_path ? m.receiptVerified : m.reviewedWithoutReceipt}</p></div>)}</section>:null}
     <section className="space-y-3 print:hidden"><h2 className="font-semibold">{m.history}</h2><p className="text-sm text-muted-foreground">{m.historyBody(historyPage)}</p>{(revisions.data ?? []).map(r => <details key={r.id} className="rounded-lg border p-3"><summary className="cursor-pointer text-sm">{m.submission(r.revision)} · {statusLabel(r.status)} · {formatDateTime(r.created_at)}</summary><div className="mt-3 space-y-3">{r.review_note ? <p>{r.review_note}</p> : null}{snapshotItems(r.payload).map((item, index) => <div key={index}><p>{item.particulars} · {formatPHP(item.amount)}</p>{item.receipt_path ? (urls.has(item.receipt_path) ? <a href={urls.get(item.receipt_path)} target="_blank" rel="noreferrer" className="tap-link text-sm underline">{m.submittedReceipt}</a> : <p className="text-sm text-destructive">{m.submittedReceiptUnavailable}</p>) : <p className="text-sm">{m.noReceiptReason(item.no_receipt_reason)}</p>}</div>)}</div></details>)}<div className="flex justify-between">{historyPage > 1 ? <Link className="tap-link underline" href={`?history=${historyPage - 1}`}>{m.previousSubmissions}</Link> : <span />}{historyPage * 10 < (revisions.count ?? 0) ? <Link className="tap-link underline" href={`?history=${historyPage + 1}`}>{m.olderSubmissions}</Link> : null}</div></section>
     </div>
-  </div>;
+  </div></LiquidationPrintProvider>;
 }
 function Tile({ label, value, tone }: { label: string; value: string; tone?: "warning" | "info" | "success" }) {
   const box = tone === "warning" ? "bg-amber-50 text-amber-950" : tone === "info" ? "bg-sky-50 text-sky-950" : tone === "success" ? "bg-emerald-50 text-emerald-950" : "bg-muted/60";

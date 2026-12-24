@@ -543,7 +543,9 @@ scripts/                    one-off setup helpers
 - **Print.** `@media print` sets A4 with 12 mm margins and a white background and
   keeps colours. Use `print:hidden` on chrome (sidebar, bars, toasts, buttons) and
   `hidden print:block` for the printable voucher. The shell removes max width and
-  padding when printing.
+  padding when printing. A liquidation prints through `liquidation-print` (form on
+  its own paper, then `receipt-print-sheets`); the layout rules are in
+  `src/lib/receipt-print.ts`.
 
 ## 12. PWA and branding
 

@@ -263,6 +263,32 @@ export const liquidation = {
     reminderBody: "Submit your earlier liquidation to request another budget.",
   },
 
+  // Print: the form on its own paper, the receipts on theirs
+  print: {
+    choose: "Choose what to print",
+    hint: "The liquidation and the receipts go on separate paper.",
+    form: "Liquidation form",
+    receipts: (n: number): string => `Receipts (${n})`,
+    picture: (n: number, of: number) => `picture ${n} of ${of}`,
+    custodian: "Custodian:",
+    noPictures: "There are no receipt pictures to print.",
+    separateTitle: "These files cannot go on the receipt paper. Open each one and print it by itself:",
+    paper: "Paper",
+    a4: "A4",
+    short: "Short bond (8.5 × 11)",
+    long: "Long bond (8.5 × 13)",
+    size: "Receipt size",
+    auto: "Fit up to 9 on a sheet",
+    large: "Large, up to 4 on a sheet",
+    sheets: (form: boolean, n: number): string =>
+      [form ? "Liquidation paper" : "", n ? `${n} receipt ${n === 1 ? "sheet" : "sheets"}` : ""].filter(Boolean).join(" + "),
+    nothing: "Choose the form or at least one receipt.",
+    preparing: "Preparing…",
+    notLoaded: (which: string) => `Not printed: the picture of ${which} did not load. Try again, or leave it out.`,
+    notOpened: "Could not open the file. Try again.",
+    failed: "Could not prepare the print. Try again.",
+  },
+
   withdraw: {
     done: "Liquidation withdrawn. It is a draft again",
     failed: "Could not withdraw it. Try again.",

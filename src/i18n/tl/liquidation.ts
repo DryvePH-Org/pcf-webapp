@@ -259,6 +259,31 @@ export const liquidation: PartialMessages<typeof en> = {
     reminderBody: "I-submit muna ang naunang liquidation mo para makahingi ng panibagong budget.",
   },
 
+  print: {
+    choose: "Piliin ang ipi-print",
+    hint: "Magkahiwalay ang papel ng liquidation at ng mga resibo.",
+    form: "Liquidation form",
+    receipts: (n: number) => `Mga resibo (${n})`,
+    picture: (n: number, of: number) => `picture ${n} ng ${of}`,
+    custodian: "Custodian:",
+    noPictures: "Walang picture ng resibo na mapi-print.",
+    separateTitle: "Hindi mailalagay ang mga file na ito sa papel ng resibo. Buksan at i-print ang bawat isa:",
+    paper: "Papel",
+    a4: "A4",
+    short: "Short bond (8.5 × 11)",
+    long: "Long bond (8.5 × 13)",
+    size: "Laki ng resibo",
+    auto: "Hanggang 9 sa isang papel",
+    large: "Malaki, hanggang 4 sa isang papel",
+    sheets: (form: boolean, n: number) =>
+      [form ? "Papel ng liquidation" : "", n ? `${n} papel ng resibo` : ""].filter(Boolean).join(" + "),
+    nothing: "Piliin ang form o kahit isang resibo.",
+    preparing: "Inihahanda…",
+    notLoaded: (which: string) => `Hindi na-print: hindi nag-load ang picture ng ${which}. Subukan ulit, o huwag itong isama.`,
+    notOpened: "Hindi mabuksan ang file. Subukan ulit.",
+    failed: "Hindi maihanda ang print. Subukan ulit.",
+  },
+
   withdraw: {
     done: "Binawi ang liquidation. Draft na ulit ito",
     failed: "Hindi mabawi. Subukan ulit.",
