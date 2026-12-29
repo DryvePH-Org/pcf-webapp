@@ -9,10 +9,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { PrintButton } from "@/components/layout/print-button";
 import { MoneyText } from "@/components/shared/money-text";
 import { ReplenishmentStatusBadge } from "@/components/shared/replenishment-status-badge";
-import {
-  ResponsiveList,
-  type ResponsiveListColumn,
-} from "@/components/shared/responsive-list";
+import { IncludedVouchers } from "@/components/replenishments/included-vouchers";
 import { ReplenishmentActions } from "@/components/replenishments/replenishment-actions";
 import { RemoveVouchersButton } from "@/components/replenishments/remove-vouchers-button";
 import { ReplenishmentPrint } from "@/components/replenishments/replenishment-print";
@@ -34,6 +31,7 @@ import { requireUser } from "@/lib/auth";
 import { formatDate, formatDateTime, todayInAppTz } from "@/lib/dates";
 import { formatPHP } from "@/lib/money";
 import { deadlineLabel } from "@/lib/replenishment-deadline";
+import { categoryTotals as totalsByCategory, lineText, plateToShow } from "@/lib/replenishment-lines";
 import { describeScope } from "@/lib/replenishment-scope";
 import { buildReplenishmentTimeline } from "@/lib/replenishment-timeline";
 import { ReplenishmentTimeline } from "@/components/replenishments/replenishment-timeline";
@@ -68,11 +66,11 @@ export default async function ReplenishmentDetailPage({
   if (snapshotError) throw new Error(snapshotError.message);
   const snapshotByVoucher = new Map(snapshots.map(item => [item.voucher_id, item]));
   const liquidationIds = snapshots.map(item => item.liquidation_id).filter((value): value is string => Boolean(value));
-  const { data: expenseLines, error: expenseError } = await supabase.from("liquidation_items").select("liquidation_id,amount,category_id").in("liquidation_id", liquidationIds);
+  const { data: expenseLines, error: expenseError } = await supabase.from("liquidation_items").select("liquidation_id,particulars,amount,category_id").in("liquidation_id", liquidationIds).order("position");
   if (expenseError) throw new Error(expenseError.message);
 
   const workflow = supabase as unknown as SupabaseClient<WorkflowDatabase>;
-  const receipts = await workflow.from("liquidation_receipt_lines").select("*").in("liquidation_id",liquidationIds);
+  const receipts = await workflow.from("liquidation_receipt_lines").select("*").in("liquidation_id",liquidationIds).order("position");
   if (receipts.error) throw new Error(receipts.error.message);
   const stages = replenishment as typeof replenishment & {approver_due_at:string|null;approver_id:string|null;approver_approved_at:string|null;paid_by:string|null;paid_at:string|null;handed_over_on:string|null;handed_over_amount:number|null;handover_note:string|null;marker_number:number|null};
   const profileIds = [
@@ -96,7 +94,7 @@ export default async function ReplenishmentDetailPage({
     supabase
       .from("vouchers")
       .select(
-        "id, pcv_number, voucher_date, payee, particulars, amount, category_id, receipt_path, no_receipt_reason, voucher_items(amount, category_id)",
+        "id, pcv_number, voucher_date, payee, particulars, amount, category_id, receipt_path, no_receipt_reason, voucher_items(particulars, amount, category_id, position)",
       )
       .in("id", snapshots.map(item => item.voucher_id))
       .order("voucher_date", { ascending: true })
@@ -137,15 +135,20 @@ export default async function ReplenishmentDetailPage({
     const actualLines = expenseLines.filter(line => line.liquidation_id === snapshot?.liquidation_id);
     const legacyLines = (
       snapshot?.liquidation_id ? actualLines : voucher.voucher_items.length
-        ? voucher.voucher_items
-        : [{ amount: voucher.amount, category_id: voucher.category_id }]
+        ? [...voucher.voucher_items].sort((a, b) => a.position - b.position)
+        : [{ particulars: voucher.particulars, amount: voucher.amount, category_id: voucher.category_id }]
     ).map((line) => ({
+      particulars: line.particulars,
       amount: String(line.amount),
       category_name: categoryNames.get(line.category_id) ?? "—",
+      plate: null,
     }));
     const receiptLines = (receipts.data??[]).filter(line=>line.liquidation_id===snapshot?.liquidation_id);
-    const lines = receiptLines.length ? receiptLines.map(line=>({amount:String(line.amount),category_name:line.tag})) : legacyLines;
-    const distinct = new Set(lines.map((line) => line.category_name));
+    const lines = receiptLines.length
+      ? receiptLines.map(line=>({particulars:line.particulars,amount:String(line.amount),category_name:line.tag,plate:plateToShow(line.plate,line.particulars)}))
+      : legacyLines.length
+        ? legacyLines
+        : [{ particulars: voucher.particulars, amount: String(snapshot?.amount ?? voucher.amount), category_name: categoryNames.get(voucher.category_id) ?? "—", plate: null }];
     return {
       id: voucher.id,
       liquidation_id: snapshot?.liquidation_id ?? null,
@@ -155,18 +158,14 @@ export default async function ReplenishmentDetailPage({
       payee: voucher.payee,
       particulars: voucher.particulars,
       amount: String(snapshot?.amount ?? voucher.amount),
-      category_id: voucher.category_id,
-      category_name:
-        distinct.size > 1
-          ? "Multiple categories"
-          : (lines[0]?.category_name ?? "—"),
       lines,
       receipt_url: receiptUrls.get(voucher.id) ?? null,
       no_receipt_reason: voucher.no_receipt_reason,
     };
   });
 
-  const categoryTotals = buildCategoryTotals(vouchers);
+  const categoryTotals = totalsByCategory(vouchers);
+  const expenseCount = vouchers.reduce((count, voucher) => count + voucher.lines.length, 0);
   // What this report covers, and what was recorded after it (those expenses count toward the next replenishment)
   const sortedPcv = vouchers.map((voucher) => voucher.pcv_number).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const sortedDates = vouchers.map((voucher) => voucher.voucher_date).sort();
@@ -177,7 +176,7 @@ export default async function ReplenishmentDetailPage({
     : { data: [] as { total_spent: number }[] };
   const scope = describeScope({
     voucherCount: vouchers.length,
-    entryCount: vouchers.reduce((count, voucher) => count + Math.max(1, voucher.lines.length), 0),
+    entryCount: expenseCount,
     firstPcv: sortedPcv[0] ?? null,
     lastPcv: sortedPcv[sortedPcv.length - 1] ?? null,
     firstDate: sortedDates[0] ?? null,
@@ -222,49 +221,6 @@ export default async function ReplenishmentDetailPage({
     ? replenishment.status
     : "draft";
 
-  const columns: ResponsiveListColumn<ReplenishmentVoucherRow>[] = [
-    {
-      key: "pcv",
-      header: "PCV number",
-      cell: (voucher) => (
-        <Link
-          href={`/vouchers/${voucher.id}`}
-          className="font-medium hover:underline"
-        >
-          {voucher.pcv_number}
-        </Link>
-      ),
-    },
-    {
-      key: "date",
-      header: "Date",
-      cell: (voucher) => formatDate(voucher.voucher_date),
-    },
-    { key: "payee", header: "Payee", cell: (voucher) => voucher.payee },
-    {
-      key: "category",
-      header: "Category",
-      cell: (voucher) => voucher.category_name,
-    },
-    {
-      key: "advance",
-      header: "Advance",
-      cell: voucher => <MoneyText value={voucher.advance_amount} />,
-    },
-    {
-      key: "receipt",
-      header: "Receipt",
-      cell: (voucher) => <ReceiptThumb voucher={voucher} />,
-    },
-    {
-      key: "amount",
-      header: "Actual expense",
-      headerClassName: "text-right",
-      className: "text-right",
-      cell: (voucher) => <MoneyText value={voucher.amount} />,
-    },
-  ];
-
   return (
     <>
       <div className="space-y-6 print:hidden">
@@ -280,7 +236,7 @@ export default async function ReplenishmentDetailPage({
                 </Button>
               ) : null}
               <PrintButton />
-              <CsvExportButton filename={`${replenishment.request_no}.csv`} header={["PCV", "Payee", "Advance", "Actual expenses", "Liquidation"]} rows={vouchers.map(v => [v.pcv_number, v.payee, v.advance_amount, v.amount, v.liquidation_id ? "Approved and settled" : "Legacy record"])} />
+              <CsvExportButton filename={`${replenishment.request_no}.csv`} header={["PCV", "Date", "Payee", "Particulars", "Category", "Advance", "Actual expenses", "Liquidation"]} rows={vouchers.map(v => [v.pcv_number, v.voucher_date, v.payee, v.lines.map(lineText).join("; "), [...new Set(v.lines.map(line => line.category_name))].join("; "), v.advance_amount, v.amount, v.liquidation_id ? "Approved and settled" : "Legacy record"])} />
               <Button
                 variant="outline"
                 nativeButton={false}
@@ -397,62 +353,29 @@ export default async function ReplenishmentDetailPage({
           </Card>
         ) : null}
 
+        <Card>
+          <CardHeader>
+            <CardTitle>Included vouchers</CardTitle>
+            <CardDescription>
+              {vouchers.length} {vouchers.length === 1 ? "voucher" : "vouchers"}, {expenseCount}{" "}
+              {expenseCount === 1 ? "expense" : "expenses"} in this request.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {vouchers.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                {status === "rejected"
+                  ? "The vouchers were returned to the pool when this request was rejected."
+                  : "No vouchers are linked to this request."}
+              </p>
+            ) : (
+              <IncludedVouchers vouchers={vouchers} total={String(replenishment.total)} />
+            )}
+          </CardContent>
+        </Card>
+
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
           <div className="space-y-6">
-            <Card>
-              <CardHeader>
-                <CardTitle>Included vouchers</CardTitle>
-                <CardDescription>
-                  {vouchers.length}{" "}
-                  {vouchers.length === 1 ? "voucher" : "vouchers"} in this
-                  request.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {vouchers.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    {status === "rejected"
-                      ? "The vouchers were returned to the pool when this request was rejected."
-                      : "No vouchers are linked to this request."}
-                  </p>
-                ) : (
-                  <ResponsiveList
-                    rows={vouchers}
-                    columns={columns}
-                    getRowKey={(voucher) => voucher.id}
-                    renderCard={(voucher) => (
-                      <Card>
-                        <CardContent className="space-y-3">
-                          <div className="flex items-start justify-between gap-3">
-                            <Link
-                              href={`/vouchers/${voucher.id}`}
-                              className="font-medium hover:underline"
-                            >
-                              {voucher.pcv_number}
-                            </Link>
-                            <MoneyText
-                              value={voucher.amount}
-                              className="font-medium"
-                            />
-                          </div>
-                          <p className="truncate text-sm text-muted-foreground">
-                            {voucher.payee}
-                          </p>
-                          <div className="flex items-end justify-between gap-3 text-sm text-muted-foreground">
-                            <div>
-                              <p>{formatDate(voucher.voucher_date)}</p>
-                              <p>{voucher.category_name}</p>
-                            </div>
-                            <ReceiptThumb voucher={voucher} />
-                          </div>
-                        </CardContent>
-                      </Card>
-                    )}
-                  />
-                )}
-              </CardContent>
-            </Card>
-
             <Card>
               <CardHeader>
                 <CardTitle>Totals by category</CardTitle>
@@ -575,63 +498,31 @@ export default async function ReplenishmentDetailPage({
       </div>
 
       <div className="hidden print:block">
-        <div className="hidden print:block text-sm">Approver {stages.approver_id?profileNames.get(stages.approver_id):replenishment.status==='closed'?'Not recorded':'Pending'} · Cash handed over {stages.handed_over_on?`${formatDate(stages.handed_over_on)} · ${formatPHP(stages.handed_over_amount??replenishment.total)} (recorded ${stages.paid_at?formatDateTime(stages.paid_at):''})`:stages.paid_at?formatDateTime(stages.paid_at):'Not recorded'}</div>
         <ReplenishmentPrint
           requestNo={replenishment.request_no}
           fundName={fundName}
           createdAt={replenishment.created_at}
           status={status}
           total={String(replenishment.total)}
-          vouchers={vouchers.map((voucher) => ({
-            pcv_number: voucher.pcv_number,
-            voucher_date: voucher.voucher_date,
-            payee: voucher.payee,
-            category_name: voucher.category_name,
-            amount: voucher.amount,
-            advance_amount: voucher.advance_amount,
-          }))}
-          categoryTotals={categoryTotals.map((category) => ({
-            name: category.name,
-            amount: category.amount,
-          }))}
+          vouchers={vouchers}
+          categoryTotals={categoryTotals}
           requestedByName={requestedByName}
           reviewedByName={reviewedByName}
           reviewedAt={replenishment.reviewed_at}
           reviewNote={replenishment.review_note}
+          approvedByName={stages.approver_id ? (profileNames.get(stages.approver_id) ?? "—") : null}
+          approvedAt={stages.approver_approved_at}
+          handover={
+            stages.handed_over_on
+              ? `${formatDate(stages.handed_over_on)} · ${formatPHP(stages.handed_over_amount ?? replenishment.total)}`
+              : stages.paid_at
+                ? formatDateTime(stages.paid_at)
+                : "Not recorded"
+          }
           scope={[scope.covers, scope.total, ...(scope.later ? [scope.later] : []), scope.note]}
         />
       </div>
     </>
-  );
-}
-
-function ReceiptThumb({ voucher }: { voucher: ReplenishmentVoucherRow }) {
-  if (voucher.liquidation_id) return <Link className="tap-link text-sm underline" href={`/liquidations/${voucher.liquidation_id}`}>Liquidation and receipts</Link>;
-  if (!voucher.receipt_url) {
-    return (
-      <span
-        className="text-xs text-muted-foreground"
-        title={voucher.no_receipt_reason ?? undefined}
-      >
-        No receipt
-      </span>
-    );
-  }
-
-  return (
-    <Link
-      href={`/vouchers/${voucher.id}`}
-      className="inline-block"
-      aria-label={`View receipt for ${voucher.pcv_number}`}
-    >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={voucher.receipt_url}
-        alt={`Receipt for ${voucher.pcv_number}`}
-        className="h-10 w-10 rounded border object-cover"
-        loading="lazy"
-      />
-    </Link>
   );
 }
 
@@ -642,30 +533,4 @@ function Detail({ label, value }: { label: string; value: string }) {
       <dd className="font-medium">{value}</dd>
     </div>
   );
-}
-
-function buildCategoryTotals(vouchers: ReplenishmentVoucherRow[]) {
-  const totals = new Map<string, { count: number; centavos: number }>();
-  for (const voucher of vouchers) {
-    // A voucher counts once per category it touches; each line adds its own amount.
-    const touched = new Set<string>();
-    for (const line of voucher.lines) {
-      const current = totals.get(line.category_name) ?? { count: 0, centavos: 0 };
-      if (!touched.has(line.category_name)) {
-        current.count += 1;
-        touched.add(line.category_name);
-      }
-      current.centavos += Math.round(Number(line.amount) * 100);
-      totals.set(line.category_name, current);
-    }
-  }
-
-  return [...totals.entries()]
-    .map(([name, total]) => ({
-      name,
-      count: total.count,
-      amount: String(total.centavos / 100),
-      centavos: total.centavos,
-    }))
-    .sort((a, b) => b.centavos - a.centavos);
 }

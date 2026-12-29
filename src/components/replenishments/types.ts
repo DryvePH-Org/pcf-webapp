@@ -1,3 +1,4 @@
+import type { VoucherLine } from "@/lib/replenishment-lines";
 import type { ReplenishmentStatus } from "@/lib/replenishment-status";
 
 export type ReplenishmentListRow = {
@@ -27,9 +28,7 @@ export type ReplenishmentVoucherRow = {
   payee: string;
   particulars: string;
   amount: string;
-  category_id: string;
-  category_name: string;
-  lines: { amount: string; category_name: string }[];
+  lines: VoucherLine[];
   receipt_url: string | null;
   no_receipt_reason: string | null;
 };

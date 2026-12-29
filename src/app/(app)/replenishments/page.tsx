@@ -112,6 +112,7 @@ export default async function ReplenishmentsPage({ searchParams }: { searchParam
     {
       key: "fund",
       header: "Fund",
+      className: "min-w-36 whitespace-normal",
       cell: (replenishment) => replenishment.fund_name,
     },
     {
@@ -122,8 +123,9 @@ export default async function ReplenishmentsPage({ searchParams }: { searchParam
     {
       key: "vouchers",
       header: "Vouchers",
-      headerClassName: "text-right",
-      className: "text-right tabular-nums",
+      // on a small laptop the fund name and the View button need this space; the request itself has the rest
+      headerClassName: "text-right max-xl:hidden",
+      className: "text-right tabular-nums max-xl:hidden",
       cell: (replenishment) => replenishment.voucher_count,
     },
     {
@@ -143,6 +145,8 @@ export default async function ReplenishmentsPage({ searchParams }: { searchParam
     {
       key: "requested_by",
       header: "Requested by",
+      headerClassName: "max-xl:hidden",
+      className: "min-w-28 whitespace-normal max-xl:hidden",
       cell: (replenishment) => replenishment.requested_by_name,
     },
     {
@@ -173,9 +177,6 @@ export default async function ReplenishmentsPage({ searchParams }: { searchParam
         }
       />
 
-      <ReplenishmentEligibilityPanel page={queue} />
-      <p className="text-sm text-muted-foreground">{replenishmentsResult.count ?? 0} replenishments · Page {page}</p>
-      <div className="flex justify-between text-sm">{page > 1 ? <Link className="tap-link underline" href={`?page=${page - 1}`}>Previous requests</Link> : <span />}{page * 20 < (replenishmentsResult.count ?? 0) ? <Link className="tap-link underline" href={`?page=${page + 1}`}>More requests</Link> : null}</div>
       <ResponsiveList
         rows={rows}
         columns={columns}
@@ -191,7 +192,7 @@ export default async function ReplenishmentsPage({ searchParams }: { searchParam
                   >
                     {replenishment.request_no}
                   </Link>
-                  <p className="truncate text-sm text-muted-foreground">
+                  <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
                     {replenishment.fund_name}
                   </p>
                 </div>
@@ -221,6 +222,15 @@ export default async function ReplenishmentsPage({ searchParams }: { searchParam
           />
         }
       />
+      <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+        <p className="text-muted-foreground">{replenishmentsResult.count ?? 0} replenishments · Page {page}</p>
+        <div className="flex gap-4">
+          {page > 1 ? <Link className="tap-link underline" href={`?page=${page - 1}`}>Previous requests</Link> : null}
+          {page * 20 < (replenishmentsResult.count ?? 0) ? <Link className="tap-link underline" href={`?page=${page + 1}`}>More requests</Link> : null}
+        </div>
+      </div>
+
+      <ReplenishmentEligibilityPanel page={queue} />
     </div>
   );
 }
