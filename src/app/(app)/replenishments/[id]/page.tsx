@@ -226,8 +226,8 @@ export default async function ReplenishmentDetailPage({
     : "draft";
 
   const now = new Date();
-  const viewer = { id: user.id, role: user.role };
-  const turn = replenishmentTurn({ status, requestedBy: replenishment.requested_by, reviewedBy: replenishment.reviewed_by, approverId: stages.approver_id }, viewer);
+  const viewer = { id: user.id, role: user.role, approvesFunds: user.approvesFunds };
+  const turn = replenishmentTurn({ status, fundId: replenishment.fund_id, requestedBy: replenishment.requested_by, reviewedBy: replenishment.reviewed_by, approverId: stages.approver_id }, viewer);
   const left = status === "accounting_approved" ? hoursUntil(stages.approver_due_at, now) : null;
   const say = sayNow({ status, turn, w: w.now, amount: formatPHPBig(replenishment.total), fund: fundName, preparer: requestedByName, blocked: !turn.approve && (user.role === "admin" || user.role === "approver"), note: replenishment.review_note, marker: stages.marker_number });
   // the biggest categories, and the rest together

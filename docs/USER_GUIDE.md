@@ -77,7 +77,7 @@ the advance, the extra is a reimbursement. If the spending is at or above the
 approval limit, or above the fund's per-transaction limit, an approver approves
 the extra payment first. Any approver of the fund or an administrator can do it,
 even if they approved the liquidation. Only the employee being paid cannot approve
-their own reimbursement. Then the custodian records it as paid.
+their own reimbursement (except a custodian who is also the fund's approver, see below). Then the custodian records it as paid.
 
 ## What an approver can approve
 
@@ -88,6 +88,24 @@ unused advance, and replenishments. An approver cannot act in funds they are not
 assigned to. A fund with no assigned approver can be handled by any approver, so
 nothing gets stuck. Administrators can act in every fund. Custodians keep their
 own duties.
+
+## A custodian who is also the approver
+
+Some custodians are part of management. An administrator can make such a person the approver of a fund they hold:
+**Fund assignments → the fund → Custodian and approver → Choose**. It is for that person in that fund only.
+
+In that fund they approve, in the pages they already use:
+
+- requests of any amount, in one tap, their own included;
+- vouchers and extra reimbursements that need an approver, their own included;
+- the replenishment they prepared, **after Accounting reviewed it**. The button is on the replenishment, and on Telegram
+  if they linked it.
+
+What stays the same: Accounting reviews every replenishment first and records the cash handover, and going below zero
+still needs an administrator. A person in Accounting cannot be given this. Every approval of their own item is in the
+audit log ("Approved their own"). It ends when an administrator turns it off or when the person is taken off the fund.
+An approver who is also assigned to the fund can still act; remove them under **Assigned approver** if only the
+custodian should.
 
 ## Your charts on the dashboard (requester, custodian, approver)
 

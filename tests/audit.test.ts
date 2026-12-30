@@ -27,6 +27,17 @@ describe("what was done", () => {
     expect(auditDid(row({ action: "status_change", old_data: { status: "draft" }, new_data: { status: "released" } }), w)).toBe("released the cash");
     expect(auditDid(row({ entity_type: "liquidations", action: "status_change", new_data: { status: "flagged" } }), w)).toBe("flagged a liquidation for correction");
   });
+  it("says what a custodian who is also the approver did with their own", () => {
+    const self = (entity_type: string, step: string) => auditDid(row({ entity_type, action: "self_approval", new_data: { step } }), w);
+    expect(self("replenishments", "replenishment_approved")).toBe("decided on a replenishment they prepared");
+    expect(self("vouchers", "voucher_approved")).toBe("approved a voucher they prepared");
+    expect(self("budget_requests", "approver_step")).toBe("took the custodian's and the approver's step on a request");
+    expect(self("vouchers", "cash_released")).toBe("released their own cash");
+    expect(self("liquidations", "reimbursement_approved")).toBe("approved their own extra reimbursement");
+    const turned = (before: string | null, after: string | null) => auditDid(row({ entity_type: "funds", old_data: { custodian_approver: before }, new_data: { custodian_approver: after } }), w);
+    expect(turned(null, "Chris")).toBe("made a custodian the approver too");
+    expect(turned("Chris", null)).toBe("ended a custodian being the approver too");
+  });
   it("knows who was added to a fund and who was taken away", () => {
     expect(auditDoing(row({ entity_type: "funds", new_data: { fund_id: FUND, custodian_id: PERSON } }))).toBe("funds.custodian_added");
     expect(auditDoing(row({ entity_type: "funds", old_data: { fund_id: FUND, approver_id: PERSON } }))).toBe("funds.approver_removed");

@@ -61,7 +61,7 @@ export async function reviewBudgetRequest(input: z.input<typeof reviewBudgetRequ
 export async function approveRequestAsApprover(input: z.input<typeof reviewBudgetRequestSchema>): Promise<ActionResult> {
   const user = await getCurrentUser();
   const m = (await getMessages()).requests.errors;
-  if (!user || !["approver", "admin"].includes(user.role)) return { ok: false, error: m.onlyApprover };
+  if (!user || !(["approver", "admin"].includes(user.role) || (user.role === "custodian" && user.approvesFunds.length > 0))) return { ok: false, error: m.onlyApprover };
   const parsed = reviewBudgetRequestSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? m.checkReview };
   const db = (await createClient()) as unknown as SupabaseClient<WorkflowDatabase>;

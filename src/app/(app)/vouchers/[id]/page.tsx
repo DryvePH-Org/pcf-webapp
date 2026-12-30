@@ -176,7 +176,7 @@ export default async function VoucherDetailPage({
                 flow_version: (voucher as typeof voucher & {flow_version?:number}).flow_version,
                 replenishment_id: voucher.replenishment_id,
               }}
-              viewer={{ id: user.id, role: user.role }}
+              viewer={{ id: user.id, role: user.role, approvesFunds: user.approvesFunds }}
               solid={Boolean(row?.mine)}
             />
             {story ? <NextAct story={story} here="voucher" lastMode={user.liquidationMode ?? null} w={w} keepGoing={msgs.home.keepGoing} /> : null}

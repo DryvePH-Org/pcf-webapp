@@ -69,7 +69,7 @@ export default async function ReplenishmentsPage({ searchParams }: { searchParam
       requested_by_name: (row.requested_by && names.get(row.requested_by)) || "—", created_at: row.created_at,
     };
     const left = status === "accounting_approved" ? hoursUntil(row.approver_due_at, now) : null;
-    const { mine } = replenishmentTurn({ status, requestedBy: row.requested_by, reviewedBy: row.reviewed_by, approverId: row.approver_id }, user);
+    const { mine } = replenishmentTurn({ status, fundId: row.fund_id, requestedBy: row.requested_by, reviewedBy: row.reviewed_by, approverId: row.approver_id }, user);
     return { ...view, left, mine };
   };
   type Item = ReturnType<typeof read>;

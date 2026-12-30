@@ -199,7 +199,7 @@ async function loadStats(): Promise<Map<string, DigestStats>> {
 const ROLES: Role[] = ["approver", "custodian", "accounting", "admin", "requester"];
 
 type Personal = {
-  fund: Map<string, { custodians: string[]; approvers: string[]; selfApproval: boolean }>;
+  fund: Map<string, { custodians: string[]; approvers: string[]; managing?: string[]; selfApproval: boolean }>;
   requests: { fund_id: string; requester_id: string }[];
   liquidations: { fund_id: string; owner_id: string; status: string }[];
   due: { owner_id: string; pcv_number: string; overdue: boolean; due_at: string }[];
@@ -209,15 +209,18 @@ async function loadPersonal(): Promise<Personal> {
   const admin = createAdminClient() as unknown as SupabaseClient<WorkflowDatabase>;
   const [funds, custodians, approvers, requests, liquidations, due] = await Promise.all([
     admin.from("funds").select("id, custodian_self_approval"),
-    admin.from("fund_custodians").select("fund_id, custodian_id"),
+    admin.from("fund_custodians").select("fund_id, custodian_id, is_approver"),
     admin.from("fund_approvers").select("fund_id, approver_id"),
     admin.from("budget_requests").select("fund_id, requester_id").eq("status", "submitted"),
     admin.from("liquidations").select("fund_id, owner_id, status").in("status", ["submitted", "flagged"]),
     admin.from("outstanding_liquidations_v").select("owner_id, pcv_number, overdue, due_at"),
   ]);
   const fund: Personal["fund"] = new Map();
-  for (const row of funds.data ?? []) fund.set(row.id, { custodians: [], approvers: [], selfApproval: Boolean(row.custodian_self_approval) });
-  for (const row of custodians.data ?? []) fund.get(row.fund_id)?.custodians.push(row.custodian_id);
+  for (const row of funds.data ?? []) fund.set(row.id, { custodians: [], approvers: [], managing: [], selfApproval: Boolean(row.custodian_self_approval) });
+  for (const row of custodians.data ?? []) {
+    fund.get(row.fund_id)?.custodians.push(row.custodian_id);
+    if (row.is_approver) fund.get(row.fund_id)?.managing?.push(row.custodian_id);
+  }
   for (const row of approvers.data ?? []) fund.get(row.fund_id)?.approvers.push(row.approver_id);
   return {
     fund,
@@ -233,7 +236,7 @@ export function personalItems(userId: string, role: Role, data: Personal): Item[
   const mine = (fundId: string, ownerId: string) => {
     const info = data.fund.get(fundId);
     if (!info) return false;
-    const reviewers = decideReviewers({ ownerId, custodianIds: info.custodians, approverIds: info.approvers, selfApproval: info.selfApproval });
+    const reviewers = decideReviewers({ ownerId, custodianIds: info.custodians, approverIds: info.approvers, selfApproval: info.selfApproval, managingIds: info.managing });
     return reviewers.ids.includes(userId) || (reviewers.fallbackToAdmin && role === "admin");
   };
   const requests = data.requests.filter((row) => mine(row.fund_id, row.requester_id)).length;

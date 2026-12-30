@@ -82,6 +82,8 @@ export type Rights = {
   toApprover: ReadonlySet<string>;
   /** the funds this approver works in */
   acts: ReadonlySet<string>;
+  /** the funds where this custodian is the approver too */
+  alsoApprover: ReadonlySet<string>;
   /** the funds where this custodian may decide on their own advance */
   self: ReadonlySet<string>;
   /** each fund's limits */
@@ -106,8 +108,10 @@ function decision(viewer: Viewer, rights: Rights, fund: string, owner: string | 
   if (viewer.role === "approver") return { holder, mine: holder === "approver" && !own && rights.acts.has(fund) };
   return { holder, mine: false };
 }
+// A custodian who is also the fund's approver decides on their own too.
+const approvesToo = (viewer: Viewer, rights: Rights, fund: string) => viewer.role === "custodian" && rights.alsoApprover.has(fund);
 const approverTurn = (viewer: Viewer, rights: Rights, fund: string, not: (string | null)[]) =>
-  !not.includes(viewer.id) && (viewer.role === "admin" || (viewer.role === "approver" && rights.acts.has(fund)));
+  approvesToo(viewer, rights, fund) || (!not.includes(viewer.id) && (viewer.role === "admin" || (viewer.role === "approver" && rights.acts.has(fund))));
 
 export function requestAdvance(row: RequestRow, viewer: Viewer, rights: Rights): Advance {
   const amount = Number(row.amount);
@@ -149,7 +153,7 @@ export function voucherAdvance(row: VoucherRow, viewer: Viewer, rights: Rights, 
   if (row.status === "closed") return { ...base, where: "past", state: "refilled", ...nobody, since: row.updated_at };
   if (!row.released_at) {
     if (row.status === "submitted")
-      return { ...base, where: "ready", state: "voucher_approval", holder: "approver", mine: row.prepared_by !== viewer.id && (viewer.role === "admin" || viewer.role === "approver"), since: row.submitted_at ?? row.updated_at };
+      return { ...base, where: "ready", state: "voucher_approval", holder: "approver", mine: approvesToo(viewer, rights, row.fund_id) || (row.prepared_by !== viewer.id && (viewer.role === "admin" || viewer.role === "approver")), since: row.submitted_at ?? row.updated_at };
     // only the person who prepared a voucher (or an administrator) can release it
     return { ...base, where: "ready", state: "ready", holder: decide.holder, mine: row.prepared_by === viewer.id || viewer.role === "admin", since: row.updated_at };
   }
@@ -173,7 +177,7 @@ export function voucherAdvance(row: VoucherRow, viewer: Viewer, rights: Rights, 
     // paying more than was given needs the approver first when the whole cost is large
     const limits = rights.limits.get(row.fund_id);
     const needsApprover = limits !== undefined && ((spent ?? 0) >= limits.approval || (spent ?? 0) > limits.release) && !liquidation.reimbursement_approved_by;
-    if (needsApprover) return { ...base, where: "settle", state: "pay_approval", holder: "approver", mine: (ownerId !== viewer.id && (viewer.role === "admin" || viewer.role === "approver")) || flagTurn, since };
+    if (needsApprover) return { ...base, where: "settle", state: "pay_approval", holder: "approver", mine: approvesToo(viewer, rights, row.fund_id) || (ownerId !== viewer.id && (viewer.role === "admin" || viewer.role === "approver")) || flagTurn, since };
     return { ...base, where: "settle", state: "pay", ...decide, mine: decide.mine || flagTurn, since };
   }
   // everything is in and settled, but a flagged voucher cannot be refilled until somebody looks at it again

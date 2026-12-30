@@ -405,16 +405,19 @@ export type Database = {
           assigned_at: string
           custodian_id: string
           fund_id: string
+          is_approver: boolean
         }
         Insert: {
           assigned_at?: string
           custodian_id: string
           fund_id: string
+          is_approver?: boolean
         }
         Update: {
           assigned_at?: string
           custodian_id?: string
           fund_id?: string
+          is_approver?: boolean
         }
         Relationships: [
           {

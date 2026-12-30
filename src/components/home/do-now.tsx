@@ -4,10 +4,13 @@ import { GlanceCard, LinkRows, Nothing, type GlanceWidth } from "@/components/sh
 import type { Messages } from "@/i18n";
 import type { HomeWork } from "@/lib/home-work";
 import { formatPHPBig } from "@/lib/money";
+import { canAccessRoute, type Role } from "@/lib/permissions";
 
 type Row = { key: string; count: number | null; href: string; note?: string; late?: boolean; /** shown only when something waits */ rare?: boolean; /** looking at it can wait: not counted as work */ quiet?: boolean };
 
-export function workRows(work: HomeWork, h: Messages["home"]): Row[] {
+export function workRows(work: HomeWork, h: Messages["home"], role: Role): Row[] {
+  // a custodian who is also a fund's approver decides on the pages they already use
+  const approvals = (own: string) => (canAccessRoute(role, "/approvals") ? "/approvals" : own);
   const settle = work.settlements;
   const cash = !settle?.count
     ? undefined
@@ -19,10 +22,10 @@ export function workRows(work: HomeWork, h: Messages["home"]): Row[] {
   const rows: Row[] = [
     { key: "replenishmentsToCheck", count: work.replenishmentsToCheck, href: "/replenishments" },
     { key: "cashToHandOver", count: work.cashToHandOver, href: "/replenishments" },
-    { key: "largeRequests", count: work.largeRequests, href: "/approvals" },
-    { key: "vouchersToApprove", count: work.vouchersToApprove, href: "/approvals", rare: true },
-    { key: "extraToApprove", count: work.extraToApprove, href: "/approvals", rare: true },
-    { key: "replenishmentsToApprove", count: work.replenishmentsToApprove, href: "/approvals" },
+    { key: "largeRequests", count: work.largeRequests, href: approvals("/advances?stage=asked") },
+    { key: "vouchersToApprove", count: work.vouchersToApprove, href: approvals("/advances?stage=ready"), rare: true },
+    { key: "extraToApprove", count: work.extraToApprove, href: approvals("/advances?stage=settle"), rare: true },
+    { key: "replenishmentsToApprove", count: work.replenishmentsToApprove, href: approvals("/replenishments?stage=accounting_approved") },
     { key: "requests", count: work.requests, href: "/advances?stage=asked" },
     { key: "toRelease", count: work.toRelease, href: "/advances?stage=ready" },
     { key: "receipts", count: work.receipts, href: "/advances?stage=check" },
@@ -35,8 +38,8 @@ export function workRows(work: HomeWork, h: Messages["home"]): Row[] {
 
 export const workTotal = (rows: Row[]) => rows.reduce((total, row) => total + (row.quiet ? 0 : (row.count ?? 0)), 0);
 
-export function DoNow({ work, h, width = "seven" }: { work: HomeWork; h: Messages["home"]; width?: GlanceWidth }) {
-  const rows = workRows(work, h);
+export function DoNow({ work, h, role, width = "seven" }: { work: HomeWork; h: Messages["home"]; role: Role; width?: GlanceWidth }) {
+  const rows = workRows(work, h, role);
   return (
     <GlanceCard icon={ClipboardCheck} title={h.doNow} hint={h.doNowHint} width={width} value={work.failed ? undefined : String(workTotal(rows))} unit={h.toDo}>
       {work.failed ? <p role="alert" className="rounded-2xl bg-late-soft px-4 py-3 text-sm font-medium text-late">{h.countError}</p> : null}

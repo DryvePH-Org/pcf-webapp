@@ -2,7 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { formatPHP } from "@/lib/money";
 import { LIQUIDATION_LABELS } from "@/lib/liquidation";
 import { notify, recipientsByRole } from "./deliver";
-import { audienceFor, fundPeople, reviewersFor } from "./routing";
+import { audienceFor, fundPeople, notAsked, reviewersFor } from "./routing";
 import { tellPerson } from "@/lib/telegram/notify";
 
 export type LiquidationEvent = "liquidation.submitted" | "liquidation.withdrawn" | "liquidation.filed_for_you" | "liquidation.reviewed" | "liquidation.settled" | "liquidation.reimbursement_approved";
@@ -82,8 +82,9 @@ export async function notifyLiquidation(id: string, event: LiquidationEvent, act
       await notify({
         event: "liquidation.needs_approver", entityType: "liquidations", entityId: id,
         recipients: await (async () => {
-          const audience = audienceFor("needs_approval", await fundPeople(l.fund_id));
-          return recipientsByRole(audience.roles, { include: audience.include, exclude: [actor, l.owner_id] });
+          const people = await fundPeople(l.fund_id);
+          const audience = audienceFor("needs_approval", people);
+          return recipientsByRole(audience.roles, { include: audience.include, exclude: notAsked(people, [actor, l.owner_id]) });
         })(),
         subject: `${l.pcv_number}: extra reimbursement needs approval`,
         content: () => ({ tone: "action", heading: `${l.pcv_number} needs an additional reimbursement approval`,

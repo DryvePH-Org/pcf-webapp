@@ -32,7 +32,7 @@ vi.mock("@/lib/supabase/server", () => ({
 
 const h = messagesFor("en").home;
 const words = messagesFor("en").dashboard;
-const load = (role: Role) => loadHomeWork({ id: "me", role });
+const load = (role: Role, approvesFunds: string[] = []) => loadHomeWork({ id: "me", role, approvesFunds });
 const row = (over: Partial<Advance>): Partial<Advance> => ({ mine: true, flagged: false, amount: 1000, spent: null, ...over });
 beforeEach(() => {
   answers.clear();
@@ -41,10 +41,19 @@ beforeEach(() => {
 
 describe("what waits, by role", () => {
   it("gives each role only its own steps", async () => {
-    const keys = async (role: Role) => workRows(await load(role), h).map((row) => row.key);
+    const keys = async (role: Role) => workRows(await load(role), h, role).map((row) => row.key);
     expect(await keys("custodian")).toEqual(["requests", "toRelease", "receipts", "settlements"]);
     expect(await keys("accounting")).toEqual(["replenishmentsToCheck", "cashToHandOver"]);
     expect(await keys("approver")).toEqual(["largeRequests", "replenishmentsToApprove", "releasesToSee"]);
+  });
+
+  it("gives a custodian who is also the fund's approver those steps too, on the pages they may open", async () => {
+    answers.set("replenishments:accounting_approved", { count: 1 });
+    advances.load.mockResolvedValue({ rows: [row({ where: "asked", state: "large" })] });
+    const rows = workRows(await load("custodian", ["mine"]), h, "custodian");
+    expect(rows.find((item) => item.key === "largeRequests")).toMatchObject({ count: 1, href: "/advances?stage=asked" });
+    expect(rows.find((item) => item.key === "replenishmentsToApprove")).toMatchObject({ count: 1, href: "/replenishments?stage=accounting_approved" });
+    expect(rows.some((item) => item.href === "/approvals")).toBe(false);
   });
 
   it("counts the steps of a replenishment apart: Accounting checks, the approver approves, Accounting hands over", async () => {
@@ -55,7 +64,7 @@ describe("what waits, by role", () => {
 
   it("shows an approver a daily step only when one waits for them", async () => {
     advances.load.mockResolvedValue({ rows: [row({ where: "check", state: "check" }), row({ where: "check", state: "check", mine: false }), row({ where: "settle", state: "pay_approval", spent: 6000 })] });
-    const rows = workRows(await load("approver"), h);
+    const rows = workRows(await load("approver"), h, "approver");
     expect(rows.find((item) => item.key === "receipts")?.count).toBe(1);
     expect(rows.find((item) => item.key === "extraToApprove")?.count).toBe(1);
     expect(rows.some((item) => item.key === "requests")).toBe(false);
@@ -69,21 +78,21 @@ describe("what waits, by role", () => {
     ] });
     const work = await load("custodian");
     expect(work.settlements).toEqual({ count: 2, takeBack: 260, payOut: 180 });
-    const html = renderToStaticMarkup(<DoNow work={work} h={h} />);
+    const html = renderToStaticMarkup(<DoNow work={work} h={h} role="custodian" />);
     expect(html).toContain("Cash return ₱260, reimburse ₱180");
   });
 
   it("does not count cash that is only there to be looked at as work", async () => {
     answers.set("vouchers:released", { count: 40 });
     advances.load.mockResolvedValue({ rows: [row({ where: "asked", state: "large" })] });
-    expect(workTotal(workRows(await load("approver"), h))).toBe(1);
+    expect(workTotal(workRows(await load("approver"), h, "approver"))).toBe(1);
   });
 
   it("shows a count that failed as unavailable, never as nothing waiting", async () => {
     advances.load.mockRejectedValue(new Error("unavailable"));
     const work = await load("custodian");
     expect(work.failed).toBe(true);
-    const html = renderToStaticMarkup(<DoNow work={work} h={h} />);
+    const html = renderToStaticMarkup(<DoNow work={work} h={h} role="custodian" />);
     expect(html).toContain("Some counts could not be loaded");
     expect(html).not.toContain("Review budget requests");
   });

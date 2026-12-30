@@ -3,7 +3,7 @@ import { formatPHP } from "@/lib/money";
 import { ROLE_LABELS, type Role } from "@/lib/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-import { audienceFor, fundPeople, type AudienceKind } from "./routing";
+import { audienceFor, fundPeople, notAsked, type AudienceKind } from "./routing";
 import {
   notify,
   recipientById,
@@ -17,6 +17,13 @@ type Row = { label: string; value: string };
 export async function recipientsFor(kind: AudienceKind, fundId: string, involved: (string | null | undefined)[], skip: string[]) {
   const audience = audienceFor(kind, await fundPeople(fundId), involved);
   return recipientsByRole(audience.roles, { include: audience.include, exclude: skip });
+}
+
+// Everyone who can take the approver's step now, for a request or replenishment these people asked for or reviewed.
+export async function approversToAsk(fundId: string, involved: (string | null | undefined)[]) {
+  const people = await fundPeople(fundId);
+  const audience = audienceFor("needs_approval", people);
+  return recipientsByRole(audience.roles, { include: audience.include, exclude: notAsked(people, involved) });
 }
 
 async function nameOf(userId: string | null | undefined) {
@@ -329,12 +336,25 @@ export async function notifyReplenishmentApproved(id: string, actorId: string) {
       tone: "info",
       heading: `${request.request_no} ${awaitingApprover ? "passed Accounting review" : "was approved"}`,
       paragraphs: [
-        awaitingApprover ? `${actor} completed Accounting review. An independent Approver must approve the request before cash handover.` : `${actor} approved this replenishment. Accounting can now hand cash to the custodian and confirm the fund replenishment.`,
+        awaitingApprover ? `${actor} completed Accounting review. The fund's approver must approve the request before cash handover.` : `${actor} approved this replenishment. Accounting can now hand cash to the custodian and confirm the fund replenishment.`,
       ],
       rows,
       cta: { label: "Open request", path: `/replenishments/${id}` },
     }),
   });
+  // A custodian who is also the approver of the fund approved what they prepared: always visible to the administrators.
+  if (!awaitingApprover && actorId === request.requested_by) {
+    await notify({
+      event: "audit.self_approval", entityType: "replenishments", entityId: id, email: false,
+      recipients: await recipientsByRole(["admin"], { exclude: [actorId] }),
+      subject: `${request.request_no}: approved by ${actor}, who prepared it`,
+      content: () => ({
+        tone: "info", heading: `${actor} approved the replenishment they prepared`,
+        paragraphs: [`${formatPHP(request.total)}, after Accounting's review. It is recorded in the audit log.`],
+        rows, cta: { label: "Open request", path: `/replenishments/${id}` },
+      }),
+    });
+  }
 }
 
 // The approver's 24 hours have passed (an hourly reminder), or 48 hours after Accounting (the administrators, once).
@@ -346,7 +366,7 @@ export async function notifyReplenishmentOverdue(id: string, who: "approver" | "
     entityId: id,
     recipients:
       who === "approver"
-        ? await recipientsFor("needs_approval", request.fund_id, [], exclude(request.requested_by))
+        ? await approversToAsk(request.fund_id, [request.requested_by])
         : await recipientsByRole(["admin"]),
     subject: `${late}: ${request.request_no} is waiting for the approver`,
     content: () => ({

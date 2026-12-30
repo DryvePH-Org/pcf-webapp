@@ -39,21 +39,28 @@ export function summaryText(funds: FundCounts[], heading: string): string | null
   return `📊 <b>${esc(heading)}</b>\n\n${blocks.join("\n\n")}`;
 }
 
-// The funds this person approves for: their assigned funds, every fund for an administrator, or every fund without
+// The funds this person approves for: their assigned funds (or the ones a custodian holds and approves too), every fund for an administrator, or every fund without
 // an assigned approver for an approver with no assignment.
-async function fundsOf(profileId: string): Promise<{ id: string; name: string }[]> {
+type ApprovedFund = { id: string; name: string; decisionsOnly?: boolean };
+async function fundsOf(profileId: string): Promise<ApprovedFund[]> {
   const { data: person } = await db().from("profiles").select("role, is_active").eq("id", profileId).maybeSingle();
-  if (!person?.is_active || !["approver", "admin"].includes(String(person.role))) return [];
+  if (!person?.is_active || !["approver", "admin", "custodian"].includes(String(person.role))) return [];
   const { data: funds } = await db().from("funds").select("id, name, is_active").order("name");
   const active = (funds ?? []).filter((fund) => fund.is_active !== false);
   if (person.role === "admin") return active;
+  const { data: held } = await db().from("fund_custodians").select("fund_id, custodian_id").eq("is_approver", true);
+  if (person.role === "custodian") {
+    const theirs = new Set((held ?? []).filter((row) => row.custodian_id === profileId).map((row) => row.fund_id));
+    // what they released themselves needs no second look from them
+    return active.filter((fund) => theirs.has(fund.id)).map((fund) => ({ ...fund, decisionsOnly: true }));
+  }
   const { data: assigned } = await db().from("fund_approvers").select("fund_id, approver_id");
   const mine = new Set((assigned ?? []).filter((row) => row.approver_id === profileId).map((row) => row.fund_id));
-  const withApprover = new Set((assigned ?? []).map((row) => row.fund_id));
+  const withApprover = new Set([...(assigned ?? []), ...(held ?? [])].map((row) => row.fund_id));
   return active.filter((fund) => mine.has(fund.id) || !withApprover.has(fund.id));
 }
 
-async function countsFor(funds: { id: string; name: string }[]): Promise<FundCounts[]> {
+async function countsFor(funds: ApprovedFund[]): Promise<FundCounts[]> {
   if (!funds.length) return [];
   const ids = funds.map((fund) => fund.id);
   const [requests, vouchers, replenishments] = await Promise.all([
@@ -72,7 +79,7 @@ async function countsFor(funds: { id: string; name: string }[]): Promise<FundCou
     return {
       fund: fund.name,
       largeRequests: (requests.data ?? []).filter((r) => r.fund_id === fund.id).length,
-      toReview: mine.filter((v) => v.status === "released" && liquidated.has(v.id)).length,
+      toReview: fund.decisionsOnly ? 0 : mine.filter((v) => v.status === "released" && liquidated.has(v.id)).length,
       cashOut: mine.filter((v) => v.status === "released" && !liquidated.has(v.id)).length,
       flagged: mine.filter((v) => v.status === "rejected").length,
       replenishments: (replenishments.data ?? []).filter((r) => r.fund_id === fund.id).length,
@@ -95,8 +102,11 @@ export async function sendDailyApproverSummary(now = new Date()) {
   if (!telegramConfigured() || manilaHour(now) < 8 || manilaHour(now) >= 21) return { sent: 0 };
   const claimed = await db().from("scheduled_runs").insert({ job: "approver-summary", run_on: manilaDay(now) }).select("job");
   if (claimed.error || !claimed.data?.length) return { sent: 0 };
-  const { data: people } = await db().from("profiles").select("id").in("role", ["approver", "admin"]).eq("is_active", true);
-  const ids = (people ?? []).map((person) => person.id);
+  const [{ data: people }, { data: held }] = await Promise.all([
+    db().from("profiles").select("id").in("role", ["approver", "admin"]).eq("is_active", true),
+    db().from("fund_custodians").select("custodian_id").eq("is_approver", true),
+  ]);
+  const ids = [...new Set([...(people ?? []).map((person) => person.id), ...(held ?? []).map((row) => row.custodian_id)])];
   if (!ids.length) return { sent: 0 };
   const { data: links } = await db().from("telegram_links").select("profile_id, chat_id").in("profile_id", ids);
   let sent = 0;

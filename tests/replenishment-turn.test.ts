@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { hoursUntil, replenishmentTurn, type TurnInput } from "@/lib/replenishment-turn";
 
-const row = (over: Partial<TurnInput> = {}): TurnInput => ({ status: "submitted", requestedBy: "cus", reviewedBy: null, approverId: null, ...over });
+const row = (over: Partial<TurnInput> = {}): TurnInput => ({ status: "submitted", fundId: "f1", requestedBy: "cus", reviewedBy: null, approverId: null, ...over });
 const custodian = { id: "cus", role: "custodian" as const };
 const accounting = { id: "acc", role: "accounting" as const };
 const approver = { id: "app", role: "approver" as const };
@@ -23,6 +23,16 @@ describe("whose turn a replenishment is", () => {
     expect(replenishmentTurn(reviewed, accounting)).toMatchObject({ mine: false, takeBack: true });
     expect(replenishmentTurn({ ...reviewed, reviewedBy: "adm" }, admin)).toMatchObject({ mine: false, approve: false });
     expect(replenishmentTurn({ ...reviewed, requestedBy: "app" }, approver).mine).toBe(false);
+  });
+
+  it("goes to the custodian who prepared it when they are also the approver of that fund", () => {
+    const reviewed = row({ status: "accounting_approved", reviewedBy: "acc" });
+    const both = { ...custodian, approvesFunds: ["f1"] };
+    expect(replenishmentTurn(reviewed, both)).toMatchObject({ mine: true, approve: true, review: false, handOver: false });
+    expect(replenishmentTurn(row(), both)).toMatchObject({ mine: false, approve: false, review: false });
+    expect(replenishmentTurn({ ...reviewed, fundId: "f2" }, both).approve).toBe(false);
+    expect(replenishmentTurn(reviewed, custodian).approve).toBe(false);
+    expect(replenishmentTurn({ ...reviewed, reviewedBy: "cus" }, both).approve).toBe(false);
   });
 
   it("goes back to Accounting for the cash handover only after an approver approved it", () => {

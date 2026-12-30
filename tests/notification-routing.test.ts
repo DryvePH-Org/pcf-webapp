@@ -24,7 +24,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 
 import { notify } from "@/lib/notifications/deliver";
 import { personalItems } from "@/lib/notifications/digest";
-import { decideReviewers } from "@/lib/notifications/routing";
+import { decideReviewers, notAsked } from "@/lib/notifications/routing";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -51,6 +51,14 @@ describe("who reviews a request or liquidation", () => {
   });
   it("needs nobody when the fund lets the custodian approve her own", () => {
     expect(decideReviewers({ ...base, ownerId: "c1", approverIds: ["a1"], selfApproval: true })).toEqual({ ids: [], selfApproved: true, fallbackToAdmin: false });
+  });
+  it("knows a custodian who is also the approver: nobody else for their own, them for another custodian's", () => {
+    expect(decideReviewers({ ...base, ownerId: "c1", managingIds: ["c1"] })).toEqual({ ids: [], selfApproved: true, fallbackToAdmin: false });
+    expect(decideReviewers({ ...base, ownerId: "c2", managingIds: ["c1"] })).toEqual({ ids: ["c1"], selfApproved: false, fallbackToAdmin: false });
+    expect(decideReviewers({ ...base, ownerId: "user", managingIds: ["c1"] }).ids).toEqual(["c1", "c2"]);
+  });
+  it("still asks that custodian to approve what they prepared, and leaves everyone else out of their own", () => {
+    expect(notAsked({ custodians: ["c1", "c2"], approvers: ["a1", "c1"], managing: ["c1"] }, ["c1", "a1", null])).toEqual(["a1"]);
   });
   it("falls back to admins when nobody is left", () => {
     expect(decideReviewers({ custodianIds: ["c1"], approverIds: [], selfApproval: false, ownerId: "c1" }).fallbackToAdmin).toBe(true);

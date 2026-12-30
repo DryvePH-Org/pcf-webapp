@@ -86,6 +86,7 @@ type WorkflowFunctions = {
       self_approval_allowed: { Args: { p_fund: string; p_user: string }; Returns: boolean };
       request_needs_fund_approver: { Args: { p_fund: string; p_requester: string }; Returns: boolean };
       is_fund_approver: { Args: { p_fund: string }; Returns: boolean };
+      set_custodian_approver: { Args: { p_fund_id: string; p_custodian_id: string; p_allowed: boolean }; Returns: undefined };
       set_fund_approvers: { Args: { p_fund_id: string; p_approver_ids: string[] }; Returns: undefined };
       list_fund_review_routes: {
         Args: Record<string, never>;

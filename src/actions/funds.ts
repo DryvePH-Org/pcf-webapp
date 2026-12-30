@@ -150,6 +150,29 @@ export async function assignFundApprovers(input: z.input<typeof assignApproversS
   return { ok: true };
 }
 
+// Which custodians of this fund are also its approver. Each change is checked and audited by the database.
+const custodianApproversSchema = z.object({ fundId: z.uuid(), custodianIds: z.array(z.uuid()).max(20) });
+export async function setCustodianApprovers(input: z.input<typeof custodianApproversSchema>): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user || user.role !== "admin") return actionError("Only administrators can change this setting.");
+  const parsed = custodianApproversSchema.safeParse(input);
+  if (!parsed.success) return validationError(parsed.error);
+  const { fundId, custodianIds } = parsed.data;
+  const db = (await createClient()) as unknown as SupabaseClient<WorkflowDatabase>;
+  const links = await db.from("fund_custodians").select("custodian_id, is_approver").eq("fund_id", fundId);
+  if (links.error) return actionError(safeDbMessage(links.error));
+  const held = links.data ?? [];
+  if (custodianIds.some((id) => !held.some((link) => link.custodian_id === id))) return actionError("This person is not a custodian of this fund.");
+  for (const link of held) {
+    const allowed = custodianIds.includes(link.custodian_id);
+    if (allowed === link.is_approver) continue;
+    const { error } = await db.rpc("set_custodian_approver", { p_fund_id: fundId, p_custodian_id: link.custodian_id, p_allowed: allowed });
+    if (error) return actionError(safeDbMessage(error));
+  }
+  for (const path of ["/funds", "/requests", "/advances", "/replenishments", "/dashboard"]) revalidatePath(path);
+  return { ok: true };
+}
+
 const assignFundSchema = z.object({ fundId: z.uuid(), custodianIds: z.array(z.uuid()).max(20) });
 export async function assignFundCustodians(input: z.input<typeof assignFundSchema>): Promise<ActionResult> {
   const user = await getCurrentUser();

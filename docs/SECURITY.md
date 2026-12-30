@@ -13,6 +13,9 @@ does not become a breach.
 - Roles (admin, custodian, approver, accounting, requester) are enforced in the database
   by Row Level Security and by functions that check the caller's role on every
   call, not only in the screens. Approvers cannot approve their own vouchers.
+- One exception, given by an administrator per person and per fund (phase 89): a custodian who is also the approver of
+  a fund they hold approves their own items there, the replenishment they prepared included. Accounting's review and
+  cash handover stay separate (a person in Accounting cannot be given it), and each such approval is audited.
 - Anonymous visitors can read nothing and call nothing (tested).
 - The service key never reaches the browser; it is used only on the server.
 

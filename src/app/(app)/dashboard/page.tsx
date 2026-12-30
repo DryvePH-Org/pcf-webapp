@@ -127,7 +127,7 @@ export default async function HomePage() {
           </HeroCard>
         ) : null}
 
-        {work ? <DoNow work={work} h={h} width={seesCash && funds.length === 0 ? "all" : "seven"} /> : null}
+        {work ? <DoNow work={work} h={h} role={role} width={seesCash && funds.length === 0 ? "all" : "seven"} /> : null}
 
         {isRequester && !holdsCash ? (
           <GlanceCard icon={Wallet} title={h.how} hint={ROLE_FLOW.requester.title[lang]} width="five">

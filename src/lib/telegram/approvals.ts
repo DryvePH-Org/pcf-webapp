@@ -8,6 +8,7 @@ import {
   notifyReplenishmentRejected,
   notifyVoucherApproved,
   notifyVoucherFlagged,
+  approversToAsk,
   recipientsFor,
 } from "@/lib/notifications/events";
 import { recipientsByRole } from "@/lib/notifications/deliver";
@@ -163,7 +164,7 @@ async function guarded(label: string, work: () => Promise<void>) {
 async function sendReplenishmentToApprovers(id: string, overdue: boolean) {
   const rep = await replenishmentCard(id);
   if (!rep || rep.status !== "accounting_approved") return;
-  const people = await recipientsFor("needs_approval", rep.fundId, [], present([rep.requestedBy, rep.reviewedBy]));
+  const people = await approversToAsk(rep.fundId, [rep.requestedBy, rep.reviewedBy]);
   await sendTo(present(people.map((person) => person.id)), replenishmentText(rep, new Date(), overdue), approvalButtons("replenishment", rep.id, appUrl()));
 }
 
@@ -178,7 +179,7 @@ export async function askApproversAboutRequest(requestId: string) {
     const { data: request } = await db().from("budget_requests").select("*").eq("id", requestId).maybeSingle();
     if (!request || request.status !== "awaiting_approver") return;
     const fund = await db().from("funds").select("per_txn_limit").eq("id", request.fund_id).maybeSingle();
-    const people = await recipientsFor("needs_approval", request.fund_id, [], present([request.requester_id, request.reviewed_by]));
+    const people = await approversToAsk(request.fund_id, [request.requester_id, request.reviewed_by]);
     const text = requestText({
       ref: shortRef(request.request_no),
       fund: request.fund_name,

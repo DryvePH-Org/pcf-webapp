@@ -81,7 +81,7 @@ const loadContext = cache(async (): Promise<Context> => {
       ...(user.role === "custodian" ? own.map(async (fund) => { if ((await db.rpc("self_approval_allowed", { p_fund: fund, p_user: user.id })).data === true) self.add(fund); }) : []),
     ]);
     return {
-      toApprover, acts, self,
+      toApprover, acts, self, alsoApprover: new Set(user.approvesFunds),
       limits: new Map((funds.data ?? []).map((fund) => [fund.id, { release: Number(fund.per_txn_limit), approval: Number(fund.approval_threshold) }])),
       fundNames: new Map((funds.data ?? []).map((fund) => [fund.id, fund.name])),
     };

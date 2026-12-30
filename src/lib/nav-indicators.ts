@@ -70,6 +70,11 @@ export const loadNavIndicators = cache(async (): Promise<NavIndicators> => {
     add("/replenishments", count(db.from("replenishments").select("id", head).in("status", stages)));
   }
 
+  if (user.approvesFunds.length) {
+    // a custodian who is also the approver of a fund: the ones Accounting passed there
+    add("/replenishments", count(db.from("replenishments").select("id", head).eq("status", "accounting_approved").in("fund_id", [...user.approvesFunds])));
+  }
+
   // Jobs the bot could not finish, and numbers in the sheet that do not agree with the app.
   add(
     "/sheet-queue",

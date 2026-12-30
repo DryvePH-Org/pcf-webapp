@@ -20,6 +20,8 @@ export type CurrentUser = {
   language: Lang | null;
   // Quick or Normal, the last liquidation form they picked
   liquidationMode: "quick" | "normal" | null;
+  // the funds they hold as a custodian and approve too
+  approvesFunds: readonly string[];
 };
 
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
@@ -35,7 +37,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("id, full_name, role, is_active, pet, also_custodian, acting_as_custodian, language, liquidation_mode")
+    .select("id, full_name, role, is_active, pet, also_custodian, acting_as_custodian, language, liquidation_mode, fund_custodians(fund_id, is_approver)")
     .eq("id", userId)
     .single();
 
@@ -52,6 +54,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     pet: readPet(profile.pet),
     language: readLang(profile.language),
     liquidationMode: profile.liquidation_mode === "quick" || profile.liquidation_mode === "normal" ? profile.liquidation_mode : null,
+    approvesFunds: profile.role === "custodian" ? profile.fund_custodians.filter((link) => link.is_approver).map((link) => link.fund_id) : [],
   };
 });
 

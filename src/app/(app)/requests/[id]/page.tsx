@@ -19,7 +19,7 @@ import { shortRef } from "@/lib/refs";
 import { formatPHP, formatPHPBig } from "@/lib/money";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { WorkflowDatabase } from "@/lib/workflow";
-import { canAccessRoute, canPerform } from "@/lib/permissions";
+import { approvesOwnFund, canAccessRoute, canPerform } from "@/lib/permissions";
 import { requestStatusLabel } from "@/lib/request-status";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ask } from "@/lib/together";
@@ -82,9 +82,11 @@ export default async function RequestDetailPage({ params }: { params: Promise<{ 
   const gated = Boolean(gatedResult.data);
   // A request that reaches the fund's approval limit waits for an independent approver after the custodian.
   const isFundApprover = user.role === "approver" ? Boolean((await actsAsked)?.data) : false;
+  // A custodian who is also the fund's approver: their approval is final, whatever the amount and whoever asked.
+  const ownApprover = approvesOwnFund(user, request.fund_id);
   const canApproverReview = request.status === "awaiting_approver"
-    && (user.role === "admin" || (user.role === "approver" && isFundApprover))
-    && ![request.requester_id, request.reviewed_by].includes(user.id);
+    && (ownApprover || ((user.role === "admin" || (user.role === "approver" && isFundApprover))
+      && ![request.requester_id, request.reviewed_by].includes(user.id)));
   // Where the fund allows it, a custodian approves her own request (and every step is audited).
   const selfApproval = Boolean(selfResult.data);
   const approverNames = (routesResult.data ?? []).find(route => route.fund_id === request.fund_id)?.approver_names ?? [];
@@ -101,7 +103,7 @@ export default async function RequestDetailPage({ params }: { params: Promise<{ 
   const fundLimits = canManage && request.status === "submitted" ? (await limitsAsked)?.data : [];
   const editableFunds = (fundLimits ?? [])
     .filter(f => f.is_active || f.id === request.fund_id)
-    .map(f => ({ id: f.id, name: f.name, perTxnLimit: Number(f.per_txn_limit) }));
+    .map(f => ({ id: f.id, name: f.name, perTxnLimit: approvesOwnFund(user, f.id) ? null : Number(f.per_txn_limit) }));
   const voucher = vouchers[0];
   const isOwner = request.requester_id === user.id;
 

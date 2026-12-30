@@ -27,9 +27,11 @@ export type HomeWork = {
 
 const head = { count: "exact", head: true } as const;
 
-export async function loadHomeWork(user: { id: string; role: Role }): Promise<HomeWork> {
+export async function loadHomeWork(user: { id: string; role: Role; approvesFunds: readonly string[] }): Promise<HomeWork> {
   const db = (await createClient()) as unknown as SupabaseClient<WorkflowDatabase>;
-  const { id, role } = user;
+  const { id, role, approvesFunds } = user;
+  // a custodian who is also the approver of a fund they hold
+  const ownApprover = role === "custodian" && approvesFunds.length > 0;
   const canApprove = canPerform(role, "voucher.approve");
   const canAccounting = canPerform(role, "replenishment.review");
   let failed = false;
@@ -47,12 +49,15 @@ export async function loadHomeWork(user: { id: string; role: Role }): Promise<Ho
     advances,
     count(canApprove, () => db.from("vouchers").select("id", head).eq("status", "released").neq("prepared_by", id)),
     count(canAccounting, () => db.from("replenishments").select("id", head).eq("status", "submitted")),
-    count(canApprove, () => db.from("replenishments").select("id", head).eq("status", "accounting_approved")),
+    count(canApprove || ownApprover, () => {
+      const waiting = db.from("replenishments").select("id", head).eq("status", "accounting_approved");
+      return ownApprover ? waiting.in("fund_id", [...approvesFunds]) : waiting;
+    }),
     count(canAccounting, () => db.from("replenishments").select("id", head).eq("status", "approved")),
   ]);
   // the custodian's daily steps; an approver sees one only when it needs them
   const daily = (value: number | undefined) => (value === undefined || (role === "approver" && value === 0) ? null : value);
-  const approver = role === "approver" || role === "admin";
+  const approver = role === "approver" || role === "admin" || ownApprover;
   return {
     requests: daily(work?.requests),
     largeRequests: approver ? (work?.largeRequests ?? null) : null,

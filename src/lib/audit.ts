@@ -57,7 +57,12 @@ export function auditDoing(row: AuditRow): string {
   const type = row.entity_type;
   const old = toRecord(row.old_data);
   const next = toRecord(row.new_data);
-  if (action === "self_approval") return `${type}.self`;
+  if (action === "self_approval") {
+    if (next.step === "voucher_approved") return "vouchers.self_approved";
+    if (next.step === "approver_step") return "budget_requests.self_step";
+    if (next.step === "reimbursement_approved") return "liquidations.self_extra";
+    return `${type}.self`;
+  }
   if (action === "user_removed") return "profiles.delete";
   if (type === "funds" && action === "update") {
     // a custodian or an approver was added (only "after") or taken away (only "before")
@@ -65,6 +70,7 @@ export function auditDoing(row: AuditRow): string {
       if (`${person}_id` in next && !row.old_data) return `funds.${person}_added`;
       if (`${person}_id` in old && !row.new_data) return `funds.${person}_removed`;
     }
+    if ("custodian_approver" in next) return next.custodian_approver ? "funds.both_on" : "funds.both_off";
     if (!same(old.custodian_self_approval, next.custodian_self_approval)) return next.custodian_self_approval ? "funds.self_on" : "funds.self_off";
   }
   if (type === "profiles" && action === "update") {

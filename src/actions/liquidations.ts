@@ -121,7 +121,7 @@ export async function approveLiquidationWithoutSheet(id: string): Promise<Action
 }
 export async function approveLiquidationReimbursement(id: string): Promise<ActionResult> {
   const user = await getCurrentUser();
-  if (!user || !["approver", "admin"].includes(user.role)) return { ok: false, error: "Only an approver or an administrator can approve this reimbursement." };
+  if (!user || !(["approver", "admin"].includes(user.role) || (user.role === "custodian" && user.approvesFunds.length > 0))) return { ok: false, error: "Only an approver or an administrator can approve this reimbursement." };
   if (!z.uuid().safeParse(id).success) return { ok: false, error: "Liquidation not found." };
   const db = await createClient();
   const { error } = await db.rpc("approve_liquidation_reimbursement", { p_id: id });

@@ -39,8 +39,8 @@ export default async function FundAssignmentsPage() {
   const wf = db as unknown as SupabaseClient<WorkflowDatabase>;
   const [funds, custodians, links, approvers, approverLinks, flags] = await Promise.all([
     db.from("funds").select("id,name,amount,per_txn_limit,is_active").order("name"),
-    db.from("profiles").select("id,full_name").or("role.eq.custodian,also_custodian.is.true").eq("is_active", true).order("full_name"),
-    db.from("fund_custodians").select("fund_id,custodian_id"),
+    db.from("profiles").select("id,full_name,role").or("role.eq.custodian,also_custodian.is.true").eq("is_active", true).order("full_name"),
+    db.from("fund_custodians").select("fund_id,custodian_id,is_approver"),
     db.from("profiles").select("id,full_name").eq("role", "approver").eq("is_active", true).order("full_name"),
     wf.from("fund_approvers").select("fund_id,approver_id"),
     wf.rpc("fund_self_approval_flags"),
@@ -59,6 +59,7 @@ export default async function FundAssignmentsPage() {
       holders,
       // someone whose account was turned off cannot run it
       missing: fund.is_active && !holders.some((id) => custodianNames.has(id)),
+      both: (links.data ?? []).filter((link) => link.fund_id === fund.id && link.is_approver).map((link) => link.custodian_id),
       reviewers: (approverLinks.data ?? []).filter((link) => link.fund_id === fund.id).map((link) => link.approver_id),
     };
   });
@@ -112,9 +113,16 @@ export default async function FundAssignmentsPage() {
                 <Part title={w.approver} button={admin ? <FundAssignments kind="approver" fundId={fund.id} name={fund.name} selected={fund.reviewers} custodians={approvers.data ?? []} /> : null}>
                   {fund.reviewers.length ? <Names names={fund.reviewers.map((id) => approverNames.get(id) ?? w.inactiveApprover)} /> : <Say>{w.noApprover}</Say>}
                 </Part>
-                <Part title={w.own} button={admin ? <FundSelfApproval fundId={fund.id} name={fund.name} allowed={selfAllowed.has(fund.id)} /> : null}>
-                  <Say>{selfAllowed.has(fund.id) ? w.ownOn : w.ownOff}</Say>
+                {/* a person in Accounting reviews the replenishments, so they cannot be the approver too */}
+                <Part title={w.both} button={admin && fund.is_active ? <FundAssignments kind="both" fundId={fund.id} name={fund.name} selected={fund.both} custodians={people.filter((person) => person.role === "custodian" && fund.holders.includes(person.id))} /> : null}>
+                  {fund.both.length ? <><Names names={fund.both.map((id) => custodianNames.get(id) ?? w.inactiveCustodian)} /><Say>{w.bothOn}</Say></> : <Say>{w.bothOff}</Say>}
                 </Part>
+                {/* when every custodian is the approver too, there is nobody left this setting is about */}
+                {fund.holders.length && fund.holders.every((id) => fund.both.includes(id)) ? null : (
+                  <Part title={w.own} button={admin ? <FundSelfApproval fundId={fund.id} name={fund.name} allowed={selfAllowed.has(fund.id)} /> : null}>
+                    <Say>{selfAllowed.has(fund.id) ? w.ownOn : w.ownOff}</Say>
+                  </Part>
+                )}
               </Lines>
             </GlanceCard>
           ))}

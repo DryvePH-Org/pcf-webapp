@@ -6,7 +6,7 @@ import { formatPHP } from "@/lib/money";
 import { shortRef } from "@/lib/refs";
 import { requestStatusLabel } from "@/lib/request-status";
 import { notify, recipientsByRole } from "./deliver";
-import { reviewersFor } from "./routing";
+import { fundPeople, notAsked, reviewersFor } from "./routing";
 import { tellRequester } from "@/lib/telegram/notify";
 
 export type BudgetRequestEvent = "budget.submitted" | "budget.reviewed" | "budget.cancelled" | "budget.voucher_created" | "budget.edited";
@@ -22,14 +22,13 @@ async function loadRequest(id: string) {
 // Tell the fund's approvers (or the administrators, where none is assigned) that a request waits for them.
 // inApp: false is used when the in-app notice already exists and only the email is missing.
 async function notifyApprovers(request: RequestRecord, skip: string[], options: { inApp?: boolean } = {}) {
-  const admin = createAdminClient() as unknown as SupabaseClient<WorkflowDatabase>;
   const ref = shortRef(request.request_no);
-  const fundApprovers = await admin.from("fund_approvers").select("approver_id").eq("fund_id", request.fund_id);
-  const ids = (fundApprovers.data ?? []).map((row) => row.approver_id);
+  const people = await fundPeople(request.fund_id);
+  const ids = people.approvers;
   await notify({
     event: "budget.needs_approver", entityType: "budget_requests", entityId: request.id,
     inApp: options.inApp,
-    recipients: await recipientsByRole(ids.length ? [] : ["admin"], { include: ids, exclude: skip }),
+    recipients: await recipientsByRole(ids.length ? [] : ["admin"], { include: ids, exclude: notAsked(people, skip) }),
     subject: `${ref}: budget request needs your approval`,
     content: () => ({
       tone: "action", heading: "Budget request needs your approval",

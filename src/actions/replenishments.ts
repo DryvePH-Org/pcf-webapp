@@ -292,7 +292,8 @@ export async function closeReplenishment(id: string, input: z.input<typeof hando
 
 export async function approveReplenishment(id:string, approve:boolean, note:string = ""):Promise<ActionResult> {
   const user=await getCurrentUser();
-  if(!user||!["admin","approver"].includes(user.role))return actionError("Approver access required.");
+  // a custodian who is also the approver of a fund approves there; the database checks the fund
+  if(!user||!(["admin","approver"].includes(user.role)||(user.role==="custodian"&&user.approvesFunds.length>0)))return actionError("Approver access required.");
   const parsed=replenishmentReviewSchema.safeParse({replenishment_id:id,approve,note});
   if(!parsed.success)return validationError(parsed.error);
   if (approve) {

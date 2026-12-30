@@ -36,7 +36,7 @@ import { cn } from "@/lib/utils";
 import { mainButton, onHero, onHeroQuiet, sideButton } from "@/components/shared/glance";
 import type { ActionResult } from "@/lib/action-result";
 import { formatPHP } from "@/lib/money";
-import { canPerform, type Role } from "@/lib/permissions";
+import { approvesOwnFund, canPerform, type Role } from "@/lib/permissions";
 import { uploadReceipt } from "@/lib/receipts";
 import type { VoucherStatus } from "@/lib/voucher-status";
 
@@ -70,7 +70,7 @@ export function VoucherActions({
     no_receipt_reason: string | null;
     replenishment_id: string | null;
   };
-  viewer: { id: string; role: Role };
+  viewer: { id: string; role: Role; approvesFunds?: readonly string[] };
   /** they sit on the solid card */
   solid?: boolean;
 }) {
@@ -79,6 +79,8 @@ export function VoucherActions({
   const [pending, startTransition] = useGuardedTransition();
 
   const own = voucher.prepared_by === viewer.id;
+  // A custodian who is also this fund's approver may approve a voucher they prepared, where an approval is needed.
+  const ownApprover = approvesOwnFund(viewer, voucher.fund_id);
   const isDraft = voucher.status === "draft";
   const isSubmitted = voucher.status === "submitted";
   // Approved before release: the cash has not gone out yet.
@@ -101,14 +103,13 @@ export function VoucherActions({
   const canEdit = isDraft && own && canPerform(viewer.role, "voucher.create");
   const canApprove =
     (isSubmitted || voucher.status === "released" || voucher.status === "rejected") &&
-    canPerform(viewer.role, "voucher.approve") &&
-    !own;
+    (ownApprover ? !own || voucher.status !== "released" : canPerform(viewer.role, "voucher.approve") && !own);
   const canReturn =
-    isSubmitted && canPerform(viewer.role, "voucher.reject") && !own;
+    isSubmitted && (ownApprover || (canPerform(viewer.role, "voucher.reject") && !own));
   const canFlag =
     (voucher.status === "released" || voucher.status === "approved") &&
     isReleased &&
-    canPerform(viewer.role, "voucher.reject");
+    (ownApprover ? !own : canPerform(viewer.role, "voucher.reject"));
   const canVoid =
     !isReleased && voucher.status !== "void" && voucher.status !== "closed" &&
     !voucher.replenishment_id &&
@@ -155,7 +156,7 @@ export function VoucherActions({
   return (
     <>
       <div className="space-y-3">
-        {(isDraft && voucher.needs_approval) || isReleased ? <p className={cn("text-sm", !solid && "text-muted-foreground")}>{describeState(voucher, { preApproved, own })}</p> : null}
+        {(isDraft && voucher.needs_approval) || isReleased ? <p className={cn("text-sm", !solid && "text-muted-foreground")}>{describeState(voucher, { preApproved, own, ownApprover })}</p> : null}
           <div className="flex flex-wrap gap-2">
             {canSubmit ? (
               <Button
@@ -468,7 +469,7 @@ function describeState(
     approval_threshold: string;
     reject_reason?: string | null;
   },
-  context: { preApproved: boolean; own: boolean },
+  context: { preApproved: boolean; own: boolean; ownApprover: boolean },
 ) {
   switch (voucher.status) {
     case "draft":
@@ -477,10 +478,12 @@ function describeState(
         : "Release the cash now, then the approver reviews it.";
     case "submitted":
       return context.own
-        ? "Waiting for an approver. No cash can go out until it is approved."
+        ? context.ownApprover
+          ? "Approve it before the cash goes out. You are the approver of this fund."
+          : "Waiting for an approver. No cash can go out until it is approved."
         : "Approve it so the custodian can release the cash, or return it with a reason.";
     case "released":
-      return "Cash is out. Waiting for an approver to review.";
+      return context.own && context.ownApprover ? "Cash is out. Next is the liquidation." : "Cash is out. Waiting for an approver to review.";
     case "approved":
       return context.preApproved
         ? "Approved. The cash has not been handed out yet."

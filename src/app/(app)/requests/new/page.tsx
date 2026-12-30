@@ -38,7 +38,7 @@ export default async function NewRequestPage({ searchParams }: { searchParams: P
     throw new Error("Could not check whether you can request a budget.");
   if (error) throw new Error(error.message);
   if (routesResult.error) throw new Error(routesResult.error.message);
-  const selfAllowedFunds = new Set((flags.data ?? []).filter((flag) => flag.allowed).map((flag) => flag.fund_id));
+  const selfAllowedFunds = new Set([...(flags.data ?? []).filter((flag) => flag.allowed).map((flag) => flag.fund_id), ...user.approvesFunds]);
   const selfApprovalFunds = (routesResult.data ?? [])
     .filter((route) => route.i_am_custodian && selfAllowedFunds.has(route.fund_id))
     .map((route) => route.fund_id);

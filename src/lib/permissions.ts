@@ -76,6 +76,11 @@ export const ACTION_ROLES: Record<Action, readonly Role[]> = {
   "admin.manage": ["admin"],
 };
 
+/** A custodian who is also the approver of this fund (phase 89): the approver's steps there are theirs, their own items
+ *  included. The database checks the same (custodian_approves_fund). */
+export const approvesOwnFund = (user: { role: Role; approvesFunds?: readonly string[] }, fundId: string): boolean =>
+  user.role === "custodian" && Boolean(user.approvesFunds?.includes(fundId));
+
 export function canPerform(role: Role, action: Action): boolean {
   return ACTION_ROLES[action].includes(role);
 }

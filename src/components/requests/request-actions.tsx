@@ -20,7 +20,8 @@ import { mainButton, onHero, onHeroQuiet, sideButton } from "@/components/shared
 import { useMessages } from "@/i18n/client";
 import { cn } from "@/lib/utils";
 
-type Fund = { id: string; name: string; perTxnLimit: number };
+/** perTxnLimit: null when this person's approval is enough for any amount */
+type Fund = { id: string; name: string; perTxnLimit: number | null };
 type Dialog = "release" | "approve" | "reject" | "cancel" | "edit" | null;
 
 export function RequestActions({ id, request, funds = [], canReview, canApproverReview = false, canCancel, canRelease, canPrepareByHand = false, solid = false }: {
@@ -45,7 +46,7 @@ export function RequestActions({ id, request, funds = [], canReview, canApprover
   const [dialog, setDialog] = useState<Dialog>(null);
   const [pending, setPending, isBusy] = usePending();
   const fund = funds.find(f => f.id === request.fund_id);
-  const aboveLimit = fund ? request.amount > fund.perTxnLimit : false;
+  const aboveLimit = fund && fund.perTxnLimit !== null ? request.amount > fund.perTxnLimit : false;
 
   async function run(work: () => Promise<{ ok: boolean; error?: string }>, success: string) {
     if (isBusy()) return;
@@ -151,8 +152,8 @@ function EditRequestDialog({ request, funds, pending, onClose, onSave }: {
   const [purpose, setPurpose] = useState(request.purpose);
   const [fundId, setFundId] = useState(request.fund_id);
   const [note, setNote] = useState("");
-  const limit = funds.find(f => f.id === fundId)?.perTxnLimit;
-  const above = limit !== undefined && Number(amount) > limit;
+  const limit = funds.find(f => f.id === fundId)?.perTxnLimit ?? null;
+  const above = limit !== null && Number(amount) > limit;
   return (
     <ResponsiveDialog open onOpenChange={open => { if (!open) onClose(); }} title={m.editTitle} description={m.editHint}>
       <div className="space-y-4">

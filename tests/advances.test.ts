@@ -8,7 +8,7 @@ import {
 
 const NOW = new Date("2026-12-10T08:00:00Z");
 const rights = (over: Partial<Rights> = {}): Rights => ({
-  toApprover: new Set(), acts: new Set(["f1"]), self: new Set(), limits: new Map([["f1", { release: 5000, approval: 5000 }]]), fundNames: new Map([["f1", "Office"]]), ...over,
+  toApprover: new Set(), acts: new Set(["f1"]), self: new Set(), alsoApprover: new Set(), limits: new Map([["f1", { release: 5000, approval: 5000 }]]), fundNames: new Map([["f1", "Office"]]), ...over,
 });
 const custodian: Viewer = { id: "cust", role: "custodian" };
 const approver: Viewer = { id: "appr", role: "approver" };
@@ -50,6 +50,17 @@ describe("where an advance is and whose turn it is", () => {
     expect(requestAdvance(large, approver, rights())).toMatchObject({ state: "large", large: true, mine: true, since: "2026-12-10T02:00:00Z" });
     expect(requestAdvance({ ...large, reviewed_by: "appr" }, approver, rights()).mine).toBe(false);
     expect(requestAdvance(large, custodian, rights()).mine).toBe(false);
+  });
+
+  it("a custodian who is also the fund's approver decides on large ones, their own included", () => {
+    const both = rights({ self: new Set(["f1"]), alsoApprover: new Set(["f1"]) });
+    const large = request({ status: "awaiting_approver", amount: 8000, reviewed_by: "cust", reviewed_at: "2026-12-10T02:00:00Z" });
+    expect(requestAdvance(large, custodian, both)).toMatchObject({ state: "large", mine: true });
+    expect(requestAdvance({ ...large, requester_id: "cust" }, custodian, both).mine).toBe(true);
+    expect(requestAdvance({ ...large, fund_id: "f2" }, custodian, both).mine).toBe(false);
+    const extra = voucher({ amount: 4000, budget_requests: request({ requester_id: "cust", status: "voucher_created" }), liquidations: receipts({ owner_id: "cust", status: "approved", amount_received: 4000, total_spent: 6000, reviewed_at: "2026-12-10T06:00:00Z" }) });
+    expect(at(extra, custodian, both)).toMatchObject({ state: "pay_approval", mine: true });
+    expect(at(extra, custodian).mine).toBe(false);
   });
 
   it("only the person who prepared a voucher, or an administrator, can give the cash", () => {
