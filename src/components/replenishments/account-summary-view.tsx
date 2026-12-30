@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/shared/link";
 import { ChartBar, Check, TriangleAlert } from "lucide-react";
 
 import { AmountBars, GlanceCard, Nothing } from "@/components/shared/glance";

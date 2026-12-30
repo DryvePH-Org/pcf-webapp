@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/shared/link";
 
 /** The way back, above the name of a page. */
 export const BackLink = ({ href, children }: { href: string; children: ReactNode }) => (

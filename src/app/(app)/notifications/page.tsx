@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/shared/link";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Bell, Mail } from "lucide-react";
 
@@ -7,6 +7,7 @@ import { MarkAllReadButton } from "@/components/notifications/mark-all-read-butt
 import { NotificationPreferencesForm } from "@/components/notifications/preferences-form";
 import { PageHeader } from "@/components/layout/page-header";
 import { GlanceCard, GlanceGrid, Lines, Nothing } from "@/components/shared/glance";
+import { LoadingArea } from "@/components/shared/loading-area";
 import { Button } from "@/components/ui/button";
 import { getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
@@ -66,6 +67,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
               ))}
             </ul>
           ) : null}
+          <LoadingArea className="space-y-4">
           {items.length === 0 ? <Nothing icon={Bell}><b className="text-foreground">{onlyNew ? m.caughtUp : m.nothingYet}</b>{onlyNew ? null : m.nothingYetHint}</Nothing> : null}
           {days.map(([day, lines]) => (
             <section key={day} aria-label={dayName(day)} className="space-y-2">
@@ -80,6 +82,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
               {page < pages ? <Button variant="outline" className="h-11 px-5" nativeButton={false} render={<Link href={to({ show: onlyNew, page: page + 1 })} />}>{m.older}</Button> : <span />}
             </nav>
           ) : null}
+          </LoadingArea>
         </GlanceCard>
         <div className="min-w-0 @xl:col-span-2 @4xl:col-span-5">
           <GlanceCard icon={Mail} title={m.email} hint={m.emailHint} width="all">

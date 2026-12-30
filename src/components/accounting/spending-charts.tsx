@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/shared/link";
 import { BarChart3, TrendingUp, Tags } from "lucide-react";
 import {
   Card,

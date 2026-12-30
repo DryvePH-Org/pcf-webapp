@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/shared/link";
 import { ReceiptText } from "lucide-react";
 
 import { CashLine, GlanceCard, Lines, Nothing, Pill } from "@/components/shared/glance";

@@ -1,6 +1,6 @@
 import { DailyLiquidationReminder } from "./daily-reminder";
 import { CreateLiquidationButton } from "./create-liquidation-button";
-import Link from "next/link";
+import Link from "@/components/shared/link";
 import { getCurrentUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { todayInAppTz } from "@/lib/dates";
@@ -13,11 +13,10 @@ export async function OutstandingLiquidationNotice() {
   const db = await createClient();
   const m = (await getMessages()).liquidation.notice;
   const lastMode = (await getCurrentUser())?.liquidationMode ?? null;
-  const result = await db.rpc("my_outstanding_liquidations");
+  const [result, block] = await Promise.all([db.rpc("my_outstanding_liquidations"), db.rpc("my_request_block")]);
   if (result.error)
     throw new Error("Could not check outstanding liquidations.");
   if (!result.data.length) return null;
-  const block = await db.rpc("my_request_block");
   if (block.error) throw new Error("Could not check whether you can request a budget.");
   const reminders = await db
     .from("liquidation_reminders")

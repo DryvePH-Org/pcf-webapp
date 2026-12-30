@@ -1,11 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ArrowLeft, ArrowRight, CalendarDays, Eye, History } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/shared/link";
 
 import { AuditEventDetails } from "@/components/audit/audit-changes";
 import { AuditFilterForm } from "@/components/audit/audit-filters";
 import { PageHeader } from "@/components/layout/page-header";
 import { GlanceCard, GlanceGrid, LinkRows, Lines, MonthBars, Nothing, OpenLine, Pill } from "@/components/shared/glance";
+import { LoadingArea } from "@/components/shared/loading-area";
 import { Button } from "@/components/ui/button";
 import { getLang, getMessages } from "@/i18n/server";
 import { AUDIT_GROUPS, auditDid, auditEvents, auditSubject, type AuditRow } from "@/lib/audit";
@@ -108,6 +109,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
         ]}
       />
 
+      <LoadingArea>
       <GlanceGrid>
         <GlanceCard icon={History} title={w.list} hint={w.listHint} width="all">
           {rows.length === 0 ? (
@@ -149,6 +151,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
           ) : null}
         </GlanceCard>
       </GlanceGrid>
+      </LoadingArea>
     </div>
   );
 }

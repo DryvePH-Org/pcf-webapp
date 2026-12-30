@@ -2,7 +2,7 @@
 import { useSingleFlight } from "@/lib/use-single-flight";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/shared/link";
 import { useRouter } from "next/navigation";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";

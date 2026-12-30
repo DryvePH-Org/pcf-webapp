@@ -2,7 +2,7 @@ import { isBookOpen } from "@/lib/sheets/open-books";
 import { readAge } from "@/lib/sheets/read-age";
 import { sheetProblem } from "@/lib/sheets/book-status";
 import { SheetProblem } from "@/components/sheets/sheet-problem";
-import Link from "next/link";
+import Link from "@/components/shared/link";
 import { MoneyText } from "@/components/shared/money-text";
 import { ResponsiveList } from "@/components/shared/responsive-list";
 import { Card, CardContent } from "@/components/ui/card";

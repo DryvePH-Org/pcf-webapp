@@ -1,9 +1,9 @@
 "use client";
 import { useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link from "@/components/shared/link";
 import { CalendarDays, Search, SlidersHorizontal, X } from "lucide-react";
 
+import { GoForm } from "@/components/shared/go-form";
 import { OptionSelect } from "@/components/shared/option-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { useMessages } from "@/i18n/client";
 import { accountingUrl, type AccountingFilters } from "@/lib/accounting";
 import type { SheetTab } from "@/lib/sheets/types";
+import { useGo } from "@/lib/going";
 import { cn } from "@/lib/utils";
 
 const chip = "inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 text-sm font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-11 [&_svg]:size-4";
@@ -30,7 +31,7 @@ export function AccountingFilterForm({ filters, books, custodians, categories, c
   active: { key: string; label: string; href: string }[];
 }) {
   const w = useMessages().accounting.find;
-  const router = useRouter();
+  const go = useGo();
   const [period, setPeriod] = useState(filters.period),
     [month, setMonth] = useState(filters.month),
     [from, setFrom] = useState(filters.from),
@@ -43,7 +44,7 @@ export function AccountingFilterForm({ filters, books, custodians, categories, c
   const chosen = filters.period === "month" || filters.period === "custom";
   const quick = ["all", "current", "latest"] as const;
   return (
-    <form className="space-y-3 print:hidden">
+    <GoForm className="space-y-3 print:hidden">
       <div className="flex flex-wrap gap-2">
         <Label htmlFor="accounting-q" className="sr-only">{w.label}</Label>
         <div className="flex min-w-0 flex-1 basis-72 gap-2">
@@ -59,7 +60,7 @@ export function AccountingFilterForm({ filters, books, custodians, categories, c
             onValueChange={(value) => {
               setBook(value);
               setTab("");
-              router.push(accountingUrl(filters, { book: value, tab: "", page: 1 }), { scroll: false });
+              go(accountingUrl(filters, { book: value, tab: "", page: 1 }), { scroll: false });
             }}
             options={[{ value: "", label: w.allWorkbooks }, ...books.map((item) => ({ value: item.id, label: item.name }))]}
           />
@@ -323,6 +324,6 @@ export function AccountingFilterForm({ filters, books, custodians, categories, c
           <Button type="submit" className="h-11 max-sm:flex-1"><Search />{w.apply}</Button>
         </div>
       </div>
-    </form>
+    </GoForm>
   );
 }

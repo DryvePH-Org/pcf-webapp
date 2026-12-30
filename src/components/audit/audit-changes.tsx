@@ -1,5 +1,5 @@
 import { ArrowRight, ArrowUpRight } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/shared/link";
 
 import { auditChanges, auditDid, auditHref, auditSubject, buildAuditDiff, type AuditEvent, type AuditNames, type AuditRow, type AuditWords } from "@/lib/audit";
 

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useGuardedTransition, usePending } from "@/lib/use-single-flight";
-import Link from "next/link";
+import Link from "@/components/shared/link";
 import { useRouter } from "next/navigation";
 import {
   Ban,

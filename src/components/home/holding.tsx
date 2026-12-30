@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/shared/link";
 import { Camera, HandCoins } from "lucide-react";
 
 import { CreateLiquidationButton } from "@/components/liquidations/create-liquidation-button";

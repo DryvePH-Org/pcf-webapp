@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/shared/link";
 import { useCallback, useEffect, useState } from "react";
 import { Bell } from "lucide-react";
 
@@ -105,7 +105,7 @@ export function NotificationBell({ className }: { className?: string }) {
               <DropdownMenuItem
                 key={item.id}
                 className="items-start gap-2.5 rounded-none px-3 py-2.5"
-                render={<Link href={item.link_path ?? "/notifications"} />}
+                render={<Link closes href={item.link_path ?? "/notifications"} />}
                 onClick={() => {
                   if (!item.read_at) void markNotificationsRead([item.id]).then(refresh);
                 }}
@@ -123,7 +123,7 @@ export function NotificationBell({ className }: { className?: string }) {
           )}
         </div>
         <DropdownMenuSeparator className="m-0" />
-        <DropdownMenuItem className="justify-center rounded-none py-2.5 text-sm font-medium" render={<Link href="/notifications" />}>
+        <DropdownMenuItem className="justify-center rounded-none py-2.5 text-sm font-medium" render={<Link closes href="/notifications" />}>
           {m.seeAll}
         </DropdownMenuItem>
       </DropdownMenuContent>

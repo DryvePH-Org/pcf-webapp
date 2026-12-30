@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/shared/link";
 
 import { MoneyText } from "@/components/shared/money-text";
 import type { ReplenishmentVoucherRow } from "@/components/replenishments/types";

@@ -1,5 +1,5 @@
 import { ArrowRight, ListOrdered, Send, Settings2, Table2, TriangleAlert } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/shared/link";
 
 import { PageHeader } from "@/components/layout/page-header";
 import { Facts, GlanceCard, GlanceGrid, HeroCard, HowItWorks, Lines, mainButton, Nothing, onHero, OpenLine, Pill, type PillTone, topButtons } from "@/components/shared/glance";

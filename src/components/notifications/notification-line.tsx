@@ -1,7 +1,7 @@
 "use client";
 
 import { Bell, CircleCheck, ClipboardCheck, TriangleAlert } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/shared/link";
 import { useRouter } from "next/navigation";
 
 import { markNotificationsRead } from "@/actions/notifications";

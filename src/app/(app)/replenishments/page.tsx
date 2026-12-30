@@ -1,5 +1,5 @@
 import { ArrowRight, Banknote, CircleCheck, ClipboardCheck, Clock, FileSpreadsheet, History, RefreshCw, UserCheck, type LucideIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/shared/link";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { PageHeader } from "@/components/layout/page-header";
@@ -8,6 +8,7 @@ import { NewReplenishmentButton } from "@/components/replenishments/new-replenis
 import type { ReplenishmentFundOption, ReplenishmentListRow } from "@/components/replenishments/types";
 import { CsvExportButton } from "@/components/shared/csv-export-button";
 import { CashLine, GlanceCard, GlanceGrid, HeroCard, HowItWorks, Lines, Nothing, onHero, Pill, type PillTone } from "@/components/shared/glance";
+import { LoadingArea } from "@/components/shared/loading-area";
 import { Button } from "@/components/ui/button";
 import { getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
@@ -177,6 +178,7 @@ export default async function ReplenishmentsPage({ searchParams }: { searchParam
         />
       </div>
 
+      <LoadingArea>
       <GlanceGrid>
         {mine.length ? <GlanceCard icon={ClipboardCheck} title={w.yours} hint={w.yoursHint} width="all" value={String(mine.length)}><Lines>{mine.map(line)}</Lines></GlanceCard> : null}
         {stage !== "closed" && (rest.length || !mine.length) ? (
@@ -198,6 +200,7 @@ export default async function ReplenishmentsPage({ searchParams }: { searchParam
         ) : null}
         {stage ? null : <ReplenishmentEligibilityPanel page={number("queue")} w={w} />}
       </GlanceGrid>
+      </LoadingArea>
       {stage ? <p className="text-center"><Link href="/replenishments" scroll={false} className="tap-link text-sm font-semibold text-brand-text underline-offset-4 hover:underline">{w.showAll}</Link></p> : null}
 
       <HowItWorks title={w.how}>

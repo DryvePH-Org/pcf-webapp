@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { WorkflowDatabase } from "@/lib/workflow";
 import { sheetsAdmin } from "@/lib/sheets/database";
 import type { SheetTab } from "@/lib/sheets/types";
+import { ask } from "@/lib/together";
 
 import { buildMoneyTrail, markersAheadOfApp, type MoneyTrail } from "./money-trail";
 
@@ -10,22 +11,28 @@ import { buildMoneyTrail, markersAheadOfApp, type MoneyTrail } from "./money-tra
 // individual vouchers, liquidations and settlements with the server's own access, so
 // callers must pass only fund ids the viewer may see. The cash counted is the same as
 // fund_balance_v: released vouchers that are not yet closed by a replenishment.
-export async function loadMoneyTrails(funds: { id: string; amount: number }[]) {
+// The amount may still be on its way: only the sum at the end needs it.
+export async function loadMoneyTrails(funds: { id: string; amount: number | Promise<number> }[]) {
   const trails = new Map<string, MoneyTrail>();
   if (funds.length === 0) return trails;
   const db = sheetsAdmin();
   const fundIds = funds.map((fund) => fund.id);
 
-  const vouchers = await db
-    .from("vouchers")
-    .select("id, fund_id, pcv_number, payee, amount")
-    .in("fund_id", fundIds)
-    .not("released_at", "is", null)
-    .in("status", ["released", "approved", "rejected"])
-    .limit(1000);
+  const typed = db as unknown as SupabaseClient<WorkflowDatabase>;
+  // the sheets of the funds, and the replenishments whose green marker is in the sheet while the app has not added their cash
+  const sheets = ask(loadMarked(fundIds));
+  const [vouchers, pending] = await Promise.all([
+    db
+      .from("vouchers")
+      .select("id, fund_id, pcv_number, payee, amount")
+      .in("fund_id", fundIds)
+      .not("released_at", "is", null)
+      .in("status", ["released", "approved", "rejected"])
+      .limit(1000),
+    // Cancelled (unused) advances whose cash is not recorded back yet still count as out.
+    typed.from("advance_cancellations").select("voucher_id").in("fund_id", fundIds).is("returned_on", null),
+  ]);
   if (vouchers.error) throw new Error("Could not read the vouchers.");
-  // Cancelled (unused) advances whose cash is not recorded back yet still count as out.
-  const pending = await (db as unknown as SupabaseClient<WorkflowDatabase>).from("advance_cancellations").select("voucher_id").in("fund_id", fundIds).is("returned_on", null);
   if (pending.error) throw new Error("Could not read the cancelled advances.");
   const pendingIds = (pending.data ?? []).map((row) => row.voucher_id);
   const cancelled = pendingIds.length
@@ -35,27 +42,16 @@ export async function loadMoneyTrails(funds: { id: string; amount: number }[]) {
   const allVouchers = [...(vouchers.data ?? []), ...(cancelled.data ?? [])];
   const voucherIds = allVouchers.map((row) => row.id);
 
-  const [liquidations, settlements, workbooks] = await Promise.all([
+  const [liquidations, settlements, { workbooks, marked }] = await Promise.all([
     voucherIds.length
       ? db.from("liquidations").select("id, voucher_id, status, total_spent").in("voucher_id", voucherIds)
       : { data: [], error: null },
     voucherIds.length
       ? db.from("cash_settlements").select("voucher_id, kind, amount").in("voucher_id", voucherIds)
       : { data: [], error: null },
-    db.from("sheet_workbooks").select("id, fund_id, active_sheet_id, catalog, last_synced_at").in("fund_id", fundIds).eq("enabled", true),
+    sheets,
   ]);
-  if (liquidations.error || settlements.error || workbooks.error) throw new Error("Could not read the money trail.");
-
-  // Replenishments whose green marker is in the sheet while the app has not added their cash.
-  const books = (workbooks.data ?? []).map((row) => row.id);
-  const written = books.length ? await db.from("sheet_rollovers").select("replenishment_id").in("book_id", books).eq("status", "synced") : { data: [], error: null };
-  if (written.error) throw new Error("Could not read the replenishment markers.");
-  const markedIds = (written.data ?? []).map((row) => row.replenishment_id);
-  const marked = markedIds.length
-    ? await db.from("replenishments").select("fund_id, status, total, marker_number, approver_approved_at").in("id", markedIds)
-        .returns<{ fund_id: string; status: string; total: number; marker_number: number | null; approver_approved_at: string | null }[]>()
-    : { data: [], error: null };
-  if (marked.error) throw new Error("Could not read the replenishments.");
+  if (liquidations.error || settlements.error) throw new Error("Could not read the money trail.");
 
   // Approved liquidations whose sheet update is still waiting or has failed.
   const approvedIds = (liquidations.data ?? []).filter((row) => row.status === "approved").map((row) => row.id);
@@ -77,7 +73,7 @@ export async function loadMoneyTrails(funds: { id: string; amount: number }[]) {
     trails.set(
       fund.id,
       buildMoneyTrail({
-        fundAmount: fund.amount,
+        fundAmount: await fund.amount,
         vouchers: mine.map((row) => ({ id: row.id, pcv_number: row.pcv_number, payee: row.payee, amount: Number(row.amount) })),
         // A cancelled advance is worked as "nothing spent, all of it still to come back".
         liquidations: [
@@ -105,4 +101,20 @@ export async function loadMoneyTrails(funds: { id: string; amount: number }[]) {
     );
   }
   return trails;
+}
+
+async function loadMarked(fundIds: string[]) {
+  const db = sheetsAdmin();
+  const workbooks = await db.from("sheet_workbooks").select("id, fund_id, active_sheet_id, catalog, last_synced_at").in("fund_id", fundIds).eq("enabled", true);
+  if (workbooks.error) throw new Error("Could not read the money trail.");
+  const books = (workbooks.data ?? []).map((row) => row.id);
+  const written = books.length ? await db.from("sheet_rollovers").select("replenishment_id").in("book_id", books).eq("status", "synced") : { data: [], error: null };
+  if (written.error) throw new Error("Could not read the replenishment markers.");
+  const markedIds = (written.data ?? []).map((row) => row.replenishment_id);
+  const marked = markedIds.length
+    ? await db.from("replenishments").select("fund_id, status, total, marker_number, approver_approved_at").in("id", markedIds)
+        .returns<{ fund_id: string; status: string; total: number; marker_number: number | null; approver_approved_at: string | null }[]>()
+    : { data: [], error: null };
+  if (marked.error) throw new Error("Could not read the replenishments.");
+  return { workbooks, marked };
 }

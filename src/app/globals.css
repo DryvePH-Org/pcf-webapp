@@ -250,3 +250,8 @@
 @media (prefers-reduced-motion: reduce) {
   .chewy { animation: none !important; }
 }
+
+/* a link whose page is on its way (components/shared/link.tsx) */
+a:has(> [data-going]) {
+  opacity: 0.65;
+}

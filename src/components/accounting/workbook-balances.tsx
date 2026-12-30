@@ -1,5 +1,5 @@
 import { ArrowUpRight, FileSpreadsheet } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/shared/link";
 
 import { Facts, GlanceCard, Lines, Nothing, OpenLine, Pill, type PillTone, SplitBar } from "@/components/shared/glance";
 import { ReadSheetButton } from "@/components/sheets/read-sheet-button";

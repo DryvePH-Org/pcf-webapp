@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import Link from "next/link";
+import Link from "@/components/shared/link";
 import { Wallet } from "lucide-react";
 
 import { BalanceCard } from "@/components/dashboard/balance-card";
@@ -25,6 +25,7 @@ import { formatPHPBig } from "@/lib/money";
 import { loadMoneyTrails } from "@/lib/money-trail-load";
 import type { MoneyTrail } from "@/lib/money-trail";
 import { createClient } from "@/lib/supabase/server";
+import { ask } from "@/lib/together";
 
 const OPEN_REPLENISHMENTS = ["submitted", "accounting_approved", "approved"] as const;
 
@@ -70,14 +71,15 @@ export default async function HomePage() {
   const seesFunds = seesCash || role === "accounting";
   const seesLate = seesCash || role === "approver";
 
+  const fundsAsked = ask(seesFunds ? loadFunds() : Promise.resolve([]));
+  // Where each fund's money is and why the app and the sheet can differ. Never blocks the page.
+  const trails = fundsAsked.then((all) => loadMoneyTrails(all.map(({ fund }) => ({ id: fund.fund_id, amount: fund.fund_amount })))).catch(() => new Map<string, MoneyTrail>());
+
   // The slower lists start now and are waited for by their own cards.
   const late = seesLate ? loadLateReceipts() : null;
   late?.catch(() => undefined);
 
-  const [holding, work, funds, approvals] = await Promise.all([loadHolding(), isRequester ? null : loadHomeWork(user), seesFunds ? loadFunds() : [], role === "approver" ? countApprovals(role) : 0]);
-  // Where each fund's money is and why the app and the sheet can differ. Never blocks the page.
-  const trails = loadMoneyTrails(funds.map(({ fund }) => ({ id: fund.fund_id, amount: fund.fund_amount }))).catch(() => new Map<string, MoneyTrail>());
-
+  const [holding, work, funds, approvals] = await Promise.all([loadHolding(), isRequester ? null : loadHomeWork(user), fundsAsked, role === "approver" ? countApprovals(role) : 0]);
   const total = addMoney(funds.map((item) => item.money));
   const share = boxShare(total);
   const lowFunds = funds.filter(({ fund }) => fund.is_low).map(({ fund }) => fund.name);

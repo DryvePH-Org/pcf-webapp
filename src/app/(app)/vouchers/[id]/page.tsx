@@ -1,6 +1,6 @@
 import { AdvanceFrame, type Now } from "@/components/advances/advance-frame";
 import { NextAct } from "@/components/advances/next-act";
-import { FileForPanel } from "@/components/liquidations/file-for-panel";
+import { FileForPanel, loadFiling } from "@/components/liquidations/file-for-panel";
 import { GlanceCard } from "@/components/shared/glance";
 import { getMessages } from "@/i18n/server";
 import { loadAdvanceStory, loadHolders } from "@/lib/advances-data";
@@ -30,6 +30,7 @@ import { loadAuditNames } from "@/lib/audit-names";
 import { requireUser } from "@/lib/auth";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { createClient } from "@/lib/supabase/server";
+import { ask } from "@/lib/together";
 import {
   isVoucherStatus,
   type VoucherStatus,
@@ -43,29 +44,35 @@ export default async function VoucherDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const user = await requireUser("/vouchers");
   const { id } = await params;
-  if (!uuidPattern.test(id)) notFound();
-
+  if (!uuidPattern.test(id)) {
+    await requireUser("/vouchers");
+    notFound();
+  }
   const supabase = await createClient();
-  const { data: voucher, error } = await supabase
-    .from("vouchers")
-    .select("*")
-    .eq("id", id)
-    .maybeSingle();
+  const workflow = supabase as unknown as SupabaseClient<WorkflowDatabase>;
+  // Asked while the person is checked; the database answers with their own access, and nothing is shown before the check.
+  const asked = ask(supabase.from("vouchers").select("*").eq("id", id).maybeSingle());
+  const user = await requireUser("/vouchers");
+  const { data: voucher, error } = await asked;
 
   if (error) throw new Error(error.message);
   if (!voucher) notFound();
 
   // Cancelling an advance that was never used (and recording its cash coming back).
   const manilaDay = (value: string | Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(new Date(value));
-  const advanceResult = voucher.released_at
-    ? await (supabase as unknown as SupabaseClient<WorkflowDatabase>).rpc("advance_cancellation_state", { p_voucher: voucher.id })
-    : null;
-  const advance = advanceResult?.error ? null : (advanceResult?.data?.[0] ?? null);
+  const advanceAsked = voucher.released_at ? ask(workflow.rpc("advance_cancellation_state", { p_voucher: voucher.id })) : null;
 
   // Whether an approver must still approve this voucher: not when an approver cleared its budget request.
-  const needsApprovalResult = await (supabase as unknown as SupabaseClient<WorkflowDatabase>).rpc("voucher_needs_pre_approval", { p_voucher: voucher.id });
+  const needsApprovalAsked = ask(workflow.rpc("voucher_needs_pre_approval", { p_voucher: voucher.id }));
+  const linkTo = async (path: string | null) => (path ? ((await supabase.storage.from("receipts").createSignedUrl(path, 3600)).data?.signedUrl ?? null) : null);
+  const receiptAsked = ask(linkTo(voucher.receipt_path));
+  const paperAsked = ask(linkTo(voucher.paper_voucher_path));
+  const storyAsked = ask(loadAdvanceStory({ voucherId: voucher.id }));
+  const holdersAsked = ask(loadHolders());
+  const filingAsked = ask(loadFiling(voucher.id, user.id));
+  const canSeeHistory = user.role === "admin" || user.role === "accounting";
+  const historyAsked = ask(canSeeHistory ? loadHistory(supabase, voucher.id) : Promise.resolve(null));
   const profileIds = [
     voucher.prepared_by,
     ...(voucher.approved_by ? [voucher.approved_by] : []),
@@ -122,43 +129,18 @@ export default async function VoucherDetailPage({
     ? voucher.status
     : "draft";
 
-  let receiptUrl: string | null = null;
-  if (voucher.receipt_path) {
-    const { data: signed } = await supabase.storage
-      .from("receipts")
-      .createSignedUrl(voucher.receipt_path, 3600);
-    receiptUrl = signed?.signedUrl ?? null;
-  }
-
-  let paperUrl: string | null = null;
-  if (voucher.paper_voucher_path) {
-    const { data: signed } = await supabase.storage
-      .from("receipts")
-      .createSignedUrl(voucher.paper_voucher_path, 3600);
-    paperUrl = signed?.signedUrl ?? null;
-  }
+  const [advanceResult, needsApprovalResult, receiptUrl, paperUrl, history, filing] = await Promise.all([advanceAsked, needsApprovalAsked, receiptAsked, paperAsked, historyAsked, filingAsked]);
+  const advance = advanceResult?.error ? null : (advanceResult?.data?.[0] ?? null);
   // Only ever link to Google's own domains, whatever is stored.
   const driveLink = (url: string | null) =>
     url && /^https:\/\/(drive|docs)\.google\.com\//.test(url) ? url : null;
   const receiptDriveUrl = driveLink(voucher.receipt_drive_url);
   const paperDriveUrl = driveLink(voucher.paper_drive_url);
 
-  const canSeeHistory = user.role === "admin" || user.role === "accounting";
-  let auditRows: AuditRow[] = [];
-  if (canSeeHistory) {
-    const { data, error } = await supabase
-      .from("audit_log")
-      .select("id, entity_type, entity_id, action, actor_id, old_data, new_data, created_at")
-      .eq("entity_type", "vouchers")
-      .eq("entity_id", voucher.id)
-      .order("created_at", { ascending: false })
-      .order("id", { ascending: false });
-    if (error) throw new Error(error.message);
-    auditRows = data;
-  }
-  const auditNames = canSeeHistory ? await loadAuditNames(supabase as unknown as SupabaseClient<WorkflowDatabase>, auditRows) : null;
+  const auditRows = history?.rows ?? [];
+  const auditNames = history?.names ?? null;
 
-  const [msgs, story, holders] = await Promise.all([getMessages(), loadAdvanceStory({ voucherId: voucher.id }), loadHolders()]);
+  const [msgs, story, holders] = await Promise.all([getMessages(), storyAsked, holdersAsked]);
   const w = msgs.advances;
   const row = story?.advance;
   // a flag or a void says why; a cancelled advance has its own card below
@@ -200,7 +182,7 @@ export default async function VoucherDetailPage({
             {story ? <NextAct story={story} here="voucher" lastMode={user.liquidationMode ?? null} w={w} keepGoing={msgs.home.keepGoing} /> : null}
           </>
         }
-        top={advance?.cancelled ? null : <FileForPanel voucherId={voucher.id} userId={user.id} />}
+        top={advance?.cancelled ? null : <FileForPanel voucherId={voucher.id} filing={filing} />}
         history={
           auditNames ? (
             <details className="group border-t pt-3">
@@ -352,4 +334,17 @@ function DriveLink({ href }: { href: string }) {
       .
     </p>
   );
+}
+
+async function loadHistory(supabase: Awaited<ReturnType<typeof createClient>>, voucherId: string) {
+  const { data, error } = await supabase
+    .from("audit_log")
+    .select("id, entity_type, entity_id, action, actor_id, old_data, new_data, created_at")
+    .eq("entity_type", "vouchers")
+    .eq("entity_id", voucherId)
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false });
+  if (error) throw new Error(error.message);
+  const rows: AuditRow[] = data;
+  return { rows, names: await loadAuditNames(supabase as unknown as SupabaseClient<WorkflowDatabase>, rows) };
 }

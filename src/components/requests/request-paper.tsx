@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/shared/link";
 
 import { RequestStatusPill } from "@/components/shared/flow-status-pills";
 import { StatusBadge } from "@/components/shared/status-badge";

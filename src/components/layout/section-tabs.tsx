@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import Link from "@/components/shared/link";
 import { useEffect, useRef } from "react";
 
 import { NavPills } from "@/components/layout/nav-pills";
@@ -9,11 +8,12 @@ import { useMessages } from "@/i18n/client";
 import type { NavIndicators } from "@/lib/nav-indicators";
 import { sectionTabsFor } from "@/lib/navigation";
 import type { Role } from "@/lib/permissions";
+import { useWhere } from "@/lib/going";
 import { cn } from "@/lib/utils";
 
 // The pages of one menu entry, side by side above the page. Detail pages do not show them: they have their own way back.
 export function SectionTabs({ role, badges }: { role: Role; badges: NavIndicators }) {
-  const pathname = usePathname();
+  const pathname = useWhere();
   const m = useMessages().shell;
   const item = sectionTabsFor(role, pathname);
   const active = useRef<HTMLAnchorElement>(null);

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ArrowLeft, Banknote, ChartBar, FileSpreadsheet, History, Info, ReceiptText, Scale } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/shared/link";
 import { notFound } from "next/navigation";
 
 import { MoneyTrailPanel } from "@/components/dashboard/money-trail-panel";
@@ -32,6 +32,7 @@ import { buildReplenishmentTimeline, type TimelineState } from "@/lib/replenishm
 import { hoursUntil, replenishmentTurn, type Turn } from "@/lib/replenishment-turn";
 import { replenishmentEncoding, unencodedLiquidations } from "@/lib/sheets/encoding";
 import { createClient } from "@/lib/supabase/server";
+import { ask } from "@/lib/together";
 import { cn } from "@/lib/utils";
 import type { WorkflowDatabase } from "@/lib/workflow";
 
@@ -43,31 +44,41 @@ export default async function ReplenishmentDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const user = await requireUser("/replenishments");
   const { id } = await params;
-  if (!uuidPattern.test(id)) notFound();
-
-  const [supabase, messages] = await Promise.all([createClient(), getMessages()]);
+  if (!uuidPattern.test(id)) {
+    await requireUser("/replenishments");
+    notFound();
+  }
+  const supabase = await createClient();
+  const workflow = supabase as unknown as SupabaseClient<WorkflowDatabase>;
+  // Asked while the person is checked; the database answers with their own access, and nothing is shown before the check.
+  const asked = ask(supabase.from("replenishments").select("*").eq("id", id).maybeSingle());
+  const included = ask(supabase.from("replenishment_items").select("voucher_id,liquidation_id,amount").eq("replenishment_id", id));
+  const user = await requireUser("/replenishments");
+  const messages = await getMessages();
   const w = messages.replenishments;
-  const { data: replenishment, error } = await supabase
-    .from("replenishments")
-    .select("*")
-    .eq("id", id)
-    .maybeSingle();
+  const { data: replenishment, error } = await asked;
 
   if (error) throw new Error(error.message);
   if (!replenishment) notFound();
 
-  const { data: snapshots, error: snapshotError } = await supabase.from("replenishment_items").select("voucher_id,liquidation_id,amount").eq("replenishment_id", id);
+  // questions that need only the replenishment itself
+  const fundAsked = ask(workflow.from("funds").select("name, amount, sheet_ledger").eq("id", replenishment.fund_id).maybeSingle());
+  const markerAsked = ask(replenishmentEncoding(id));
+  const trailAsked = ask(loadMoneyTrails([{ id: replenishment.fund_id, amount: ask(fundAsked.then((fund) => Number(fund.data?.amount ?? 0))) }]));
+  const unencodedAsked = ask(["submitted", "accounting_approved"].includes(replenishment.status) ? unencodedLiquidations(id) : Promise.resolve([]));
+  const laterAsked = ask((async () => {
+    const open = await supabase.from("vouchers").select("id").eq("fund_id", replenishment.fund_id).is("replenishment_id", null);
+    const openIds = (open.data ?? []).map((row) => row.id);
+    return openIds.length
+      ? await supabase.from("liquidations").select("total_spent").eq("status", "approved").gt("reviewed_at", replenishment.created_at).in("voucher_id", openIds)
+      : { data: [] as { total_spent: number }[] };
+  })());
+
+  const { data: snapshots, error: snapshotError } = await included;
   if (snapshotError) throw new Error(snapshotError.message);
   const snapshotByVoucher = new Map(snapshots.map(item => [item.voucher_id, item]));
   const liquidationIds = snapshots.map(item => item.liquidation_id).filter((value): value is string => Boolean(value));
-  const { data: expenseLines, error: expenseError } = await supabase.from("liquidation_items").select("liquidation_id,particulars,amount,category_id").in("liquidation_id", liquidationIds).order("position");
-  if (expenseError) throw new Error(expenseError.message);
-
-  const workflow = supabase as unknown as SupabaseClient<WorkflowDatabase>;
-  const receipts = await workflow.from("liquidation_receipt_lines").select("*").in("liquidation_id",liquidationIds).order("position");
-  if (receipts.error) throw new Error(receipts.error.message);
   const stages = replenishment as typeof replenishment & {approver_due_at:string|null;approver_id:string|null;approver_approved_at:string|null;paid_by:string|null;paid_at:string|null;handed_over_on:string|null;handed_over_amount:number|null;handover_note:string|null;marker_number:number|null};
   const profileIds = [
     stages.approver_id,
@@ -81,12 +92,10 @@ export default async function ReplenishmentDetailPage({
     vouchersResult,
     categoriesResult,
     profilesResult,
+    { data: expenseLines, error: expenseError },
+    receipts,
   ] = await Promise.all([
-    workflow
-      .from("funds")
-      .select("name, amount, sheet_ledger")
-      .eq("id", replenishment.fund_id)
-      .maybeSingle(),
+    fundAsked,
     supabase
       .from("vouchers")
       .select(
@@ -97,8 +106,12 @@ export default async function ReplenishmentDetailPage({
       .order("pcv_number", { ascending: true }),
     supabase.from("categories").select("id, name"),
     supabase.from("profiles").select("id, full_name").in("id", profileIds),
+    supabase.from("liquidation_items").select("liquidation_id,particulars,amount,category_id").in("liquidation_id", liquidationIds).order("position"),
+    workflow.from("liquidation_receipt_lines").select("*").in("liquidation_id",liquidationIds).order("position"),
   ]);
 
+  if (expenseError) throw new Error(expenseError.message);
+  if (receipts.error) throw new Error(receipts.error.message);
   if (fundResult.error) throw new Error(fundResult.error.message);
   if (vouchersResult.error) throw new Error(vouchersResult.error.message);
   if (categoriesResult.error) throw new Error(categoriesResult.error.message);
@@ -165,11 +178,7 @@ export default async function ReplenishmentDetailPage({
   // What this report covers, and what was recorded after it (those expenses count toward the next replenishment)
   const sortedPcv = vouchers.map((voucher) => voucher.pcv_number).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const sortedDates = vouchers.map((voucher) => voucher.voucher_date).sort();
-  const openVouchers = await supabase.from("vouchers").select("id").eq("fund_id", replenishment.fund_id).is("replenishment_id", null);
-  const openIds = (openVouchers.data ?? []).map((row) => row.id);
-  const laterLiquidations = openIds.length
-    ? await supabase.from("liquidations").select("total_spent").eq("status", "approved").gt("reviewed_at", replenishment.created_at).in("voucher_id", openIds)
-    : { data: [] as { total_spent: number }[] };
+  const [laterLiquidations, markerEncoding, trails, unencoded] = await Promise.all([laterAsked, markerAsked, trailAsked, unencodedAsked]);
   const scopeInput = {
     voucherCount: vouchers.length,
     entryCount: expenseCount,
@@ -192,7 +201,6 @@ export default async function ReplenishmentDetailPage({
     ? (profileNames.get(replenishment.reviewed_by) ?? "—")
     : null;
   const keepsSheet = fundResult.data?.sheet_ledger !== false;
-  const markerEncoding = await replenishmentEncoding(id);
   const timeline = buildReplenishmentTimeline({
     status: replenishment.status,
     total: String(replenishment.total),
@@ -212,10 +220,7 @@ export default async function ReplenishmentDetailPage({
     recordedBy: stages.paid_by ? (profileNames.get(stages.paid_by) ?? "Accounting") : null,
     recordedAt: stages.paid_at,
   }, w.timeline);
-  const moneyTrail = (await loadMoneyTrails([{ id: replenishment.fund_id, amount: Number(fundResult.data?.amount ?? 0) }])).get(replenishment.fund_id) ?? null;
-  const unencoded = ["submitted", "accounting_approved"].includes(replenishment.status)
-    ? await unencodedLiquidations(id)
-    : [];
+  const moneyTrail = trails.get(replenishment.fund_id) ?? null;
   const status = isReplenishmentStatus(replenishment.status)
     ? replenishment.status
     : "draft";

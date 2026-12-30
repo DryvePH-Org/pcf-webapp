@@ -62,14 +62,10 @@ export async function replenishmentEncoding(replenishmentId: string): Promise<Re
     .eq("replenishment_id", replenishmentId)
     .maybeSingle();
   if (!rollover) return null;
-  const { data: operation } = await db
-    .from("grokbot_operations")
-    .select("status,error,report,updated_at")
-    .eq("replenishment_id", replenishmentId)
-    .maybeSingle();
-  const { data: workbook } = rollover.book_id
-    ? await db.from("sheet_workbooks").select("name,spreadsheet_id").eq("id", rollover.book_id).maybeSingle()
-    : { data: null };
+  const [{ data: operation }, { data: workbook }] = await Promise.all([
+    db.from("grokbot_operations").select("status,error,report,updated_at").eq("replenishment_id", replenishmentId).maybeSingle(),
+    rollover.book_id ? db.from("sheet_workbooks").select("name,spreadsheet_id").eq("id", rollover.book_id).maybeSingle() : { data: null },
+  ]);
   return {
     ...info(operation, rollover.status, rollover.report, rollover.error, rollover.created_at),
     workbook: workbook?.name,

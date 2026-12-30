@@ -20,6 +20,8 @@ for (const [path, most] of [["/vouchers/new", 0.24], ["/requests/new?mode=form",
     const context = await browser.newContext({ viewport: { width: 320, height: 640 } });
     await context.addCookies(await cookiesFor("custodian", baseURL!));
     const page = await context.newPage();
+    // Chewy's one-time greeting can open over the link
+    await page.addInitScript(() => localStorage.setItem("pcf:chewy-greeted", "1"));
     await page.goto(path);
     const menu = page.getByRole("navigation", { name: "Primary" });
     await expect(page.locator("html[data-action-bar]")).toHaveCount(1, { timeout: 15000 });

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ArrowLeft, History, Images, ReceiptText, Scale } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/shared/link";
 
 import { holderName, type Holders } from "@/components/advances/advance-line";
 import { PageHeader } from "@/components/layout/page-header";

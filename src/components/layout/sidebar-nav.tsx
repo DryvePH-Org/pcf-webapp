@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import Link from "@/components/shared/link";
 import { AccentPicker } from "@/components/layout/accent-picker";
 import { PcfLogo } from "@/components/layout/pcf-logo";
 import { ChewyPet } from "@/components/chewy/chewy-pet";
@@ -14,6 +13,7 @@ import { useMessages } from "@/i18n/client";
 import { isItemActive, itemIndicator, type NavItem } from "@/lib/navigation";
 import type { NavIndicators } from "@/lib/nav-indicators";
 import type { Role } from "@/lib/permissions";
+import { useWhere } from "@/lib/going";
 import { cn } from "@/lib/utils";
 
 export function SidebarNav({
@@ -25,7 +25,7 @@ export function SidebarNav({
   user: { full_name: string; role: Role; otherRole: Role | null };
   badges?: NavIndicators;
 }) {
-  const pathname = usePathname();
+  const pathname = useWhere();
   const m = useMessages().shell;
 
   return (

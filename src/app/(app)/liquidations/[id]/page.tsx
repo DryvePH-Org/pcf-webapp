@@ -5,7 +5,7 @@ import { loadAdvanceStory, loadHolders } from "@/lib/advances-data";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { WorkflowDatabase } from "@/lib/workflow";
 import { CustodianReceiptReview } from "@/components/liquidations/custodian-receipt-review";
-import Link from "next/link";
+import Link from "@/components/shared/link";
 import { Paperclip, ReceiptText } from "lucide-react";
 import { Callout } from "@/components/shared/callout";
 import { EncodingReport } from "@/components/sheets/encoding-report";
@@ -13,6 +13,7 @@ import { liquidationEncoding } from "@/lib/sheets/encoding";
 import { LiquidationStatusPill } from "@/components/shared/flow-status-pills";
 import { SheetApprovalControl } from "@/components/sheets/approval-control";
 import { sheetsAdmin } from "@/lib/sheets/database";
+import { ask } from "@/lib/together";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { CsvExportButton } from "@/components/shared/csv-export-button";
@@ -39,35 +40,66 @@ import type { Json } from "@/lib/database.types";
 import { getMessages } from "@/i18n/server";
 
 export default async function LiquidationDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ history?: string }> }) {
+  const { id } = await params;
+  if (!z.uuid().safeParse(id).success) {
+    await requireUser("/liquidations");
+    notFound();
+  }
+  const db = await createClient();
+  const workflow = db as unknown as SupabaseClient<WorkflowDatabase>;
+  // Asked while the person is checked; the database answers with their own access, and nothing is shown before the check.
+  const asked = ask(db.from("liquidations").select("*").eq("id", id).maybeSingle());
+  const itemsAsked = ask(db.from("liquidation_items").select("*").eq("liquidation_id", id).order("position"));
+  const receiptsAsked = ask(workflow.from("liquidation_receipt_lines").select("*").eq("liquidation_id", id).order("position"));
+  const photosAsked = ask(workflow.from("liquidation_item_photos").select("item_id,path,position").eq("liquidation_id", id).order("position"));
+  const editAsked = ask(db.rpc("can_edit_liquidation", { p_id: id }));
   const user = await requireUser("/liquidations");
   const msgs = await getMessages();
   const m = msgs.liquidation.detail;
   const statusLabel = (status: string) => msgs.common.liquidationStatus[status] ?? status;
-  const { id } = await params;
-  if (!z.uuid().safeParse(id).success) notFound();
-  const db = await createClient();
-  const { data: l, error } = await db.from("liquidations").select("*").eq("id", id).maybeSingle();
+  const { data: l, error } = await asked;
   if (error) throw new Error(error.message);
   if (!l) notFound();
   const historyParam = (await searchParams).history ?? "1";
   const historyPage = /^\d+$/.test(historyParam) ? Math.max(1, Math.min(100000, Number(historyParam))) : 1;
-  const [items, categories, context, settlements, revisions, editAccess] = await Promise.all([
-    db.from("liquidation_items").select("*").eq("liquidation_id", id).order("position"),
+  // Questions that need only the liquidation itself. What the reviewer alone needs is asked when this person may turn out
+  // to be the reviewer, and used only once that is certain (see canReview).
+  const server = createAdminClient();
+  const typedServer = server as unknown as SupabaseClient<WorkflowDatabase>;
+  const filer = (l as typeof l & { filed_by: string | null }).filed_by;
+  const own = user.id === l.owner_id;
+  const maybeReviewer = l.status === "submitted" && ["admin", "custodian", "approver"].includes(user.role) && l.flow_version === 2;
+  const jobAsked = ask((async () => {
+    const { data: job } = await sheetsAdmin().from("sheet_jobs").select("status,error,report,updated_at,preview_id").eq("liquidation_id", id).maybeSingle();
+    const { data: preview } = job ? await sheetsAdmin().from("sheet_previews").select("summary").eq("id", job.preview_id).single() : { data: null };
+    return { job, preview };
+  })());
+  const encodingAsked = ask(liquidationEncoding(id));
+  const storyAsked = ask(loadAdvanceStory({ voucherId: l.voucher_id }));
+  const holdersAsked = ask(loadHolders());
+  const ledgerAsked = ask(workflow.from("funds").select("sheet_ledger").eq("id", l.fund_id).maybeSingle());
+  const selfAsked = own && user.role === "custodian" ? ask(workflow.rpc("self_approval_allowed", { p_fund: l.fund_id, p_user: l.owner_id })) : null;
+  const gatewayAsked = user.role === "approver" ? ask(workflow.rpc("approver_reviews_owner", { p_fund: l.fund_id, p_owner: l.owner_id })) : null;
+  const withdrawAsked = l.status === "submitted" && (own || (Boolean(filer) && filer !== l.owner_id && user.id === filer)) ? ask(workflow.rpc("liquidation_withdraw_blocker", { p_id: id })) : null;
+  const departmentsAsked = ask(editAsked.then((may) => (may.data ? server.from("liquidations").select("department, owner_id").neq("department", "").order("updated_at", { ascending: false }).limit(2000) : null)));
+  const bookAsked = maybeReviewer ? ask(server.from("sheet_workbooks").select("id").eq("fund_id", l.fund_id).eq("enabled", true).limit(1).maybeSingle()) : null;
+  const tagsAsked = maybeReviewer ? ask(workflow.rpc("list_custodian_tags", { p_fund: l.fund_id })) : null;
+  const memoryAsked = maybeReviewer ? ask(typedServer.rpc("supplier_memory", { p_fund: l.fund_id })) : null;
+  const readsAsked = maybeReviewer || l.entry_mode === "quick" ? ask(typedServer.from("receipt_reads").select("item_id,receipt_path,status,result").eq("liquidation_id", id)) : null;
+
+  const [items, categories, context, settlements, revisions, editAccess, receiptRows, photoRows] = await Promise.all([
+    itemsAsked,
     db.from("categories").select("id,name,is_active").order("name"),
     db.rpc("liquidation_context", { p_voucher_id: l.voucher_id }),
     db.from("cash_settlements").select("*").eq("liquidation_id", id).maybeSingle(),
     db.from("liquidation_revisions").select("*", { count: "exact" }).eq("liquidation_id", id).order("revision", { ascending: false }).range((historyPage - 1) * 10, historyPage * 10 - 1),
-    db.rpc("can_edit_liquidation", { p_id: id }),
+    editAsked,
+    receiptsAsked,
+    // up to 5 more pictures per line, kept beside the main one
+    photosAsked,
   ]);
   for (const result of [items, categories, context, settlements, revisions, editAccess]) if (result.error) throw new Error(result.error.message);
-  const {data:sheetJob}=await sheetsAdmin().from("sheet_jobs").select("status,error,report,updated_at,preview_id").eq("liquidation_id",id).maybeSingle();
-  const {data:sheetPreview}=sheetJob?await sheetsAdmin().from("sheet_previews").select("summary").eq("id",sheetJob.preview_id).single():{data:null};
-  const sheetSummary=sheetPreview?.summary && typeof sheetPreview.summary === "object" && !Array.isArray(sheetPreview.summary)?sheetPreview.summary:null;
-  const workflow = db as unknown as SupabaseClient<WorkflowDatabase>;
-  const receiptRows = await workflow.from("liquidation_receipt_lines").select("*").eq("liquidation_id", id).order("position");
   if (receiptRows.error) throw new Error(receiptRows.error.message);
-  // up to 5 more pictures per line, kept beside the main one
-  const photoRows = await workflow.from("liquidation_item_photos").select("item_id,path,position").eq("liquidation_id", id).order("position");
   if (photoRows.error) throw new Error(photoRows.error.message);
   const extraByItem = new Map<string, string[]>();
   for (const photo of photoRows.data ?? []) extraByItem.set(photo.item_id, [...(extraByItem.get(photo.item_id) ?? []), photo.path]);
@@ -76,7 +108,6 @@ export default async function LiquidationDetailPage({ params, searchParams }: { 
   const filing = l as typeof l & { filed_by: string | null; filed_by_name: string | null };
   const filedForOwner = Boolean(filing.filed_by) && filing.filed_by !== l.owner_id;
   const isFiler = filedForOwner && user.id === filing.filed_by;
-  const encoding = await liquidationEncoding(id);
   const rows = items.data ?? [];
   const cats = categories.data ?? [];
   const voucher = context.data?.[0];
@@ -85,38 +116,38 @@ export default async function LiquidationDetailPage({ params, searchParams }: { 
   const settlement = settlements.data;
   // A custodian may review her own liquidation only where the fund allows it (every such step is audited).
   const selfApproval = user.id === l.owner_id && user.role === "custodian"
-    ? Boolean((await workflow.rpc("self_approval_allowed", { p_fund: l.fund_id, p_user: l.owner_id })).data)
+    ? Boolean((await selfAsked)?.data)
     : false;
   // The fund's assigned approver can review a custodian's own liquidation too (the database enforces it).
   const approverGateway = user.role === "approver"
-    ? Boolean((await workflow.rpc("approver_reviews_owner", { p_fund: l.fund_id, p_owner: l.owner_id })).data)
+    ? Boolean((await gatewayAsked)?.data)
     : false;
   // A custodian of the fund who filed it for the employee may review it herself (it is recorded); an administrator may not.
   const filerBlocked = isFiler && user.role !== "custodian";
   const canReview = l.status === "submitted" && !filerBlocked && ((((user.id !== l.owner_id || selfApproval) && ["admin", "custodian"].includes(user.role))) || approverGateway);
   // The person who filed it may take it back until the custodian starts on it; the database says when that stops.
   const mayWithdraw = l.status === "submitted" && (user.id === l.owner_id || isFiler);
-  const withdrawBlocked = mayWithdraw ? (await workflow.rpc("liquidation_withdraw_blocker", { p_id: id })).data ?? null : null;
+  const withdrawBlocked = mayWithdraw ? (await withdrawAsked)?.data ?? null : null;
   const withdrawal = l as typeof l & { withdrawn_at: string | null; withdraw_note: string | null };
   // A database-only fund has no sheet: approval needs no sheet update, and there is no company column.
-  const fundLedger = await workflow.from("funds").select("sheet_ledger").eq("id", l.fund_id).maybeSingle();
+  const fundLedger = await ledgerAsked;
   if (fundLedger.error) throw new Error(fundLedger.error.message);
   const databaseOnly = fundLedger.data?.sheet_ledger === false;
   // A requester files the same department each time: start from the last one they used, and offer the departments
   // already in use (theirs first) to choose from.
   const departmentRows = editAccess.data
-    ? (await createAdminClient().from("liquidations").select("department, owner_id").neq("department", "").order("updated_at", { ascending: false }).limit(2000)).data ?? []
+    ? (await departmentsAsked)?.data ?? []
     : [];
   const lastDepartment = departmentRows.find(row => row.owner_id === l.owner_id)?.department ?? "";
   const departments = departmentChoices(departmentRows, l.owner_id);
   // Sheets with a COMPANY column (DRYVE) ask the custodian to pick it for each expense.
   const fundBook = canReview && flow.flow_version === 2 && !databaseOnly
-    ? await createAdminClient().from("sheet_workbooks").select("id").eq("fund_id", l.fund_id).eq("enabled", true).limit(1).maybeSingle()
-    : { data: null };
-  const companies = fundBook.data && isGrokbotBook(fundBook.data.id) ? [...targetForBook(fundBook.data.id).layout.companies] : [];
+    ? await bookAsked
+    : null;
+  const companies = fundBook?.data && isGrokbotBook(fundBook.data.id) ? [...targetForBook(fundBook.data.id).layout.companies] : [];
   const tagOptions = canReview && flow.flow_version === 2
-    ? await workflow.rpc("list_custodian_tags", { p_fund: l.fund_id })
-    : { data: [] };
+    ? (await tagsAsked)?.data ?? []
+    : [];
 
   // Spending at the approval limit, or above the per-transaction limit, needs an approver (anyone but the employee being paid) before the payment.
   const needsApproval = difference.kind === "reimbursement" && (l.total_spent >= voucher.approval_threshold || l.total_spent > voucher.per_txn_limit);
@@ -130,8 +161,7 @@ export default async function LiquidationDetailPage({ params, searchParams }: { 
   const quickMode = Boolean(editAccess.data) && l.entry_mode === "quick";
   const quickReads: Record<string, { read: QuickRead | null; failed: boolean }> = {};
   if (quickMode) {
-    const { data: readRows } = await (createAdminClient() as unknown as SupabaseClient<WorkflowDatabase>).from("receipt_reads").select("item_id,status,result").eq("liquidation_id", id);
-    for (const row of readRows ?? []) quickReads[row.item_id] = { read: row.status === "done" ? quickRead(row.result) : null, failed: row.status === "failed" };
+    for (const row of (await readsAsked)?.data ?? []) quickReads[row.item_id] = { read: row.status === "done" ? quickRead(row.result) : null, failed: row.status === "failed" };
   }
   const urls = new Map<string, string>();
   await Promise.all([...paths].map(async path => { const { data, error: linkError } = await db.storage.from("liquidation-receipts").createSignedUrl(path, 600); if (!linkError && data) urls.set(path, data.signedUrl); }));
@@ -144,13 +174,9 @@ export default async function LiquidationDetailPage({ params, searchParams }: { 
     : [];
   let prefilled: ReturnType<typeof prefillFromReads> = { lines: reviewLines, notes: {} };
   if (reviewLines.length && !receiptRows.data?.length) {
-    const admin = createAdminClient() as unknown as SupabaseClient<WorkflowDatabase>;
-    const [reads, memory] = await Promise.all([
-      admin.from("receipt_reads").select("receipt_path, status, result").eq("liquidation_id", id),
-      admin.rpc("supplier_memory", { p_fund: l.fund_id }),
-    ]);
-    const states = new Map<string, ReadState>((reads.data ?? []).map(read => [read.receipt_path, { status: read.status, result: read.result as ReadResult | null }]));
-    prefilled = prefillFromReads(reviewLines, states, memory.data ?? [], tagOptions.data ?? []);
+    const [reads, memory] = await Promise.all([readsAsked, memoryAsked]);
+    const states = new Map<string, ReadState>((reads?.data ?? []).map(read => [read.receipt_path, { status: read.status, result: read.result as ReadResult | null }]));
+    prefilled = prefillFromReads(reviewLines, states, memory?.data ?? [], tagOptions);
   }
   // every picture of a receipt (the main one first), for the photo shown beside the review fields
   const picturesByPath: Record<string, string[]> = {};
@@ -160,9 +186,11 @@ export default async function LiquidationDetailPage({ params, searchParams }: { 
       .filter(path => /\.(jpe?g|png|webp|gif)$/i.test(path))
       .map(path => urls.get(path)).filter((url): url is string => Boolean(url));
   }
+  const [{ job: sheetJob, preview: sheetPreview }, encoding] = await Promise.all([jobAsked, encodingAsked]);
+  const sheetSummary=sheetPreview?.summary && typeof sheetPreview.summary === "object" && !Array.isArray(sheetPreview.summary)?sheetPreview.summary:null;
   const nameByCategory = new Map(cats.map(cat => [cat.id, cat.name]));
   const isOwner = user.id === l.owner_id;
-  const [story, holders] = await Promise.all([loadAdvanceStory({ voucherId: l.voucher_id }), loadHolders()]);
+  const [story, holders] = await Promise.all([storyAsked, holdersAsked]);
   const w = msgs.advances;
   const filling = Boolean(editAccess.data);
   const mine = Boolean(story?.advance.mine);
@@ -223,7 +251,7 @@ export default async function LiquidationDetailPage({ params, searchParams }: { 
         {sheetJob.status !== "synced" && ["custodian", "admin"].includes(user.role) ? <SheetApprovalControl id={id} retry /> : null}
       </EncodingReport>
     ) : null}
-    {canReview && flow.flow_version===2 ? <CustodianReceiptReview key={`${id}:${flow.receipt_review_revision}`} id={id} revision={flow.receipt_review_revision} total={Number(l.total_spent)} advance={Number(l.amount_received)} filingDate={l.filing_date} tags={tagOptions.data??[]} urls={Object.fromEntries(urls)} aiReady={Boolean(process.env.GROQ_API_KEY)} reviewSaved={flow.receipt_reviewed_by===user.id} reviewedByOther={Boolean(flow.receipt_reviewed_by)&&flow.receipt_reviewed_by!==user.id} requested={rows.map(item=>({particulars:item.particulars,amount:String(item.amount)}))} companies={companies} databaseOnly={databaseOnly}
+    {canReview && flow.flow_version===2 ? <CustodianReceiptReview key={`${id}:${flow.receipt_review_revision}`} id={id} revision={flow.receipt_review_revision} total={Number(l.total_spent)} advance={Number(l.amount_received)} filingDate={l.filing_date} tags={tagOptions} urls={Object.fromEntries(urls)} aiReady={Boolean(process.env.GROQ_API_KEY)} reviewSaved={flow.receipt_reviewed_by===user.id} reviewedByOther={Boolean(flow.receipt_reviewed_by)&&flow.receipt_reviewed_by!==user.id} requested={rows.map(item=>({particulars:item.particulars,amount:String(item.amount)}))} companies={companies} databaseOnly={databaseOnly}
       initial={prefilled.lines} readNotes={prefilled.notes} pictures={picturesByPath} /> : null}
     {receiptRows.data?.length ? <section className="space-y-3 rounded-xl border p-4"><h2 className="font-semibold">{m.receiptEntries}</h2>{receiptRows.data.map(row=><div key={row.id} className="space-y-1 border-t pt-3 text-sm"><p>{row.supplier} · {row.tag} · {formatDate(row.expense_date)}</p><p>{row.particulars} · {formatPHP(row.amount)}</p><p>{m.tin} {row.tin} · {m.plate} {row.plate||'—'} · {m.receipt} {row.receipt_number||'—'}</p><p className="text-muted-foreground">{row.receipt_path ? m.receiptVerified : m.reviewedWithoutReceipt}</p></div>)}</section>:null}
     {user.role === "admin" && l.status !== "draft" ? <LiquidationCorrection id={id} pcv={l.pcv_number} status={LIQUIDATION_LABELS[l.status]} /> : null}

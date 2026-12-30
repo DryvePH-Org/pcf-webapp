@@ -1,10 +1,12 @@
 import { Banknote, CalendarDays, CircleCheck, ClipboardCheck, Clock, Download, HandCoins, History, MessageSquareText, ReceiptText, Scale, Search, type LucideIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/shared/link";
 
 import { AdvanceLine } from "@/components/advances/advance-line";
 import { PageHeader } from "@/components/layout/page-header";
 import { RequestBudgetButton } from "@/components/requests/request-budget-button";
 import { GlanceCard, GlanceGrid, HowItWorks, Lines, Nothing } from "@/components/shared/glance";
+import { LoadingArea } from "@/components/shared/loading-area";
+import { GoForm } from "@/components/shared/go-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getMessages } from "@/i18n/server";
@@ -132,7 +134,7 @@ export default async function AdvancesPage({ searchParams }: { searchParams: Pro
           {late || filters.show === "late" ? <Link href={go({ show: filters.show === "late" ? "" : "late", stage: "" })} scroll={false} aria-current={filters.show === "late" ? "true" : undefined} className={cn(chip, filters.show === "late" ? chipOn : "bg-late-soft text-late hover:bg-late-soft/70")}>{w.onlyLate(late)}</Link> : null}
           {flagged || filters.show === "flagged" ? <Link href={go({ show: filters.show === "flagged" ? "" : "flagged", stage: "" })} scroll={false} aria-current={filters.show === "flagged" ? "true" : undefined} className={cn(chip, filters.show === "flagged" ? chipOn : "bg-late-soft text-late hover:bg-late-soft/70")}>{w.onlyFlagged(flagged)}</Link> : null}
         </div>
-        <form method="get" action="/advances" role="search" className="flex w-full flex-wrap items-center gap-2 xl:w-auto xl:shrink-0 xl:flex-nowrap xl:items-start">
+        <GoForm key={advancesHref(filters)} action="/advances" role="search" className="flex w-full flex-wrap items-center gap-2 xl:w-auto xl:shrink-0 xl:flex-nowrap xl:items-start">
           {(["stage", "fund", "show"] as const).map((key) => (filters[key] ? <input key={key} type="hidden" name={key} value={filters[key]} /> : null))}
           {filters.mine ? <input type="hidden" name="mine" value="1" /> : null}
           <Input name="q" type="search" maxLength={100} defaultValue={filters.q} placeholder={w.searchHint} aria-label={w.search} className="min-w-0 flex-1 lg:w-68 lg:flex-none" />
@@ -145,11 +147,12 @@ export default async function AdvancesPage({ searchParams }: { searchParams: Pro
             </div>
           </details>
           {searching ? <Button variant="ghost" nativeButton={false} render={<Link href={go({ q: "", from: "", to: "" })} />}>{w.clear}</Button> : null}
-        </form>
+        </GoForm>
       </div>
 
       {searching ? <p role="status" className="text-sm text-muted-foreground">{w.found(list.length + (past?.total ?? 0))}</p> : null}
 
+      <LoadingArea>
       <GlanceGrid>
         {mine.length ? (
           <GlanceCard icon={ClipboardCheck} title={w.yourTurn} hint={w.yourTurnHint} width="all" value={String(mine.length)}>
@@ -181,6 +184,7 @@ export default async function AdvancesPage({ searchParams }: { searchParams: Pro
           </GlanceCard>
         ) : null}
       </GlanceGrid>
+      </LoadingArea>
 
       {!wantsPast && !filters.show ? (
         <p className="text-center"><Link href={go({ stage: "past" })} className="tap-link inline-flex items-center gap-1.5 text-sm font-semibold text-brand-text underline-offset-4 hover:underline"><History className="size-4" aria-hidden />{w.seePast}</Link></p>

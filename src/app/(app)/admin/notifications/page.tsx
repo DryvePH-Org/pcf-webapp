@@ -1,8 +1,9 @@
 import { BellRing, Mail } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/shared/link";
 
 import { PageHeader } from "@/components/layout/page-header";
 import { Facts, GlanceCard, GlanceGrid, HowItWorks, Lines, Nothing, OpenLine, Pill, SplitBar, TurnCard, type PillTone } from "@/components/shared/glance";
+import { LoadingArea } from "@/components/shared/loading-area";
 import { Button } from "@/components/ui/button";
 import { getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
@@ -68,6 +69,7 @@ export default async function AdminNotificationsPage({ searchParams }: { searchP
               ))}
             </ul>
           ) : null}
+          <LoadingArea className="space-y-4">
           {rows.length === 0 ? <Nothing icon={Mail}>{status ? w.noMatch : <><b>{w.none}.</b> {w.noneSay}</>}</Nothing> : null}
           {[...byDay].map(([day, emails]) => (
             <section key={day} aria-label={dayName(day)} className="space-y-2">
@@ -82,6 +84,7 @@ export default async function AdminNotificationsPage({ searchParams }: { searchP
               </Lines>
             </section>
           ))}
+          </LoadingArea>
         </GlanceCard>
       </GlanceGrid>
       <HowItWorks title={w.how}>{w.rules.map(([name, say]) => <p key={name}><b>{name}</b> {say}</p>)}</HowItWorks>

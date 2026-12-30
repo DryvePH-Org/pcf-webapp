@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/shared/link";
 import { useCallback, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { PcfLogo } from "@/components/layout/pcf-logo";
@@ -13,7 +13,9 @@ import { BottomTabBar } from "@/components/layout/bottom-tab-bar";
 import { SectionTabs } from "@/components/layout/section-tabs";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { UserMenu } from "@/components/layout/user-menu";
+import { LoadingArea } from "@/components/shared/loading-area";
 import { useMessages } from "@/i18n/client";
+import { GoContext, useGo } from "@/lib/going";
 import { markNavSeen } from "@/actions/nav-indicators";
 import { mobileNavFor, navFor } from "@/lib/navigation";
 import type { NavIndicators } from "@/lib/nav-indicators";
@@ -35,6 +37,7 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const go = useGo();
   const m = useMessages().shell;
   const [badges, setBadges] = useState<NavIndicators>({});
   useEffect(() => {
@@ -79,6 +82,7 @@ export function AppShell({
   const { primary, overflow } = mobileNavFor(user.role);
 
   return (
+    <GoContext value={go}>
     <PetProvider initial={user.pet} christmas={christmas}>
     <div className="min-h-svh bg-background print:min-h-0 print:bg-white">
       <SidebarNav items={items} user={user} badges={badges} />
@@ -103,7 +107,7 @@ export function AppShell({
 
         <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 px-4 py-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:py-7 lg:pb-12 print:max-w-none print:p-0">
           <SectionTabs role={user.role} badges={badges} />
-          {children}
+          <LoadingArea kind="page">{children}</LoadingArea>
         </main>
       </div>
 
@@ -111,5 +115,6 @@ export function AppShell({
       <BottomTabBar primary={primary} overflow={overflow} badges={badges} />
     </div>
     </PetProvider>
+    </GoContext>
   );
 }

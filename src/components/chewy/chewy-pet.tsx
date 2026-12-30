@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import Link from "next/link";
+import Link from "@/components/shared/link";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 import { FlowSteps, useFlowLang } from "@/components/dashboard/flow-card";
@@ -443,14 +443,14 @@ export function ChewyPet({ role, badges, bubble = "above", canBeBig = false, cla
       <p className="font-semibold">{chewyHello(lang, pet.name, pet.species)}</p>
       <p className="mt-1 text-muted-foreground">{says.text}</p>
       {says.link ? (
-        <Link href={says.link.href} onClick={() => setOpen(false)} className="tap-link mt-1 inline-block font-semibold underline underline-offset-4">
+        <Link closes href={says.link.href} onClick={() => setOpen(false)} className="tap-link mt-1 inline-block font-semibold underline underline-offset-4">
           {says.link.label}
         </Link>
       ) : null}
       <p className="mt-3 font-medium">{chewyAsk(lang)}</p>
       <div className="mt-1.5 flex flex-wrap gap-1.5">
         {chewyHelps(role, lang).map((help) => (
-          <Link key={help.href} href={help.href} onClick={() => setOpen(false)} className={chip}>
+          <Link closes key={help.href} href={help.href} onClick={() => setOpen(false)} className={chip}>
             {help.label}
           </Link>
         ))}

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/shared/link";
 import { Check, ChevronRight, CircleCheck, CircleHelp, Clock, X, type LucideIcon } from "lucide-react";
 
 import { formatPHP } from "@/lib/money";

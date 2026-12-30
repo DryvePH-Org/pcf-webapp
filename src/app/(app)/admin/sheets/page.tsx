@@ -1,5 +1,5 @@
 import { ChartColumn } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/shared/link";
 
 import { PageHeader } from "@/components/layout/page-header";
 import { topButtons } from "@/components/shared/glance";

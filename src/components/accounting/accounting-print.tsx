@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/shared/link";
 import { Files } from "lucide-react";
 
 import { SpendingCharts } from "@/components/accounting/spending-charts";

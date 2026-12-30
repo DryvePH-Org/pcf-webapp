@@ -1,4 +1,5 @@
-import Link from "next/link";
+import Link from "@/components/shared/link";
+import { LoadingArea } from "@/components/shared/loading-area";
 import { ArrowLeft, FileSpreadsheet } from "lucide-react";
 
 import { PageHeader } from "@/components/layout/page-header";
@@ -118,7 +119,9 @@ export default async function AccountSummaryPage({ searchParams }: { searchParam
         ) : missing ? (
           <Callout tone="warning" title={w.missing(asked)}>{w.missingBody}</Callout>
         ) : null}
-        <AccountSummaryCard title={`${fund.name} · ${nameOf(summary.label)}`} summary={summary} latest={latest} read={book.last_synced_at ? w.readOn(formatDateTime(book.last_synced_at)) : w.notRead} w={messages} />
+        <LoadingArea>
+          <AccountSummaryCard title={`${fund.name} · ${nameOf(summary.label)}`} summary={summary} latest={latest} read={book.last_synced_at ? w.readOn(formatDateTime(book.last_synced_at)) : w.notRead} w={messages} />
+        </LoadingArea>
         <SheetProblem syncError={book.sync_error} />
         {age.stale ? <p className="text-sm text-wait">{age.label}. {w.stale}</p> : null}
         {canRead ? <ReadSheetButton book={book.id} /> : null}

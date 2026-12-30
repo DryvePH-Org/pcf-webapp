@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { CalendarDays, Files, FileSpreadsheet, Flag, ListChecks, ReceiptText, Settings2, Tags, Wallet } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/shared/link";
 
 import { AccountingPrint } from "@/components/accounting/accounting-print";
 import { ExpenseLines } from "@/components/accounting/expense-lines";
@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { PrintButton } from "@/components/layout/print-button";
 import { Callout } from "@/components/shared/callout";
 import { AmountBars, GlanceCard, GlanceGrid, HeroCard, HowItWorks, LinkRows, mainButton, MonthBars, Nothing, onHero, onHeroQuiet, sideButton, topButtons } from "@/components/shared/glance";
+import { LoadingArea } from "@/components/shared/loading-area";
 import { RolloverRetry } from "@/components/sheets/rollover-retry";
 import { Button } from "@/components/ui/button";
 import { getMessages } from "@/i18n/server";
@@ -37,23 +38,23 @@ export default async function AccountingPage({
   const params = await searchParams;
   const [db, messages] = await Promise.all([createClient(), getMessages()]);
   const w = messages.accounting;
-  const [normalized, workbooks, profiles, funds] = await Promise.all([
+  // hand edits in the sheet that the app followed or could not follow: the last 30 days, and anything still open
+  const sinceEdits = daysAgoIso(30);
+  const [normalized, workbooks, profiles, funds, sheetEdits] = await Promise.all([
     loadAccountingFilters(params),
     db.from("sheet_workbooks").select("*").order("name"),
     db.from("profiles").select("id,full_name,role,also_custodian").order("full_name"),
     // a fund with no workbook is listed as "fund:<id>"
     (db as unknown as SupabaseClient<WorkflowDatabase>).from("funds").select("id,name,sheet_ledger").order("name"),
+    (db as unknown as SupabaseClient<WorkflowDatabase>)
+      .from("sheet_edit_log")
+      .select("id,kind,summary,applied,detected_at,resolved_at")
+      .or(`and(applied.eq.false,resolved_at.is.null),and(applied.eq.true,detected_at.gte.${sinceEdits})`)
+      .order("detected_at", { ascending: false })
+      .limit(30),
   ]);
   if (workbooks.error || profiles.error || funds.error)
     throw new Error("Could not load the Accounting dashboard.");
-  // hand edits in the sheet that the app followed or could not follow: the last 30 days, and anything still open
-  const sinceEdits = daysAgoIso(30);
-  const sheetEdits = await (db as unknown as SupabaseClient<WorkflowDatabase>)
-    .from("sheet_edit_log")
-    .select("id,kind,summary,applied,detected_at,resolved_at")
-    .or(`and(applied.eq.false,resolved_at.is.null),and(applied.eq.true,detected_at.gte.${sinceEdits})`)
-    .order("detected_at", { ascending: false })
-    .limit(30);
   const { filters, error } = normalized;
   const books = workbooks.data as Workbook[];
   const people = new Map(
@@ -75,7 +76,6 @@ export default async function AccountingPage({
         <Button variant="outline" className="h-11" nativeButton={false} render={<Link href="/accounting" />}>{w.find.reset}</Button>
       </div>
     );
-  const report = await loadAccountingReport(filters);
   let pendingQuery = db
     .from("sheet_rollovers")
     .select("id,replenishment_id,target_name,error,book_id", { count: "exact" })
@@ -86,7 +86,7 @@ export default async function AccountingPage({
     "book_id",
     scopedBooks.map((book) => book.id),
   );
-  const pending = await pendingQuery;
+  const [report, pending] = await Promise.all([loadAccountingReport(filters), pendingQuery]);
   if (pending.error)
     throw new Error("Could not read the replenishment markers.");
   // every place records can belong to: the sheet workbooks, the funds with no sheet, and any other fund with records here
@@ -231,6 +231,7 @@ export default async function AccountingPage({
           </p>
         </div>
 
+        <LoadingArea className="space-y-5">
         <GlanceGrid early>
           <HeroCard
             width="main"
@@ -256,6 +257,7 @@ export default async function AccountingPage({
 
         {/* someone looking for an expense sees what was found first */}
         {active.length ? <>{records}{charts}</> : <>{charts}{records}</>}
+        </LoadingArea>
 
         <section id="workbooks" className="scroll-mt-20">
           <WorkbookBalances books={scopedBooks} people={people} report={report} w={w} canRead={viewer.role === "admin" || viewer.role === "accounting"} />

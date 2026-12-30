@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link from "@/components/shared/link";
 import { X } from "lucide-react";
 
 import { OptionSelect } from "@/components/shared/option-select";
@@ -12,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { useMessages } from "@/i18n/client";
 import { AUDIT_DOINGS, AUDIT_GROUPS, type AuditGroup } from "@/lib/audit";
 import { auditUrl, type AuditFilters } from "@/lib/audit-url";
+import { useGo } from "@/lib/going";
 import { cn } from "@/lib/utils";
 
 const chip = "inline-flex min-h-10 items-center rounded-full px-4 text-sm font-semibold whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-11";
@@ -25,11 +25,11 @@ export function AuditFilterForm({ filters, people, periods }: {
   periods: { key: string; label: string; from: string; to: string }[];
 }) {
   const w = useMessages().audit;
-  const router = useRouter();
+  const open = useGo();
   const ready = !filters.from && !filters.to ? "" : (periods.find((one) => one.from === filters.from && one.to === filters.to)?.key ?? "choose");
   const [choosing, setChoosing] = useState(false);
   const period = choosing ? "choose" : ready;
-  const go = (next: Partial<AuditFilters>) => router.push(auditUrl(filters, { ...next, page: 1 }), { scroll: false });
+  const go = (next: Partial<AuditFilters>) => open(auditUrl(filters, { ...next, page: 1 }), { scroll: false });
   const groups: [AuditGroup | "", string][] = [["", w.groups.all], ...(Object.keys(AUDIT_GROUPS) as AuditGroup[]).map((key): [AuditGroup, string] => [key, w.groups[key]])];
   const active = Boolean(filters.group || filters.did || filters.who || filters.from || filters.to);
   return (

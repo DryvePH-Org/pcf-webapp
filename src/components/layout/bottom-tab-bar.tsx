@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import Link from "@/components/shared/link";
 import { ChevronRight, MoreHorizontal } from "lucide-react";
 
 import {
@@ -19,6 +18,7 @@ import { NavPills, NavDot } from "@/components/layout/nav-pills";
 import { useMessages } from "@/i18n/client";
 import type { NavIndicators } from "@/lib/nav-indicators";
 import { isItemActive, itemIndicator, type NavItem } from "@/lib/navigation";
+import { useWhere } from "@/lib/going";
 import { cn } from "@/lib/utils";
 
 const TAB = "flex h-full w-full min-w-0 flex-col items-center justify-center gap-1 rounded-2xl text-[11px] font-semibold max-[359px]:text-[10px] max-[359px]:tracking-tight outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
@@ -34,7 +34,7 @@ export function BottomTabBar({
   overflow: NavItem[];
   badges?: NavIndicators;
 }) {
-  const pathname = usePathname();
+  const pathname = useWhere();
   const [moreOpen, setMoreOpen] = useState(false);
   const m = useMessages().shell;
 
@@ -77,6 +77,7 @@ export function BottomTabBar({
                 <div className="grid min-h-0 gap-2 overflow-y-auto px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
                   {overflow.map((item) => (
                     <Link
+                      closes
                       key={item.id}
                       href={item.href}
                       onClick={() => setMoreOpen(false)}

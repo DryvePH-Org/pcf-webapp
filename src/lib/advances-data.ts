@@ -21,6 +21,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { canAccessRoute } from "@/lib/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { ask } from "@/lib/together";
 import { applyVoucherFilters } from "@/lib/voucher-filters";
 import type { WorkflowDatabase } from "@/lib/workflow";
 
@@ -108,8 +109,12 @@ export type AdvanceBook = { rows: Advance[]; funds: { id: string; name: string; 
 
 /** Every advance that is not finished, the ones needing attention first. */
 export const loadAdvances = cache(async (): Promise<AdvanceBook> => {
-  const context = await loadContext();
-  const { user, db, admin, seesVouchers } = context;
+  const pending = ask(loadContext());
+  const user = await getCurrentUser();
+  if (!user) throw new Error("Sign in first.");
+  const db = (await createClient()) as unknown as Db;
+  const admin = createAdminClient() as unknown as Db;
+  const seesVouchers = canAccessRoute(user.role, "/vouchers");
   const FINISHED = "(closed,void)";
   const open = (source: Db, own: boolean) => every<VoucherRow>((from, to) => {
     const query = source.from("vouchers").select(voucherColumns(own ? "!inner" : "")).not("status", "in", FINISHED).order("id").range(from, to);
@@ -127,6 +132,7 @@ export const loadAdvances = cache(async (): Promise<AdvanceBook> => {
     ...(seesVouchers ? [open(db, false), unused(db, false)] : []),
     ...(ownElsewhere ? [open(admin, true), unused(admin, true)] : []),
   ]);
+  const context = await pending;
   const vouchers = [...new Map(lists.flat().map((row) => [row.id, row])).values()];
   const rows = await build(context, vouchers, requests, new Date());
   const present = new Set(rows.map((row) => row.fundId));
@@ -206,19 +212,26 @@ export type AdvanceStory = {
 /** One advance with everything that happened to it, found from its request or its voucher. The page that asks has already
  *  checked that this person may see that record; the other records are read with the server's access for that reason. */
 export async function loadAdvanceStory(here: { requestId?: string; voucherId?: string }): Promise<AdvanceStory | null> {
-  const context = await loadContext();
-  const { user, db, admin } = context;
   const id = here.voucherId ?? here.requestId;
   if (!id) return null;
+  const pending = ask(loadContext());
+  const user = await getCurrentUser();
+  if (!user) throw new Error("Sign in first.");
+  const db = (await createClient()) as unknown as Db;
+  const admin = createAdminClient() as unknown as Db;
   // a request can have had more than one voucher: the live one, or the latest if all were voided
-  const found = (await admin.from("vouchers").select(voucherColumns()).eq(here.voucherId ? "id" : "budget_request_id", id).order("created_at", { ascending: false }).limit(10)) as unknown as Answer;
+  const found = (await admin.from("vouchers").select(`${voucherColumns()}, approved_at, approved_by, reject_reason, void_reason`).eq(here.voucherId ? "id" : "budget_request_id", id).order("created_at", { ascending: false }).limit(10)) as unknown as Answer;
   if (found.error) throw new Error(found.error.message);
-  const vouchers = (found.data ?? []) as VoucherRow[];
+  type Decided = { approved_at: string | null; approved_by: string | null; reject_reason: string | null; void_reason: string | null };
+  const vouchers = (found.data ?? []) as (VoucherRow & Decided)[];
   const row = vouchers.find((one) => one.status !== "void") ?? vouchers[0] ?? null;
   const requestId = here.requestId ?? row?.budget_request_id ?? null;
-  const [request, voucher, sent, items, settlement, readable] = await Promise.all([
+  const people = row ? [...new Set([row.prepared_by, row.approved_by, row.liquidations?.filed_by].filter((one): one is string => Boolean(one)))] : [];
+  const context = await pending;
+  const [request, built, profiles, sent, items, settlement, readable] = await Promise.all([
     requestId ? admin.from("budget_requests").select("*").eq("id", requestId).maybeSingle() : { data: null },
-    row ? admin.from("vouchers").select("approved_at, approved_by, prepared_by, reject_reason, void_reason").eq("id", row.id).maybeSingle() : { data: null },
+    row ? build(context, [row], [], new Date()) : null,
+    people.length ? admin.from("profiles").select("id, full_name").in("id", people) : { data: [] },
     row?.liquidations ? admin.from("liquidation_revisions").select("created_at, status, reviewer_name, reviewed_at, review_note").eq("liquidation_id", row.liquidations.id).order("revision") : { data: [] },
     row?.liquidations ? admin.from("liquidation_items").select("id, particulars, amount, receipt_path, sheet_details").eq("liquidation_id", row.liquidations.id).order("position") : { data: [] },
     row?.liquidations ? admin.from("cash_settlements").select("kind, amount, recorder_name, created_at, note").eq("liquidation_id", row.liquidations.id).maybeSingle() : { data: null },
@@ -230,16 +243,14 @@ export async function loadAdvanceStory(here: { requestId?: string; voucherId?: s
     ]),
   ]);
   if (!row && !request.data) return null;
-  const advance = (await build(context, row ? [row] : [], row ? [] : [request.data as RequestRow], new Date()))[0];
-  const extra = voucher.data;
-  const people = extra ? [...new Set([extra.prepared_by, extra.approved_by, row?.liquidations?.filed_by].filter((one): one is string => Boolean(one)))] : [];
-  const names = new Map(people.length ? ((await admin.from("profiles").select("id, full_name").in("id", people)).data ?? []).map((one) => [one.id, one.full_name]) : []);
+  const advance = (built ?? (await build(context, [], [request.data as RequestRow], new Date())))[0];
+  const names = new Map((profiles.data ?? []).map((one) => [one.id, one.full_name]));
   const liquidation = row?.liquidations ?? null;
   const records: StoryRecords = {
     request: request.data as StoryRecords["request"],
-    voucher: row && extra ? {
-      status: row.status, created_at: row.created_at, updated_at: row.updated_at, released_at: row.released_at, submitted_at: row.submitted_at, approved_at: extra.approved_at, reject_reason: extra.reject_reason, void_reason: extra.void_reason,
-      preparedBy: names.get(extra.prepared_by) ?? null, approvedBy: extra.approved_by ? (names.get(extra.approved_by) ?? null) : null,
+    voucher: row ? {
+      status: row.status, created_at: row.created_at, updated_at: row.updated_at, released_at: row.released_at, submitted_at: row.submitted_at, approved_at: row.approved_at, reject_reason: row.reject_reason, void_reason: row.void_reason,
+      preparedBy: names.get(row.prepared_by) ?? null, approvedBy: row.approved_by ? (names.get(row.approved_by) ?? null) : null,
       cancelled_at: row.advance_cancellations?.cancelled_at ?? null, returned_on: row.advance_cancellations?.returned_on ?? null,
     } : null,
     liquidation: liquidation ? {
@@ -265,7 +276,7 @@ export async function loadAdvanceStory(here: { requestId?: string; voucherId?: s
 
 /** Who has it now, by name when a fund has only one custodian or one approver. */
 export const loadHolders = cache(async (): Promise<{ custodians: Map<string, string[]>; approvers: Map<string, string[]> }> => {
-  const { db } = await loadContext();
+  const db = (await createClient()) as unknown as Db;
   const [custodians, approvers] = await Promise.all([db.rpc("list_request_funds"), db.rpc("list_fund_review_routes")]);
   return {
     custodians: new Map((custodians.data ?? []).map((row) => [row.id, row.custodian_names ?? []])),

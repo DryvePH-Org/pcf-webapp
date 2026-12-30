@@ -1,5 +1,5 @@
 import { ReceiptText } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/shared/link";
 
 import { OpenReceipts, type Paper } from "@/components/advances/advance-frame";
 import { CreateLiquidationButton } from "@/components/liquidations/create-liquidation-button";
