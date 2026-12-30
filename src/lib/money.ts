@@ -27,3 +27,10 @@ export function toMoneyNumber(value: string): number {
 export function formatPHP(value: string | number): string {
   return phpFormatter.format(typeof value === "string" ? Number(value) : value);
 }
+
+const phpWhole = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", minimumFractionDigits: 0, maximumFractionDigits: 0 });
+
+/** The same amount for a big number on a card: centavos only when there are any. */
+export function formatPHPBig(value: number): string {
+  return Math.round(value * 100) % 100 === 0 ? phpWhole.format(value) : formatPHP(value);
+}

@@ -71,6 +71,19 @@ test.describe("the notification bell (desktop)", () => {
     const { data } = await adminClient().from("notification_preferences").select("email_actions, email_digest").eq("user_id", adminId).single();
     expect(data).toEqual({ email_actions: false, email_digest: true });
   });
+
+  test("opening one from the page marks it as read, as the page says", async ({ browser, baseURL }) => {
+    const { data: made } = await adminClient().from("notifications").insert({ user_id: adminId, event: "test", title: "E2E open me", link_path: "/dashboard", tone: "info" }).select("id").single();
+    const page = await pageAs(browser, "admin", baseURL!);
+    await page.goto("/notifications?show=new");
+    await page.getByRole("link", { name: /E2E open me/ }).click();
+    await page.waitForURL(/\/dashboard$/);
+    await expect.poll(async () => {
+      const { data } = await adminClient().from("notifications").select("read_at").eq("id", made!.id).single();
+      return Boolean(data?.read_at);
+    }, { timeout: 10000 }).toBe(true);
+    await adminClient().from("notifications").delete().eq("id", made!.id);
+  });
 });
 
 test.describe("the bell on a phone", () => {

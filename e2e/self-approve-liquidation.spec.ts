@@ -80,7 +80,7 @@ test.describe("a custodian approves her own liquidation (desktop)", () => {
     // The approval preview opens for her (it used to say the liquidation was unavailable).
     await page.getByRole("button", { name: "Review and approve liquidation" }).click();
     await expect(page.getByText("Confirm Google Sheets update")).toBeVisible();
-    await expect(page.getByText(/Company: DRYVE/)).toBeVisible();
+    await expect(page.getByRole("dialog").getByText("DRYVE", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Approve and update Google Sheets" }).click();
     await expect(page.getByText(/Liquidation approved/).first()).toBeVisible();
 

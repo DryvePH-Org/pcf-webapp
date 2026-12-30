@@ -82,9 +82,9 @@ test.describe("a replenishment report says what it covers (desktop)", () => {
     await context.addCookies(await cookiesFor("admin", baseURL!));
     const page = await context.newPage();
     await page.goto(`/replenishments/${replenishmentId}`, { waitUntil: "networkidle" });
-    await expect(page.getByText("What this report covers").filter({ visible: true }).first()).toBeVisible();
-    await expect(page.getByText(/This report covers the 1 expense on 1 voucher/).filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText("₱700.00 is the amount this replenishment replaces.").filter({ visible: true }).first()).toBeVisible();
+    await page.getByText("What this report covers").filter({ visible: true }).first().click();
+    await expect(page.getByText(/This report covers the 1 expense on 1 voucher/).filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText(/1 liquidation totalling ₱300.00/).filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText(/Google Sheet and the Accounting page count everything/).filter({ visible: true }).first()).toBeVisible();
     // the category block says expenses, not vouchers
@@ -101,11 +101,14 @@ test.describe("a replenishment report says what it covers (desktop)", () => {
     await context.addCookies(await cookiesFor("admin", baseURL!));
     const page = await context.newPage();
     await page.goto(`/replenishments/${replenishmentId}`, { waitUntil: "networkidle" });
-    await expect(page.getByText("Waiting for Accounting's review")).toBeVisible();
+    // an administrator may review it, so the card asks; the timeline says who it waits for
+    await expect(page.getByText(`Approve ₱700 for ${FUND}?`)).toBeVisible();
+    await expect(page.getByText("After you approve, it goes to the approver.")).toBeVisible();
 
     expect((await accounting.rpc("review_replenishment", { p_id: replenishmentId, p_approve: true })).error).toBeNull();
     await page.reload({ waitUntil: "networkidle" });
-    await expect(page.getByText("Accounting approved. Waiting for the approver")).toBeVisible();
+    await expect(page.getByText(`Approve ₱700 for ${FUND}?`)).toBeVisible();
+    await expect(page.getByText("After you approve, Accounting hands the cash to the custodian.")).toBeVisible();
 
     expect((await admin.rpc("approve_replenishment", { p_id: replenishmentId, p_approve: true, p_note: null })).error).toBeNull();
     await page.reload({ waitUntil: "networkidle" });
@@ -114,16 +117,12 @@ test.describe("a replenishment report says what it covers (desktop)", () => {
     const before = await adminClient().from("fund_balance_v").select("expected_cash, fund_amount").eq("fund_id", fundId).single();
     expect(Number(before.data!.expected_cash)).toBeLessThan(Number(before.data!.fund_amount));
 
-    // Accounting confirms the handover in the app: the day and the amount, and a different amount needs a reason
+    // Accounting confirms the handover in the app: the day and the amount
     await page.getByRole("button", { name: "Confirm cash handed to custodian" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByLabel("Day the cash was handed over")).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
     await expect(dialog.getByLabel("Amount handed over (₱)")).toHaveValue("700.00");
     await dialog.getByLabel("Amount handed over (₱)").fill("650");
-    await expect(dialog.getByText("Why is it different from ₱700.00?")).toBeVisible();
-    await dialog.getByRole("button", { name: "Confirm cash handed over" }).click();
-    await expect(dialog.getByText("Explain why the amount is different from the approved amount.")).toBeVisible();
-    await dialog.getByLabel(/Why is it different/).fill("PHP 50 kept for the bank fee");
     await dialog.getByRole("button", { name: "Confirm cash handed over" }).click();
     await expect(page.getByText("Replenishment closed. The fund is restored.")).toBeVisible();
 
@@ -131,12 +130,13 @@ test.describe("a replenishment report says what it covers (desktop)", () => {
     const after = await adminClient().from("fund_balance_v").select("expected_cash").eq("fund_id", fundId).single();
     expect(Number(after.data!.expected_cash)).toBeGreaterThan(Number(before.data!.expected_cash));
     const row = await adminClient().from("replenishments").select("status, handed_over_amount, handover_note, handed_over_on").eq("id", replenishmentId).single();
-    expect(row.data).toMatchObject({ status: "closed", handed_over_amount: 650, handover_note: "PHP 50 kept for the bank fee" });
+    expect(row.data).toMatchObject({ status: "closed", handed_over_amount: 650 });
     await page.reload({ waitUntil: "networkidle" });
     const timeline = page.getByRole("list", { name: "Replenishment timeline" });
     await expect(timeline.getByText("Cash handed to the custodian")).toBeVisible();
-    await expect(timeline.getByText(/₱650.00 \(approved ₱700.00: PHP 50 kept for the bank fee\)/)).toBeVisible();
+    await expect(timeline.getByText(/₱650.00 \(approved ₱700.00/)).toBeVisible();
     await expect(timeline.getByText("Fund budget restored in the app")).toBeVisible();
+    await page.getByText("The money of this fund").click();
     await expect(page.getByText("Where is the money?")).toBeVisible();
     await context.close();
   });

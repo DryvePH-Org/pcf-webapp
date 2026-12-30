@@ -1,9 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { usePending } from "@/lib/use-single-flight";
 import { useRouter } from "next/navigation";
-import { Plus, Tags } from "lucide-react";
+import { Archive, Pencil, Plus, RotateCcw, Tags } from "lucide-react";
 import { toast } from "sonner";
 
 import { setCategoryActive } from "@/actions/categories";
@@ -11,209 +10,90 @@ import { CategoryFormDialog } from "@/components/admin/category-form-dialog";
 import type { CategoryRow } from "@/components/admin/types";
 import { PageHeader } from "@/components/layout/page-header";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { EmptyState } from "@/components/shared/empty-state";
-import {
-  ResponsiveList,
-  type ResponsiveListColumn,
-} from "@/components/shared/responsive-list";
-import { Badge } from "@/components/ui/badge";
+import { Fold, GlanceCard, Nothing, mainButton } from "@/components/shared/glance";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { useMessages } from "@/i18n/client";
+import { usePending } from "@/lib/use-single-flight";
 
-export function CategoriesManager({
-  categories,
-}: {
-  categories: CategoryRow[];
-}) {
+export function CategoriesManager({ categories }: { categories: CategoryRow[] }) {
+  const words = useMessages().settings;
+  const w = words.categories;
   const router = useRouter();
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<CategoryRow | null>(null);
   const [deactivating, setDeactivating] = useState<CategoryRow | null>(null);
   const [pending, setPending, isBusy] = usePending();
 
-  function openCreate() {
-    setEditing(null);
-    setFormOpen(true);
-  }
-
-  function openRename(category: CategoryRow) {
+  function show(category: CategoryRow | null) {
     setEditing(category);
     setFormOpen(true);
-  }
-
-  function handleSaved() {
-    toast.success(editing ? "Category renamed" : "Category added");
-    router.refresh();
   }
 
   async function setActive(category: CategoryRow, isActive: boolean) {
     if (isBusy()) return;
     setPending(true);
-    const result = await setCategoryActive({ id: category.id, isActive });
-    setPending(false);
-
-    if (!result.ok) {
-      toast.error(result.error);
-      return;
+    try {
+      const result = await setCategoryActive({ id: category.id, isActive });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      setDeactivating(null);
+      toast.success(isActive ? w.reactivated : w.deactivated);
+      router.refresh();
+    } catch {
+      toast.error(words.tryAgain);
+    } finally {
+      setPending(false);
     }
-
-    setDeactivating(null);
-    toast.success(isActive ? "Category reactivated" : "Category deactivated");
-    router.refresh();
   }
 
-  const columns: ResponsiveListColumn<CategoryRow>[] = [
-    {
-      key: "name",
-      header: "Category",
-      cell: (category) => (
-        <span className={category.is_active ? "font-medium" : ""}>
-          {category.name}
-        </span>
-      ),
-    },
-    {
-      key: "status",
-      header: "Status",
-      cell: (category) => <CategoryStatus category={category} />,
-    },
-    {
-      key: "actions",
-      header: "",
-      headerClassName: "w-0",
-      className: "text-right",
-      cell: (category) => (
-        <div className="flex justify-end gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => openRename(category)}
-          >
-            Rename
-          </Button>
-          {category.is_active ? (
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={() => setDeactivating(category)}
-            >
-              Deactivate
-            </Button>
-          ) : (
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={pending}
-              onClick={() => void setActive(category, true)}
-            >
-              Reactivate
-            </Button>
-          )}
-        </div>
-      ),
-    },
-  ];
+  const active = categories.filter((category) => category.is_active);
+  const inactive = categories.filter((category) => !category.is_active);
+  const most = Math.max(1, ...categories.map((category) => category.vouchers));
+  const list = (rows: CategoryRow[]) => (
+    <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+      {rows.map((category) => (
+        <li key={category.id} className="flex flex-col gap-3 rounded-2xl bg-background p-3.5">
+          <div>
+            <p className="flex items-baseline justify-between gap-3">
+              <span className="min-w-0 text-[15px] leading-snug font-semibold [overflow-wrap:anywhere]">{category.name}</span>
+              <span className="shrink-0 text-[13px] text-muted-foreground tabular-nums">{w.vouchers(category.vouchers)}</span>
+            </p>
+            <span aria-hidden className="mt-2 block h-2 overflow-hidden rounded-full bg-muted">{category.vouchers ? <span className="block h-full rounded-full bg-brand" style={{ width: `${Math.max(2, (category.vouchers / most) * 100)}%` }} /> : null}</span>
+          </div>
+          <div className="mt-auto flex flex-wrap gap-2">
+            <Button variant="outline" className="h-11 px-4 max-sm:flex-1" onClick={() => show(category)}><Pencil />{w.rename}</Button>
+            {category.is_active ? (
+              <Button variant="ghost" className="h-11 px-4 max-sm:flex-1" onClick={() => setDeactivating(category)}><Archive />{w.deactivate}</Button>
+            ) : (
+              <Button variant="outline" className="h-11 px-4 max-sm:flex-1" disabled={pending} onClick={() => void setActive(category, true)}><RotateCcw />{w.reactivate}</Button>
+            )}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Categories"
-        description="Expense categories used on vouchers and reports."
-        actions={
-          <Button onClick={openCreate}>
-            <Plus />
-            New category
-          </Button>
-        }
-      />
+    <div className="space-y-5">
+      <PageHeader title={w.title} description={w.description} actions={<Button className={mainButton} onClick={() => show(null)}><Plus />{w.create}</Button>} />
+      <GlanceCard icon={Tags} title={w.list} hint={w.listHint} value={String(active.length)} unit={w.active} width="all">
+        {active.length ? list(active) : <Nothing icon={Tags}><b>{w.none}.</b> {w.noneSay}</Nothing>}
+      </GlanceCard>
+      {inactive.length ? <Fold icon={Archive} title={w.inactiveTitle(inactive.length)} hint={w.inactiveHint}>{list(inactive)}</Fold> : null}
 
-      <ResponsiveList
-        rows={categories}
-        columns={columns}
-        getRowKey={(category) => category.id}
-        renderCard={(category) => (
-          <Card>
-            <CardContent className="space-y-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="truncate font-medium">{category.name}</p>
-                  <CategoryStatus category={category} />
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => openRename(category)}
-                >
-                  Rename
-                </Button>
-                {category.is_active ? (
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    onClick={() => setDeactivating(category)}
-                  >
-                    Deactivate
-                  </Button>
-                ) : (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={pending}
-                    onClick={() => void setActive(category, true)}
-                  >
-                    Reactivate
-                  </Button>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        )}
-        empty={
-          <EmptyState
-            icon={Tags}
-            title="No categories yet"
-            description="Add categories so vouchers and reports stay organized."
-          />
-        }
-      />
-
-      {formOpen ? (
-        <CategoryFormDialog
-          open
-          onOpenChange={setFormOpen}
-          category={editing}
-          onSaved={handleSaved}
-        />
-      ) : null}
-
+      {formOpen ? <CategoryFormDialog open onOpenChange={setFormOpen} category={editing} onSaved={() => { toast.success(editing ? w.renamed : w.added); router.refresh(); }} /> : null}
       <ConfirmDialog
         open={deactivating !== null}
-        onOpenChange={(next) => {
-          if (!next) setDeactivating(null);
-        }}
-        title="Deactivate category?"
-        description={
-          deactivating
-            ? `${deactivating.name} stops appearing in new vouchers. Existing vouchers keep it.`
-            : ""
-        }
-        confirmLabel="Deactivate"
+        onOpenChange={(next) => { if (!next) setDeactivating(null); }}
+        title={w.deactivateTitle}
+        description={deactivating ? w.deactivateSay(deactivating.name) : ""}
+        confirmLabel={w.deactivate}
         destructive
         pending={pending}
-        onConfirm={() => {
-          if (deactivating) void setActive(deactivating, false);
-        }}
+        onConfirm={() => { if (deactivating) void setActive(deactivating, false); }}
       />
     </div>
-  );
-}
-
-function CategoryStatus({ category }: { category: CategoryRow }) {
-  return category.is_active ? (
-    <Badge variant="secondary">Active</Badge>
-  ) : (
-    <Badge variant="outline">Inactive</Badge>
   );
 }

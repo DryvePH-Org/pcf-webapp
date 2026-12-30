@@ -53,6 +53,7 @@ export default async function AdminFundsPage() {
     approval_threshold: String(fund.approval_threshold),
     low_balance_pct: fund.low_balance_pct,
     sheet_ledger: fund.sheet_ledger,
+    is_active: fund.is_active,
     expense_tags: (tagsResult.data ?? []).filter((row) => row.fund_id === fund.id).map((row) => row.tag),
     custodian_ids: custodianIdsByFund.get(fund.id) ?? [],
     custodian_names: (custodianIdsByFund.get(fund.id) ?? []).map(

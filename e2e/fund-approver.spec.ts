@@ -43,7 +43,7 @@ test.describe("a custodian's own request goes to the fund approver (desktop)", (
     await sendBudgetRequest(page);
     await page.waitForURL(/\/requests\/[0-9a-f-]{36}$/);
     requestId = page.url().split("/").pop()!;
-    await expect(page.getByText(/Waiting for the fund approver/i).first()).toBeVisible();
+    await expect(page.getByText(/is reviewed by the fund approver/i)).toBeVisible();
     await expect(page.getByRole("button", { name: /^Approve/ })).toHaveCount(0);
   });
 
@@ -58,7 +58,7 @@ test.describe("a custodian's own request goes to the fund approver (desktop)", (
   test("the assigned approver reviews it and releases the cash", async ({ browser, baseURL }) => {
     const page = await pageAs(browser, "approver", baseURL!);
     await page.goto(`/requests/${requestId}`);
-    await expect(page.getByText("This request needs your review")).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Approve ₱[\d,]+ for .+\?$/ })).toBeVisible();
     await page.getByRole("button", { name: "Approve and release cash" }).click();
     await page.getByRole("dialog").getByRole("button", { name: /^Approve/ }).click();
     // one tap: the voucher is made by itself and opens

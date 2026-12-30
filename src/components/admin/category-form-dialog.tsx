@@ -10,9 +10,9 @@ import type { CategoryRow } from "@/components/admin/types";
 import { ResponsiveDialog } from "@/components/shared/responsive-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useMessages } from "@/i18n/client";
 import {
   createCategorySchema,
   type CategoryFormValues,
@@ -29,6 +29,8 @@ export function CategoryFormDialog({
   category: CategoryRow | null;
   onSaved: () => void;
 }) {
+  const words = useMessages().settings;
+  const w = words.categories;
   const form = useForm<CategoryFormValues>({
     resolver: zodResolver(createCategorySchema),
     defaultValues: { name: category?.name ?? "" },
@@ -57,53 +59,20 @@ export function CategoryFormDialog({
     onSaved();
   }
 
+  const wrong = form.formState.errors.name?.message;
   return (
-    <ResponsiveDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={category ? "Rename category" : "New category"}
-      description={
-        category
-          ? "Renaming keeps existing vouchers linked to this category."
-          : "Categories that are deactivated stay on old vouchers."
-      }
-    >
+    <ResponsiveDialog open={open} onOpenChange={onOpenChange} title={category ? w.renameTitle : w.newTitle} description={category ? w.renameSay : w.newSay}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-        <div className="space-y-2">
-          <Label htmlFor="category-name">Name</Label>
-          <Input
-            id="category-name"
- maxLength={60}
-            placeholder="Transportation"
-            {...form.register("name")}
-            aria-invalid={Boolean(form.formState.errors.name)}
-          />
-          {form.formState.errors.name ? (
-            <p className="text-xs text-destructive">
-              {form.formState.errors.name.message}
-            </p>
-          ) : null}
+        <div className="space-y-1.5">
+          <Label htmlFor="category-name">{w.name}</Label>
+          <Input id="category-name" maxLength={60} placeholder={w.example} className="h-12 text-base md:text-[15px]" {...form.register("name")} aria-invalid={Boolean(wrong)} />
+          {wrong ? <p className="text-[13px] text-destructive">{words.errors[wrong] ?? wrong}</p> : null}
         </div>
-
-        {serverError ? (
-          <Alert variant="destructive">
-            <AlertDescription>{serverError}</AlertDescription>
-          </Alert>
-        ) : null}
-
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-            disabled={submitting}
-          >
-            Cancel
-          </Button>
-          <Button type="submit" disabled={submitting}>
-            {submitting ? "Saving..." : category ? "Rename" : "Add category"}
-          </Button>
-        </DialogFooter>
+        {serverError ? <Alert variant="destructive"><AlertDescription>{serverError}</AlertDescription></Alert> : null}
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button type="button" variant="outline" className="h-12 px-5 text-[15px]" onClick={() => onOpenChange(false)} disabled={submitting}>{words.cancel}</Button>
+          <Button type="submit" className="h-12 px-6 text-[15px]" disabled={submitting}>{submitting ? words.saving : category ? w.rename : w.add}</Button>
+        </div>
       </form>
     </ResponsiveDialog>
   );

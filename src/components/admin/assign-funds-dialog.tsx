@@ -1,43 +1,34 @@
 "use client";
 
 import { useState } from "react";
-import { usePending } from "@/lib/use-single-flight";
 
 import { setCustodianFunds } from "@/actions/users";
 import type { FundAssignmentOption } from "@/components/admin/types";
-import { MoneyText } from "@/components/shared/money-text";
 import { ResponsiveDialog } from "@/components/shared/responsive-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { DialogFooter } from "@/components/ui/dialog";
+import { useMessages } from "@/i18n/client";
+import { formatPHPBig } from "@/lib/money";
+import { usePending } from "@/lib/use-single-flight";
+import { cn } from "@/lib/utils";
 
-export function AssignFundsDialog({
-  user,
-  funds,
-  open,
-  onOpenChange,
-  onSaved,
-}: {
+export function AssignFundsDialog({ user, funds, open, onOpenChange, onSaved }: {
   user: { id: string; full_name: string };
   funds: FundAssignmentOption[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved: () => void;
 }) {
-  const [selected, setSelected] = useState<Set<string>>(
-    () =>
-      new Set(
-        funds.filter((fund) => fund.custodian_ids.includes(user.id)).map((fund) => fund.id),
-      ),
-  );
+  const words = useMessages().settings;
+  const w = words.assign;
+  const [selected, setSelected] = useState(() => new Set(funds.filter((fund) => fund.custodian_ids.includes(user.id)).map((fund) => fund.id)));
   const [saving, setSaving, isBusy] = usePending();
   const [error, setError] = useState<string | null>(null);
 
   function toggle(id: string) {
     setSelected((current) => {
       const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      if (!next.delete(id)) next.add(id);
       return next;
     });
   }
@@ -46,64 +37,41 @@ export function AssignFundsDialog({
     if (isBusy()) return;
     setSaving(true);
     setError(null);
-    const result = await setCustodianFunds({
-      userId: user.id,
-      fundIds: [...selected],
-    });
-    setSaving(false);
-    if (!result.ok) {
-      setError(result.error);
-      return;
+    try {
+      const result = await setCustodianFunds({ userId: user.id, fundIds: [...selected] });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      onOpenChange(false);
+      onSaved();
+    } catch {
+      setError(words.tryAgain);
+    } finally {
+      setSaving(false);
     }
-    onOpenChange(false);
-    onSaved();
   }
 
   return (
-    <ResponsiveDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={`Funds for ${user.full_name}`}
-      description="A custodian only sees and works with the funds ticked here. A fund can have several custodians, so ticking one does not take it from anyone else."
-    >
+    <ResponsiveDialog open={open} onOpenChange={onOpenChange} title={w.title(user.full_name)} description={w.say}>
       <div className="space-y-4">
         {funds.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            There are no active funds yet. Create one under Admin → Funds first.
-          </p>
+          <p className="text-sm text-muted-foreground">{w.none}</p>
         ) : (
-          <ul className="max-h-72 space-y-2 overflow-y-auto">
+          <ul className="max-h-80 space-y-2 overflow-y-auto">
             {funds.map((fund) => {
-              const others = fund.custodian_ids
-                .map((id, index) => ({ id, name: fund.custodian_names[index] }))
-                .filter((custodian) => custodian.id !== user.id)
-                .map((custodian) => custodian.name);
+              const others = fund.custodian_names.filter((_, index) => fund.custodian_ids[index] !== user.id);
+              const ticked = selected.has(fund.id);
               return (
                 <li key={fund.id}>
-                  <label
-                    htmlFor={`fund-${fund.id}`}
-                    className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 has-[:checked]:bg-muted/50"
-                  >
-                    <input
-                      id={`fund-${fund.id}`}
-                      type="checkbox"
-                      className="mt-1 size-4 accent-primary"
-                      checked={selected.has(fund.id)}
-                      onChange={() => toggle(fund.id)}
-                    />
+                  <label htmlFor={`fund-${fund.id}`} className={cn("flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl px-3.5 py-2.5", ticked ? "bg-brand-soft" : "bg-background hover:bg-accent")}>
+                    <input id={`fund-${fund.id}`} type="checkbox" className="size-5 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-ring" disabled={saving} checked={ticked} onChange={() => toggle(fund.id)} />
                     <span className="min-w-0 flex-1">
-                      <span className="flex items-center justify-between gap-2">
-                        <span className="truncate font-medium">{fund.name}</span>
-                        <MoneyText
-                          value={fund.amount}
-                          className="text-sm text-muted-foreground"
-                        />
+                      <span className="flex items-baseline justify-between gap-2">
+                        <span className="min-w-0 text-[15px] font-semibold [overflow-wrap:anywhere]">{fund.name}</span>
+                        <span className="shrink-0 text-sm tabular-nums">{formatPHPBig(Number(fund.amount))}</span>
                       </span>
-                      <span className="block text-xs text-muted-foreground">
-                        {others.length > 0
-                          ? `Also held by ${others.join(", ")}`
-                          : "No other custodian"}
-                      </span>
+                      <span className="block text-[13px] leading-snug text-muted-foreground">{others.length ? w.others(others.join(", ")) : w.noOthers}</span>
                     </span>
                   </label>
                 </li>
@@ -111,26 +79,11 @@ export function AssignFundsDialog({
             })}
           </ul>
         )}
-
-        {error ? (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        ) : null}
-
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-            disabled={saving}
-          >
-            Cancel
-          </Button>
-          <Button type="button" onClick={() => void save()} disabled={saving}>
-            {saving ? "Saving..." : "Save funds"}
-          </Button>
-        </DialogFooter>
+        {error ? <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert> : null}
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button type="button" variant="outline" className="h-12 px-5 text-[15px]" onClick={() => onOpenChange(false)} disabled={saving}>{words.cancel}</Button>
+          <Button type="button" className="h-12 px-6 text-[15px]" onClick={() => void save()} disabled={saving}>{saving ? words.saving : w.save}</Button>
+        </div>
       </div>
     </ResponsiveDialog>
   );

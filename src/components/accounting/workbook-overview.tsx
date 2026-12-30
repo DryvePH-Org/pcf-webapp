@@ -1,6 +1,4 @@
 import { isBookOpen } from "@/lib/sheets/open-books";
-import { isGrokbotBook } from "@/lib/grokbot/targets";
-import { ReadSheetButton } from "@/components/sheets/read-sheet-button";
 import { readAge } from "@/lib/sheets/read-age";
 import { sheetProblem } from "@/lib/sheets/book-status";
 import { SheetProblem } from "@/components/sheets/sheet-problem";
@@ -12,17 +10,15 @@ import { Badge } from "@/components/ui/badge";
 import { formatDateTime } from "@/lib/dates";
 import type { Workbook, SheetTab } from "@/lib/sheets/types";
 import type { AccountingReport } from "@/lib/accounting";
+/** The workbook balances of the printed report. */
 export function WorkbookOverview({
   books,
   people,
   report,
-  canRead = false,
 }: {
   books: Workbook[];
   people: Map<string, string>;
   report: AccountingReport;
-  // administrators and accounting may ask Grokbot to read a sheet now
-  canRead?: boolean;
 }) {
   const rows = books.map((book) => {
     const tab = (book.catalog as unknown as SheetTab[]).find(
@@ -65,12 +61,11 @@ export function WorkbookOverview({
     const age = readAge(row.book.last_synced_at);
     return (
       <div className="space-y-2">
-        <p className={age.stale ? "text-xs font-medium text-amber-700 dark:text-amber-400" : "text-xs text-muted-foreground"}>
+        <p className={age.stale ? "text-xs font-medium text-amber-700 dark:text-wait" : "text-xs text-muted-foreground"}>
           {age.label}
           {age.stale ? ". Edits made by hand in the sheet since then are not in the app yet." : ""}
         </p>
         <SheetProblem syncError={row.book.sync_error} />
-        {canRead && isGrokbotBook(row.book.id) ? <ReadSheetButton book={row.book.id} /> : null}
       </div>
     );
   };

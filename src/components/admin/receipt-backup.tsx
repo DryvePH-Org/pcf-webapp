@@ -5,12 +5,15 @@ import { CloudUpload, Loader2 } from "lucide-react";
 
 import { copyReceiptsBatch } from "@/actions/receipt-drive";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { GlanceCard } from "@/components/shared/glance";
 import { Button } from "@/components/ui/button";
+import { useMessages } from "@/i18n/client";
 
 type Progress = { done: number; total: number; uploaded: number; existed: number; failed: number };
 
 // One button: copies every receipt picture to Google Drive, a few liquidations at a time, with a bar.
 export function ReceiptBackup({ configured }: { configured: boolean }) {
+  const w = useMessages().settings.backup;
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [error, setError] = useState("");
@@ -38,45 +41,30 @@ export function ReceiptBackup({ configured }: { configured: boolean }) {
       }
       setFinished(true);
     } catch {
-      setError("The copy was interrupted. Press the button again; what is already in Drive is skipped.");
+      setError(w.interrupted);
     } finally {
       setRunning(false);
     }
   }
 
   return (
-    <div className="space-y-4">
-      {!configured ? (
-        <Alert>
-          <AlertDescription>Google Drive is not connected yet. Do the setup steps below, then come back to this page.</AlertDescription>
-        </Alert>
-      ) : null}
-      <div className="space-y-3 rounded-lg border p-4">
-        <p className="text-sm text-muted-foreground">
-          Copies every receipt picture of every filed liquidation to the Google Drive folder <strong>Petty Cash Receipts</strong>, sorted by fund, month and voucher number. Receipts already in Drive are skipped, so you can press it again at any time. New receipts are copied by themselves when a liquidation is approved.
-        </p>
-        <Button type="button" className="min-h-11" disabled={running || !configured} onClick={() => void run()}>
-          {running ? <Loader2 className="animate-spin" aria-hidden /> : <CloudUpload aria-hidden />}
-          {running ? "Copying…" : "Copy all receipts to Google Drive"}
-        </Button>
-        {progress ? (
-          <div className="space-y-1.5" role="status" aria-live="polite">
-            <div className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
-              <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${(progress.done / Math.max(progress.total, 1)) * 100}%` }} />
-            </div>
-            <p className="text-sm">
-              {progress.done} of {progress.total} liquidations · {progress.uploaded} receipts copied, {progress.existed} already in Drive
-              {progress.failed ? `, ${progress.failed} failed (press the button again to retry them)` : ""}
-              {finished ? ". Finished." : ""}
-            </p>
+    <GlanceCard icon={CloudUpload} title={w.drive} hint={configured ? w.driveReady : w.driveNot} width="split">
+      <p className="text-[15px] leading-snug">{configured ? w.driveSay : w.driveNotSay}</p>
+      {progress ? (
+        <div className="space-y-2 rounded-2xl bg-background p-3.5" role="status" aria-live="polite">
+          <p className="font-semibold tabular-nums">{w.progress(progress.done, progress.total)}{finished ? ` · ${w.finished}` : ""}</p>
+          <div className="h-3 overflow-hidden rounded-full bg-muted" aria-hidden>
+            <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 100}%` }} />
           </div>
-        ) : null}
-        {error ? (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        ) : null}
-      </div>
-    </div>
+          <p className="text-[13px] leading-snug text-muted-foreground">{w.result(progress.uploaded, progress.existed)}</p>
+          {progress.failed ? <p className="text-[13px] leading-snug text-late">{w.failed(progress.failed)}</p> : null}
+        </div>
+      ) : null}
+      {error ? <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert> : null}
+      <Button type="button" variant="outline" className="mt-auto h-auto min-h-13 max-w-full px-6 py-2 text-base font-bold whitespace-normal max-sm:w-full sm:self-start" disabled={running || !configured} onClick={() => void run()}>
+        {running ? <Loader2 className="animate-spin" aria-hidden /> : <CloudUpload aria-hidden />}
+        {running ? w.copying : w.driveButton}
+      </Button>
+    </GlanceCard>
   );
 }

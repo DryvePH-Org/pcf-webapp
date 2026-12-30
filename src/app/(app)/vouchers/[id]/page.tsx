@@ -1,31 +1,23 @@
-import { RequestTrail } from "@/components/shared/request-trail";
-import { loadRequestTrail } from "@/lib/request-trail-data";
+import { AdvanceFrame, type Now } from "@/components/advances/advance-frame";
+import { NextAct } from "@/components/advances/next-act";
+import { FileForPanel } from "@/components/liquidations/file-for-panel";
+import { GlanceCard } from "@/components/shared/glance";
+import { getMessages } from "@/i18n/server";
+import { loadAdvanceStory, loadHolders } from "@/lib/advances-data";
+import { formatPHPBig } from "@/lib/money";
 import { CancelAdvancePanel } from "@/components/vouchers/cancel-advance-panel";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { WorkflowDatabase } from "@/lib/workflow";
-import { VoucherLiquidationPanel } from "@/components/liquidations/voucher-liquidation-panel";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import {
-  Ban,
-  CircleCheck,
-  FileText,
-  Flag,
-  PackageCheck,
-  Send,
-  Wallet,
-} from "lucide-react";
+import { ReceiptText } from "lucide-react";
 
-import { AuditDiffTable } from "@/components/audit/audit-diff-table";
-import { PageHeader } from "@/components/layout/page-header";
+import { AuditChanges } from "@/components/audit/audit-changes";
 import { PrintButton } from "@/components/layout/print-button";
 import { MoneyText } from "@/components/shared/money-text";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { ReceiptViewer } from "@/components/vouchers/receipt-viewer";
 import { VoucherActions } from "@/components/vouchers/voucher-actions";
 import { VoucherPrint } from "@/components/vouchers/voucher-print";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -33,12 +25,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  AUDIT_ACTION_LABELS,
-  buildAuditDiff,
-  isAuditAction,
-} from "@/lib/audit";
+import { auditDid, type AuditRow } from "@/lib/audit";
+import { loadAuditNames } from "@/lib/audit-names";
 import { requireUser } from "@/lib/auth";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { createClient } from "@/lib/supabase/server";
@@ -68,11 +56,6 @@ export default async function VoucherDetailPage({
 
   if (error) throw new Error(error.message);
   if (!voucher) notFound();
-
-  const linkedRequest = voucher.budget_request_id
-    ? await supabase.from("budget_requests").select("id").eq("id", voucher.budget_request_id).maybeSingle()
-    : null;
-  if (linkedRequest?.error) throw new Error(linkedRequest.error.message);
 
   // Cancelling an advance that was never used (and recording its cash coming back).
   const manilaDay = (value: string | Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(new Date(value));
@@ -160,208 +143,94 @@ export default async function VoucherDetailPage({
   const receiptDriveUrl = driveLink(voucher.receipt_drive_url);
   const paperDriveUrl = driveLink(voucher.paper_drive_url);
 
-  const events = buildTimeline({
-    createdAt: voucher.created_at,
-    submittedAt: voucher.submitted_at,
-    returnedReason: status === "draft" ? voucher.reject_reason : null,
-    releasedAt: voucher.released_at,
-    approvedAt: voucher.approved_at,
-    approvedByName,
-    rejected: status === "rejected",
-    rejectReason: voucher.reject_reason,
-    closed: status === "closed",
-    voided: status === "void",
-    voidedLabel: advance?.cancelled ? "Advance cancelled (not used)" : "Voided",
-    voidReason: voucher.void_reason,
-    preparedByName,
-  });
-
   const canSeeHistory = user.role === "admin" || user.role === "accounting";
-  let auditEntries: {
-    id: number;
-    actionLabel: string;
-    actorName: string;
-    createdAt: string;
-    diffRows: ReturnType<typeof buildAuditDiff>;
-  }[] = [];
+  let auditRows: AuditRow[] = [];
   if (canSeeHistory) {
-    const { data: auditData, error: auditError } = await supabase
+    const { data, error } = await supabase
       .from("audit_log")
-      .select("id, action, actor_id, old_data, new_data, created_at")
+      .select("id, entity_type, entity_id, action, actor_id, old_data, new_data, created_at")
       .eq("entity_type", "vouchers")
       .eq("entity_id", voucher.id)
-      .order("created_at", { ascending: false });
-    if (auditError) throw new Error(auditError.message);
-
-    const actorIds = [
-      ...new Set(
-        auditData
-          .map((entry) => entry.actor_id)
-          .filter((value): value is string => Boolean(value)),
-      ),
-    ];
-    const actorNames = new Map<string, string>();
-    if (actorIds.length > 0) {
-      const { data: actorProfiles, error: actorError } = await supabase
-        .from("profiles")
-        .select("id, full_name")
-        .in("id", actorIds);
-      if (actorError) throw new Error(actorError.message);
-      for (const profile of actorProfiles) {
-        actorNames.set(profile.id, profile.full_name);
-      }
-    }
-
-    auditEntries = auditData.map((entry) => ({
-      id: entry.id,
-      actionLabel: isAuditAction(entry.action)
-        ? AUDIT_ACTION_LABELS[entry.action]
-        : entry.action,
-      actorName: entry.actor_id
-        ? (actorNames.get(entry.actor_id) ?? "—")
-        : "System",
-      createdAt: entry.created_at,
-      diffRows: buildAuditDiff(entry.old_data, entry.new_data),
-    }));
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false });
+    if (error) throw new Error(error.message);
+    auditRows = data;
   }
+  const auditNames = canSeeHistory ? await loadAuditNames(supabase as unknown as SupabaseClient<WorkflowDatabase>, auditRows) : null;
 
-  const trail = await loadRequestTrail(supabase, { key: "voucher", id: voucher.id });
+  const [msgs, story, holders] = await Promise.all([getMessages(), loadAdvanceStory({ voucherId: voucher.id }), loadHolders()]);
+  const w = msgs.advances;
+  const row = story?.advance;
+  // a flag or a void says why; a cancelled advance has its own card below
+  const now: Now | null =
+    status === "rejected" ? { title: w.now.flaggedTitle, body: <>{voucher.reject_reason ? <>“{voucher.reject_reason}” </> : null}{w.now.flaggedBody}</>, bad: true }
+    : status === "void" && !advance?.cancelled ? { title: w.now.void, body: voucher.void_reason, bad: true }
+    : null;
   return (
     <>
-      <div className="space-y-6 print:hidden">
-        <RequestTrail steps={trail} />
-        <PageHeader
-          title={voucher.pcv_number}
-          description={`${voucher.payee} · ${formatDate(voucher.voucher_date)}`}
-          actions={
-            <>
-              <StatusBadge status={status} />
-              {linkedRequest?.data ? (
-                <Button
-                  variant="outline"
-                  nativeButton={false}
-                  render={<Link href={`/requests/${voucher.budget_request_id}`} />}
-                >
-                  Budget request
-                </Button>
-              ) : null}
-              <PrintButton />
-              <Button
-                variant="outline"
-                nativeButton={false}
-                render={<Link href="/vouchers" />}
-              >
-                Back
-              </Button>
-            </>
-          }
-        />
-
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
-          <div className="space-y-6">
-            <Card>
-              <CardHeader>
-                <CardTitle>Voucher</CardTitle>
-                <CardDescription>{particularsSummary(voucher.particulars)}</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex flex-wrap items-end justify-between gap-3 rounded-lg bg-muted/40 px-4 py-3">
-                  <div>
-                    <p className="text-xs text-muted-foreground">Amount</p>
-                    <MoneyText
-                      value={String(voucher.amount)}
-                      className="font-heading text-2xl font-semibold"
-                    />
+      <AdvanceFrame
+        story={story}
+        holders={holders}
+        isRequester={user.role === "requester"}
+        w={w}
+        here={{ paper: "voucher", title: voucher.particulars, line: `${voucher.payee} · ${fundName} · ${voucher.pcv_number}` }}
+        buttons={<PrintButton />}
+        now={now}
+        act={
+          <>
+            <VoucherActions
+              voucher={{
+                id: voucher.id,
+                fund_id: voucher.fund_id,
+                payee: voucher.payee,
+                amount: String(voucher.amount),
+                status,
+                released_at: voucher.released_at,
+                approval_threshold: String(approvalThreshold),
+                needs_approval: needsApprovalResult.error ? Number(voucher.amount) > Number(approvalThreshold) : Boolean(needsApprovalResult.data),
+                prepared_by: voucher.prepared_by,
+                receipt_path: voucher.receipt_path,
+                no_receipt_reason: voucher.no_receipt_reason,
+                flow_version: (voucher as typeof voucher & {flow_version?:number}).flow_version,
+                replenishment_id: voucher.replenishment_id,
+              }}
+              viewer={{ id: user.id, role: user.role }}
+              solid={Boolean(row?.mine)}
+            />
+            {story ? <NextAct story={story} here="voucher" lastMode={user.liquidationMode ?? null} w={w} keepGoing={msgs.home.keepGoing} /> : null}
+          </>
+        }
+        top={advance?.cancelled ? null : <FileForPanel voucherId={voucher.id} userId={user.id} />}
+        history={
+          auditNames ? (
+            <details className="group border-t pt-3">
+              <summary className="cursor-pointer text-sm font-semibold text-brand-text">Full audit history ({auditRows.length})</summary>
+              <div className="space-y-4 pt-3">
+                {auditRows.length === 0 ? <p className="text-sm text-muted-foreground">No audit entries yet.</p> : null}
+                {auditRows.map((entry) => (
+                  <div key={entry.id} className="space-y-2">
+                    <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+                      <span className="font-semibold [overflow-wrap:anywhere]">{entry.actor_id ? (auditNames.people.get(entry.actor_id) ?? msgs.audit.formerUser) : msgs.audit.app} {auditDid(entry, msgs.audit)}</span>
+                      <span className="text-xs text-muted-foreground">{formatDateTime(entry.created_at)}</span>
+                    </p>
+                    <AuditChanges row={entry} names={auditNames} w={msgs.audit} />
                   </div>
-                  <p className="text-sm text-muted-foreground">
-                    {fundName}{budgetVoucher ? "" : ` · ${categoryName}`}
-                  </p>
-                </div>
-
-                {status === "rejected" ? (
-                  <Alert variant="destructive">
-                    <Flag />
-                    <AlertTitle>Flagged by the approver</AlertTitle>
-                    <AlertDescription>
-                      {voucher.reject_reason ??
-                        "The approver flagged this voucher."}{" "}
-                      Cash stays counted. Ask an admin to void or correct it.
-                    </AlertDescription>
-                  </Alert>
-                ) : null}
-
-                {status === "void" && !advance?.cancelled ? (
-                  <Alert variant="destructive">
-                    <Ban />
-                    <AlertTitle>Voided</AlertTitle>
-                    <AlertDescription>
-                      {voucher.void_reason ?? "This voucher was voided."}
-                    </AlertDescription>
-                  </Alert>
-                ) : null}
-
-                <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-                  <Detail label="Voucher date" value={formatDate(voucher.voucher_date)} />
-                  <Detail label="Payee" value={voucher.payee} />
-                  {!budgetVoucher ? <Detail label="Category" value={categoryName} /> : <Detail label="Receipt / voucher number" value={voucher.paper_pcv_number || "Not provided"} />}
-                  <Detail label="Fund" value={fundName} />
-                  <Detail label="Prepared by" value={preparedByName} />
-                  <Detail
-                    label="Cash released"
-                    value={
-                      voucher.released_at
-                        ? formatDateTime(voucher.released_at)
-                        : "Not yet released"
-                    }
-                  />
-                  <Detail
-                    label="Reviewed by"
-                    value={
-                      approvedByName
-                        ? `${approvedByName}${
-                            voucher.approved_at
-                              ? ` · ${formatDateTime(voucher.approved_at)}`
-                              : ""
-                          }`
-                        : "Pending review"
-                    }
-                  />
-                  <Detail
-                    label="Replenishment"
-                    value={
-                      voucher.replenishment_id
-                        ? "Included in a replenishment"
-                        : "Not yet included"
-                    }
-                  />
-                </dl>
-
-                <div className="space-y-2">
-                  <p className="text-xs text-muted-foreground">
-                    {lines.length > 1 ? `Particulars (${lines.length} lines)` : "Particulars"}
-                  </p>
-                  <ul className="divide-y divide-border rounded-md border border-border text-sm">
-                    {lines.map((line, index) => (
-                      <li
-                        key={index}
-                        className="flex items-start justify-between gap-4 px-3 py-2"
-                      >
-                        <div className="min-w-0">
-                          <p className="whitespace-pre-wrap">{line.particulars}</p>
-                          {!budgetVoucher && lines.length > 1 ? (
-                            <p className="text-xs text-muted-foreground">
-                              {line.category_name}
-                            </p>
-                          ) : null}
-                        </div>
-                        <MoneyText value={line.amount} />
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </CardContent>
-            </Card>
-
+                ))}
+              </div>
+            </details>
+          ) : null
+        }
+        below={
+          <>
+            {advance && voucher.released_at && (advance.cancelled || advance.can_cancel) ? (
+              <CancelAdvancePanel
+                voucherId={voucher.id}
+                amount={Number(voucher.amount)}
+                state={advance}
+                today={manilaDay(new Date())}
+                releasedOn={manilaDay(voucher.released_at)}
+              />
+            ) : null}
             {!budgetVoucher && (receiptUrl || voucher.no_receipt_reason) ? <Card>
               <CardHeader>
                 <CardTitle>Receipt</CardTitle>
@@ -394,95 +263,46 @@ export default async function VoucherDetailPage({
                 </CardContent>
               </Card>
             ) : null}
-          </div>
+          </>
+        }
+      >
+        <GlanceCard icon={ReceiptText} title={w.voucher} hint={`${voucher.pcv_number} · ${formatDate(voucher.voucher_date)}`} width={story?.items.length ? "all" : "main"} value={formatPHPBig(voucher.amount)}>
+                <div><StatusBadge status={status} /></div>
+                {/* only what is known: the frame already says what is still to come */}
+                <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-[15px]">
+                  <Detail label="Payee" value={voucher.payee} />
+                  <Detail label="Prepared by" value={preparedByName} />
+                  {!budgetVoucher ? <Detail label="Category" value={categoryName} /> : voucher.paper_pcv_number ? <Detail label="Receipt / voucher number" value={voucher.paper_pcv_number} /> : null}
+                  {voucher.released_at ? <Detail label="Cash released" value={formatDateTime(voucher.released_at)} /> : null}
+                  {approvedByName ? <Detail label="Reviewed by" value={`${approvedByName}${voucher.approved_at ? ` · ${formatDateTime(voucher.approved_at)}` : ""}`} /> : null}
+                  {voucher.replenishment_id ? <Detail label="Replenishment" value="Included in a replenishment" /> : null}
+                </dl>
 
-          <div className="space-y-6">
-            <VoucherActions
-              voucher={{
-                id: voucher.id,
-                fund_id: voucher.fund_id,
-                payee: voucher.payee,
-                amount: String(voucher.amount),
-                status,
-                released_at: voucher.released_at,
-                approval_threshold: String(approvalThreshold),
-                needs_approval: needsApprovalResult.error ? Number(voucher.amount) > Number(approvalThreshold) : Boolean(needsApprovalResult.data),
-                prepared_by: voucher.prepared_by,
-                receipt_path: voucher.receipt_path,
-                no_receipt_reason: voucher.no_receipt_reason,
-                flow_version: (voucher as typeof voucher & {flow_version?:number}).flow_version,
-                replenishment_id: voucher.replenishment_id,
-              }}
-              viewer={{ id: user.id, role: user.role }}
-            />
-            {advance && voucher.released_at && (advance.cancelled || advance.can_cancel) ? (
-              <CancelAdvancePanel
-                voucherId={voucher.id}
-                amount={Number(voucher.amount)}
-                state={advance}
-                today={manilaDay(new Date())}
-                releasedOn={manilaDay(voucher.released_at)}
-              />
-            ) : null}
-            {advance?.cancelled ? null : <VoucherLiquidationPanel voucherId={voucher.id} userId={user.id} />}
-
-            {canSeeHistory ? (
-              <Card>
-                <CardHeader>
-                  <CardTitle>Activity</CardTitle>
-                  <CardDescription>
-                    The summary timeline, or the full audit history.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <Tabs defaultValue="timeline">
-                    <TabsList>
-                      <TabsTrigger value="timeline">Timeline</TabsTrigger>
-                      <TabsTrigger value="history">History</TabsTrigger>
-                    </TabsList>
-                    <TabsContent value="timeline" className="pt-4">
-                      <Timeline events={events} />
-                    </TabsContent>
-                    <TabsContent value="history" className="space-y-4 pt-4">
-                      {auditEntries.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">
-                          No audit entries yet.
-                        </p>
-                      ) : (
-                        auditEntries.map((entry) => (
-                          <div key={entry.id} className="space-y-2">
-                            <div className="flex items-center justify-between gap-3 text-sm">
-                              <p className="font-medium">
-                                {entry.actionLabel} by {entry.actorName}
-                              </p>
-                              <p className="text-xs text-muted-foreground">
-                                {formatDateTime(entry.createdAt)}
-                              </p>
-                            </div>
-                            <AuditDiffTable rows={entry.diffRows} />
-                          </div>
-                        ))
-                      )}
-                    </TabsContent>
-                  </Tabs>
-                </CardContent>
-              </Card>
-            ) : (
-              <Card>
-                <CardHeader>
-                  <CardTitle>Timeline</CardTitle>
-                  <CardDescription>
-                    Prepared, released, then reviewed.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <Timeline events={events} />
-                </CardContent>
-              </Card>
-            )}
-          </div>
-        </div>
-      </div>
+                <div className="space-y-2">
+                  <p className="text-xs text-muted-foreground">
+                    {lines.length > 1 ? `Particulars (${lines.length} lines)` : "Particulars"}
+                  </p>
+                  <ul className="divide-y divide-border rounded-md border border-border text-sm">
+                    {lines.map((line, index) => (
+                      <li
+                        key={index}
+                        className="flex items-start justify-between gap-4 px-3 py-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="whitespace-pre-wrap">{line.particulars}</p>
+                          {!budgetVoucher && lines.length > 1 ? (
+                            <p className="text-xs text-muted-foreground">
+                              {line.category_name}
+                            </p>
+                          ) : null}
+                        </div>
+                        <MoneyText value={line.amount} />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+        </GlanceCard>
+      </AdvanceFrame>
 
       <div className="hidden print:block">
         <VoucherPrint
@@ -508,45 +328,11 @@ export default async function VoucherDetailPage({
   );
 }
 
-function Timeline({
-  events,
-}: {
-  events: ReturnType<typeof buildTimeline>;
-}) {
-  return (
-    <ol className="space-y-4">
-      {events.map((event) => {
-        const Icon = event.icon;
-        return (
-          <li key={event.key} className="flex gap-3">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-              <Icon className="size-4" />
-            </span>
-            <div className="min-w-0 space-y-0.5">
-              <p className="text-sm font-medium">{event.label}</p>
-              {event.at ? (
-                <p className="text-xs text-muted-foreground">
-                  {formatDateTime(event.at)}
-                </p>
-              ) : null}
-              {event.detail ? (
-                <p className="text-xs text-muted-foreground">
-                  {event.detail}
-                </p>
-              ) : null}
-            </div>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
 function Detail({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="truncate font-medium">{value}</dd>
+      <dt className="text-[13px] text-muted-foreground">{label}</dt>
+      <dd className="font-medium [overflow-wrap:anywhere]">{value}</dd>
     </div>
   );
 }
@@ -566,140 +352,4 @@ function DriveLink({ href }: { href: string }) {
       .
     </p>
   );
-}
-
-function particularsSummary(particulars: string) {
-  return particulars.length > 80
-    ? `${particulars.slice(0, 80).trimEnd()}…`
-    : particulars;
-}
-
-function buildTimeline({
-  createdAt,
-  submittedAt,
-  returnedReason,
-  releasedAt,
-  approvedAt,
-  approvedByName,
-  rejected,
-  rejectReason,
-  closed,
-  voided,
-  voidedLabel,
-  voidReason,
-  preparedByName,
-}: {
-  createdAt: string;
-  submittedAt: string | null;
-  returnedReason: string | null;
-  releasedAt: string | null;
-  approvedAt: string | null;
-  approvedByName: string | null;
-  rejected: boolean;
-  rejectReason: string | null;
-  closed: boolean;
-  voided: boolean;
-  voidedLabel: string;
-  voidReason: string | null;
-  preparedByName: string;
-}) {
-  const events: {
-    key: string;
-    label: string;
-    at?: string | null;
-    detail?: string;
-    icon: typeof FileText;
-  }[] = [
-    {
-      key: "prepared",
-      label: "Prepared",
-      at: createdAt,
-      detail: `by ${preparedByName}`,
-      icon: FileText,
-    },
-  ];
-
-  // Approved before the cash went out (or before it was released at all).
-  const preApproved = Boolean(
-    approvedAt && (!releasedAt || approvedAt < releasedAt),
-  );
-
-  if (returnedReason) {
-    events.push({
-      key: "returned",
-      label: "Returned by the approver",
-      detail: returnedReason,
-      icon: Flag,
-    });
-  }
-
-  if (submittedAt) {
-    events.push({
-      key: "submitted",
-      label: "Submitted for approval",
-      at: submittedAt,
-      detail: "No cash goes out until an approver approves it.",
-      icon: Send,
-    });
-  }
-
-  if (preApproved) {
-    events.push({
-      key: "pre-approved",
-      label: "Approved before release",
-      at: approvedAt,
-      detail: approvedByName ? `by ${approvedByName}` : undefined,
-      icon: CircleCheck,
-    });
-  }
-
-  if (releasedAt) {
-    events.push({
-      key: "released",
-      label: "Cash released",
-      at: releasedAt,
-      detail: preApproved
-        ? "Cash left the fund after approval."
-        : "Cash left the fund and the approver was notified.",
-      icon: Wallet,
-    });
-  }
-
-  if (approvedAt && !preApproved) {
-    events.push({
-      key: "approved",
-      label: "Reviewed and approved",
-      at: approvedAt,
-      detail: approvedByName ? `by ${approvedByName}` : undefined,
-      icon: CircleCheck,
-    });
-  }
-
-  if (rejected) {
-    events.push({
-      key: "flagged",
-      label: "Flagged by the approver",
-      detail: rejectReason ?? undefined,
-      icon: Flag,
-    });
-  }
-
-  if (closed) {
-    events.push({
-      key: "closed",
-      label: "Closed — cash reconciled",
-      icon: PackageCheck,
-    });
-  }
-
-  if (voided) {
-    events.push({
-      key: "voided",
-      label: voidedLabel,
-      detail: voidReason ?? undefined,
-      icon: Ban,
-    });
-  }
-
-  return events;
 }

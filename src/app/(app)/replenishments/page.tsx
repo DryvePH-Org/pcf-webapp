@@ -1,236 +1,215 @@
-import { ReplenishmentEligibilityPanel } from "@/components/replenishments/eligibility-panel";
-import { CsvExportButton } from "@/components/shared/csv-export-button";
+import { ArrowRight, Banknote, CircleCheck, ClipboardCheck, Clock, FileSpreadsheet, History, RefreshCw, UserCheck, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { RefreshCw } from "lucide-react";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { NewReplenishmentButton } from "@/components/replenishments/new-replenishment-button";
-import type {
-  ReplenishmentFundOption,
-  ReplenishmentListRow,
-} from "@/components/replenishments/types";
 import { PageHeader } from "@/components/layout/page-header";
-import { EmptyState } from "@/components/shared/empty-state";
-import { MoneyText } from "@/components/shared/money-text";
-import { ReplenishmentStatusBadge } from "@/components/shared/replenishment-status-badge";
-import {
-  ResponsiveList,
-  type ResponsiveListColumn,
-} from "@/components/shared/responsive-list";
+import { ReplenishmentEligibilityPanel } from "@/components/replenishments/eligibility-panel";
+import { NewReplenishmentButton } from "@/components/replenishments/new-replenishment-button";
+import type { ReplenishmentFundOption, ReplenishmentListRow } from "@/components/replenishments/types";
+import { CsvExportButton } from "@/components/shared/csv-export-button";
+import { CashLine, GlanceCard, GlanceGrid, HeroCard, HowItWorks, Lines, Nothing, onHero, Pill, type PillTone } from "@/components/shared/glance";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
 import { formatDate } from "@/lib/dates";
+import { formatPHPBig } from "@/lib/money";
 import { canPerform } from "@/lib/permissions";
-import { isReplenishmentStatus } from "@/lib/replenishment-status";
+import { isReplenishmentStatus, REPLENISHMENT_STATUS_LABELS } from "@/lib/replenishment-status";
+import { hoursUntil, replenishmentTurn } from "@/lib/replenishment-turn";
 import { createClient } from "@/lib/supabase/server";
+import { cn } from "@/lib/utils";
+import type { WorkflowDatabase } from "@/lib/workflow";
 
+const OPEN = ["draft", "submitted", "accounting_approved", "approved"] as const;
+const STAGES = ["submitted", "accounting_approved", "approved", "closed"] as const;
+type Stage = (typeof STAGES)[number];
+const ICON: Record<Stage, LucideIcon> = { submitted: ClipboardCheck, accounting_approved: UserCheck, approved: Banknote, closed: CircleCheck };
+const PER_PAGE = 20;
+const COLUMNS = "id, request_no, fund_id, status, total, requested_by, reviewed_by, approver_id, approver_due_at, created_at, replenishment_items(count)";
+type Row = { id: string; request_no: string; fund_id: string; status: string; total: number; requested_by: string | null; reviewed_by: string | null; approver_id: string | null; approver_due_at: string | null; created_at: string; replenishment_items: { count: number }[] };
+type Answer = { data: Row[] | null; error: { message: string } | null; count: number | null };
 
-export default async function ReplenishmentsPage({ searchParams }: { searchParams: Promise<{ page?: string; queue?: string }> }) {
+export default async function ReplenishmentsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
-  const page = /^\d+$/.test(params.page ?? "") ? Math.max(1, Math.min(100000, Number(params.page))) : 1;
-  const queue = /^\d+$/.test(params.queue ?? "") ? Math.max(1, Math.min(100000, Number(params.queue))) : 1;
+  const number = (key: string) => (/^\d{1,6}$/.test(String(params[key] ?? "")) ? Math.max(1, Number(params[key])) : 1);
+  const page = number("page");
+  const stage = STAGES.find((one) => one === params.stage) ?? null;
   const user = await requireUser("/replenishments");
-  const supabase = await createClient();
+  const [supabase, messages] = await Promise.all([createClient(), getMessages()]);
+  const db = supabase as unknown as SupabaseClient<WorkflowDatabase>;
+  const w = messages.replenishments;
+  const now = new Date();
+  const canCreate = canPerform(user.role, "replenishment.create");
 
-  const [replenishmentsResult, fundsResult, eligibleResult] =
-    await Promise.all([
-      supabase
-        .from("replenishments")
-        .select(
-          "id, request_no, fund_id, status, total, requested_by, created_at", { count: "exact" },
-        )
-        .order("created_at", { ascending: false }).order("id").range((page - 1) * 20, page * 20 - 1),
-      supabase.from("funds").select("id, name, is_active"),
-      user.role === "approver" ? Promise.resolve({data:[],error:null}) : supabase.rpc("replenishment_fund_options"),
-    ]);
+  const list = () => db.from("replenishments").select(COLUMNS, { count: "exact" }).order("created_at", { ascending: false }).order("id");
+  const [openResult, pastResult, closedCount, fundsResult, eligibleResult] = await Promise.all([
+    list().in("status", [...OPEN]).limit(500) as unknown as PromiseLike<Answer>,
+    list().in("status", stage === "closed" ? ["closed"] : ["closed", "rejected"]).range((page - 1) * PER_PAGE, page * PER_PAGE - 1) as unknown as PromiseLike<Answer>,
+    db.from("replenishments").select("id", { count: "exact", head: true }).eq("status", "closed"),
+    supabase.from("funds").select("id, name"),
+    canCreate ? supabase.rpc("replenishment_fund_options") : { data: [], error: null },
+  ]);
+  const error = openResult.error ?? pastResult.error ?? closedCount.error ?? fundsResult.error ?? eligibleResult.error;
+  if (error) throw new Error(error.message);
 
-  if (replenishmentsResult.error) throw new Error(replenishmentsResult.error.message);
-  if (fundsResult.error) throw new Error(fundsResult.error.message);
-  if (eligibleResult.error) throw new Error(eligibleResult.error.message);
+  const fundNames = new Map((fundsResult.data ?? []).map((fund) => [fund.id, fund.name]));
+  const open = openResult.data ?? [];
+  const past = pastResult.data ?? [];
+  const pastTotal = pastResult.count ?? 0;
+  const people = [...new Set([...open, ...past].flatMap((row) => (row.requested_by ? [row.requested_by] : [])))];
+  const profiles = people.length ? await supabase.from("profiles").select("id, full_name").in("id", people) : { data: [], error: null };
+  if (profiles.error) throw new Error(profiles.error.message);
+  const names = new Map((profiles.data ?? []).map((profile) => [profile.id, profile.full_name]));
 
-  const replenishments = replenishmentsResult.data;
-  const funds = fundsResult.data;
-  const fundNames = new Map(funds.map((fund) => [fund.id, fund.name]));
-  const requestedByIds = [
-    ...new Set(
-      replenishments
-        .map((replenishment) => replenishment.requested_by)
-        .filter((id): id is string => Boolean(id)),
-    ),
-  ];
-  const requestedByNames = new Map<string, string>();
-  if (requestedByIds.length > 0) {
-    const { data: profiles, error: profileError } = await supabase
-      .from("profiles")
-      .select("id, full_name")
-      .in("id", requestedByIds);
-    if (profileError) throw new Error(profileError.message);
-    for (const profile of profiles) {
-      requestedByNames.set(profile.id, profile.full_name);
-    }
-  }
+  const read = (row: Row) => {
+    const status = isReplenishmentStatus(row.status) ? row.status : "draft";
+    const view: ReplenishmentListRow = {
+      id: row.id, request_no: row.request_no, fund_name: fundNames.get(row.fund_id) ?? "—", status, total: String(row.total), voucher_count: row.replenishment_items[0]?.count ?? 0,
+      requested_by_name: (row.requested_by && names.get(row.requested_by)) || "—", created_at: row.created_at,
+    };
+    const left = status === "accounting_approved" ? hoursUntil(row.approver_due_at, now) : null;
+    const { mine } = replenishmentTurn({ status, requestedBy: row.requested_by, reviewedBy: row.reviewed_by, approverId: row.approver_id }, user);
+    return { ...view, left, mine };
+  };
+  type Item = ReturnType<typeof read>;
+  const rows = open.map(read);
+  const finished = past.map(read);
+  // the approver's clock first, then the longest waiting
+  const urgent = (a: Item, b: Item) => (a.left ?? 1000) - (b.left ?? 1000) || a.created_at.localeCompare(b.created_at);
+  const waiting = rows.filter((row) => row.mine).sort(urgent);
+  const shown = stage ? rows.filter((row) => row.status === stage) : rows;
+  const mine = shown.filter((row) => row.mine).sort(urgent);
+  const rest = shown.filter((row) => !row.mine).sort(urgent);
 
-  const voucherCounts = new Map<string, number>();
-  await Promise.all(replenishments.map(async r => {
-    const { count, error } = await supabase.from("replenishment_items").select("id", { count: "exact", head: true }).eq("replenishment_id", r.id);
-    if (error) throw new Error(error.message);
-    voucherCounts.set(r.id, count ?? 0);
-  }));
+  const options: ReplenishmentFundOption[] = (eligibleResult.data ?? []).map((fund) => ({ ...fund, total: String(fund.total) }));
+  const ready = options.reduce((sum, fund) => sum + Math.round(Number(fund.total) * 100), 0) / 100;
+  const readyCount = options.reduce((sum, fund) => sum + Number(fund.voucher_count), 0);
+  const readyChips = options.length > 1 ? options.map((fund) => `${fund.fund_name} ${formatPHPBig(Number(fund.total))}`) : [];
 
-  const rows: ReplenishmentListRow[] = replenishments.map(
-    (replenishment) => ({
-      id: replenishment.id,
-      request_no: replenishment.request_no,
-      fund_name: fundNames.get(replenishment.fund_id) ?? "—",
-      status: isReplenishmentStatus(replenishment.status)
-        ? replenishment.status
-        : "draft",
-      total: String(replenishment.total),
-      voucher_count: voucherCounts.get(replenishment.id) ?? 0,
-      requested_by_name: replenishment.requested_by
-        ? (requestedByNames.get(replenishment.requested_by) ?? "—")
-        : "—",
-      created_at: replenishment.created_at,
-    }),
-  );
+  const line = (row: Item) => {
+    const time = row.left === null ? "" : row.left > 0 ? w.dueIn(w.time(row.left)) : w.overdue(w.time(-row.left));
+    const late = row.left !== null && row.left <= 0;
+    const tone: PillTone = row.status === "closed" ? "good" : row.status === "rejected" || late ? "late" : row.status === "draft" ? "none" : "wait";
+    return (
+      <CashLine
+        key={row.id}
+        href={`/replenishments/${row.id}`}
+        face={row.fund_name}
+        title={row.fund_name}
+        note={[row.request_no, w.vouchers(row.voucher_count), row.requested_by_name, formatDate(row.created_at), late ? "" : time].filter(Boolean).join(" · ")}
+        amount={formatPHPBig(Number(row.total))}
+        pill={<Pill tone={tone}><span className="first-letter:uppercase">{late ? time : w.status[row.status]}</span></Pill>}
+      />
+    );
+  };
+  const pages = Math.max(1, Math.ceil(pastTotal / PER_PAGE));
+  const go = (next: { stage?: Stage | null; page?: number }) => {
+    const query = new URLSearchParams();
+    const to = next.stage === undefined ? stage : next.stage;
+    if (to) query.set("stage", to);
+    if (next.page && next.page > 1) query.set("page", String(next.page));
+    return `/replenishments${query.size ? `?${query}` : ""}`;
+  };
+  const exported = [...(stage === "closed" || page > 1 ? [] : shown), ...(stage && stage !== "closed" ? [] : finished)];
 
-  const fundOptions: ReplenishmentFundOption[] = eligibleResult.data.map(f => ({ ...f, total: String(f.total) }));
-
-  const columns: ResponsiveListColumn<ReplenishmentListRow>[] = [
-    {
-      key: "request",
-      header: "Request",
-      cell: (replenishment) => (
-        <Link
-          href={`/replenishments/${replenishment.id}`}
-          className="font-medium hover:underline"
-        >
-          {replenishment.request_no}
-        </Link>
-      ),
-    },
-    {
-      key: "fund",
-      header: "Fund",
-      className: "min-w-36 whitespace-normal",
-      cell: (replenishment) => replenishment.fund_name,
-    },
-    {
-      key: "created",
-      header: "Created",
-      cell: (replenishment) => formatDate(replenishment.created_at),
-    },
-    {
-      key: "vouchers",
-      header: "Vouchers",
-      // on a small laptop the fund name and the View button need this space; the request itself has the rest
-      headerClassName: "text-right max-xl:hidden",
-      className: "text-right tabular-nums max-xl:hidden",
-      cell: (replenishment) => replenishment.voucher_count,
-    },
-    {
-      key: "total",
-      header: "Total",
-      headerClassName: "text-right",
-      className: "text-right",
-      cell: (replenishment) => <MoneyText value={replenishment.total} />,
-    },
-    {
-      key: "status",
-      header: "Status",
-      cell: (replenishment) => (
-        <ReplenishmentStatusBadge status={replenishment.status} />
-      ),
-    },
-    {
-      key: "requested_by",
-      header: "Requested by",
-      headerClassName: "max-xl:hidden",
-      className: "min-w-28 whitespace-normal max-xl:hidden",
-      cell: (replenishment) => replenishment.requested_by_name,
-    },
-    {
-      key: "actions",
-      header: "",
-      headerClassName: "w-0",
-      className: "text-right",
-      cell: (replenishment) => (
-        <Button
-          variant="outline"
-          size="sm"
-          nativeButton={false}
-          render={<Link href={`/replenishments/${replenishment.id}`} />}
-        >
-          View
-        </Button>
-      ),
-    },
-  ];
+  const readySay = readyCount ? w.readySay(readyCount) : w.notReadySay;
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Replenishments"
-        description="Replenish approved, settled expenses. Accounting confirms when cash has actually been received."
-        actions={
-          <><Button variant="outline" size="sm" nativeButton={false} render={<Link href="/replenishments/summary" />}>Summary of accounts</Button><CsvExportButton filename={`replenishments-page-${page}.csv`} label="Export this page" header={["Request", "Fund", "Total expenses", "Status", "Vouchers"]} rows={rows.map(r => [r.request_no, r.fund_name, r.total, r.status, r.voucher_count])} />{canPerform(user.role, "replenishment.create") ? <NewReplenishmentButton funds={fundOptions} /> : null}</>
-        }
-      />
+    <div className="space-y-5">
+      <PageHeader title={w.title} description={w.description} />
 
-      <ResponsiveList
-        rows={rows}
-        columns={columns}
-        getRowKey={(replenishment) => replenishment.id}
-        renderCard={(replenishment) => (
-          <Card>
-            <CardContent className="space-y-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <Link
-                    href={`/replenishments/${replenishment.id}`}
-                    className="font-medium hover:underline"
-                  >
-                    {replenishment.request_no}
-                  </Link>
-                  <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
-                    {replenishment.fund_name}
-                  </p>
-                </div>
-                <ReplenishmentStatusBadge status={replenishment.status} />
-              </div>
-              <div className="flex items-end justify-between gap-3 text-sm">
-                <div className="text-muted-foreground">
-                  <p>{formatDate(replenishment.created_at)}</p>
-                  <p>
-                    {replenishment.voucher_count}{" "}
-                    {replenishment.voucher_count === 1 ? "voucher" : "vouchers"}
-                  </p>
-                </div>
-                <MoneyText
-                  value={replenishment.total}
-                  className="text-base font-medium"
-                />
-              </div>
-            </CardContent>
-          </Card>
-        )}
-        empty={
-          <EmptyState
-            icon={RefreshCw}
-            title="No replenishments yet"
-            description="Create a request once released vouchers are waiting to be reimbursed."
-          />
-        }
-      />
-      <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-        <p className="text-muted-foreground">{replenishmentsResult.count ?? 0} replenishments · Page {page}</p>
-        <div className="flex gap-4">
-          {page > 1 ? <Link className="tap-link underline" href={`?page=${page - 1}`}>Previous requests</Link> : null}
-          {page * 20 < (replenishmentsResult.count ?? 0) ? <Link className="tap-link underline" href={`?page=${page + 1}`}>More requests</Link> : null}
-        </div>
+      <GlanceGrid>
+        {user.role !== "custodian" ? (
+          <HeroCard
+            width={canCreate ? "seven" : "all"}
+            ring={{ percent: waiting.length ? 100 : 0, big: String(waiting.length), small: w.forYou }}
+            title={waiting.length ? w.waiting(waiting.length) : w.nothingWaiting}
+            say={waiting.length ? w.waitingSay[user.role] : w.nothingWaitingSay}
+          >
+            {waiting.length ? <Button size="xl" className={cn("max-sm:w-full", onHero)} nativeButton={false} render={<Link href={`/replenishments/${waiting[0].id}`} />}><ArrowRight />{w.openFirst}</Button> : null}
+          </HeroCard>
+        ) : null}
+        {user.role === "custodian" ? (
+          <HeroCard width="all" ring={{ percent: readyCount ? 100 : 0, big: String(readyCount), small: w.readyShort }} title={readyCount ? w.ready(formatPHPBig(ready)) : w.notReady} say={readySay} chips={readyChips}>
+            <NewReplenishmentButton funds={options} className={onHero} />
+          </HeroCard>
+        ) : canCreate ? (
+          <GlanceCard icon={RefreshCw} title={w.readyTitle} hint={readySay} width="five" value={formatPHPBig(ready)}>
+            {readyChips.length ? <p className="text-[13px] text-muted-foreground tabular-nums">{readyChips.join(" · ")}</p> : null}
+            <div className="mt-auto"><NewReplenishmentButton funds={options} /></div>
+          </GlanceCard>
+        ) : null}
+      </GlanceGrid>
+
+      <nav aria-label={w.stepsLabel}>
+        <ul className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+          {STAGES.map((one) => {
+            const at = rows.filter((row) => row.status === one);
+            const many = one === "closed" ? (closedCount.count ?? 0) : at.length;
+            const Icon = ICON[one];
+            const on = stage === one;
+            return (
+              <li key={one} className="min-w-0">
+                <Link
+                  href={go({ stage: on ? null : one })}
+                  scroll={false}
+                  aria-current={on ? "true" : undefined}
+                  className={cn("flex h-full flex-col gap-1 rounded-[1.125rem] bg-card px-3.5 py-3 shadow-[0_1px_2px_#0000000a] outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50", on ? "ring-2 ring-brand" : "ring-1 ring-foreground/[0.03] dark:ring-foreground/10")}
+                >
+                  <span className="flex items-center gap-1.5 text-[13px] leading-tight font-semibold"><Icon className="size-4 shrink-0 text-brand-text" aria-hidden />{w.stages[one]}</span>
+                  <span className={cn("mt-auto text-[28px] leading-none font-bold tracking-[-0.04em] tabular-nums", !many && "text-muted-foreground")}>{many}</span>
+                  <span className="text-[13px] leading-snug text-muted-foreground tabular-nums">{one === "closed" ? w.stageClosedHint : many ? formatPHPBig(at.reduce((sum, row) => sum + Math.round(Number(row.total) * 100), 0) / 100) : w.stageNone}</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+
+      <div className="flex flex-wrap gap-2 sm:justify-end">
+        <Button variant="outline" className="h-10 max-sm:flex-1 max-sm:px-3 max-sm:text-[13px]" nativeButton={false} render={<Link href="/replenishments/summary" />}><FileSpreadsheet />{w.summary}</Button>
+        <CsvExportButton
+          filename={`replenishments-page-${page}.csv`}
+          label={w.exportPage}
+          className="h-10 px-4 text-sm max-sm:flex-1 max-sm:px-3 max-sm:text-[13px]"
+          header={["Request", "Fund", "Total expenses", "Status", "Vouchers"]}
+          rows={exported.map((row) => [row.request_no, row.fund_name, row.total, REPLENISHMENT_STATUS_LABELS[row.status], row.voucher_count])}
+        />
       </div>
 
-      <ReplenishmentEligibilityPanel page={queue} />
+      <GlanceGrid>
+        {mine.length ? <GlanceCard icon={ClipboardCheck} title={w.yours} hint={w.yoursHint} width="all" value={String(mine.length)}><Lines>{mine.map(line)}</Lines></GlanceCard> : null}
+        {stage !== "closed" && (rest.length || !mine.length) ? (
+          <GlanceCard icon={Clock} title={stage ? w.stages[stage] : w.open} hint={w.openHint} width="all" value={String(rest.length)}>
+            {rest.length ? <Lines>{rest.map(line)}</Lines> : <Nothing icon={RefreshCw}>{stage ? w.nothingStage : w.nothingOpen}</Nothing>}
+          </GlanceCard>
+        ) : null}
+        {!stage || stage === "closed" ? (
+          <GlanceCard icon={History} title={stage ? w.stages.closed : w.finished} hint={stage ? w.stageClosedHint : w.finishedHint} width="all" value={String(pastTotal)}>
+            {finished.length ? <Lines>{finished.map(line)}</Lines> : <Nothing>{w.nothingFinished}</Nothing>}
+            {pages > 1 ? (
+              <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
+                {page > 1 ? <Button variant="outline" nativeButton={false} render={<Link href={go({ page: page - 1 })} />}>{w.newer}</Button> : <span />}
+                <span className="tabular-nums">{w.pageOf(page, pages)}</span>
+                {page < pages ? <Button variant="outline" nativeButton={false} render={<Link href={go({ page: page + 1 })} />}>{w.older}</Button> : <span />}
+              </div>
+            ) : null}
+          </GlanceCard>
+        ) : null}
+        {stage ? null : <ReplenishmentEligibilityPanel page={number("queue")} w={w} />}
+      </GlanceGrid>
+      {stage ? <p className="text-center"><Link href="/replenishments" scroll={false} className="tap-link text-sm font-semibold text-brand-text underline-offset-4 hover:underline">{w.showAll}</Link></p> : null}
+
+      <HowItWorks title={w.how}>
+        <ol className="space-y-2.5">
+          {w.howSteps.map(([name, text], index) => (
+            <li key={name} className="flex items-start gap-3">
+              <span aria-hidden className="grid size-6.5 shrink-0 place-items-center rounded-full bg-brand-soft text-[13px] font-bold text-brand-text">{index + 1}</span>
+              <span><b className="font-semibold">{name}</b> {text}</span>
+            </li>
+          ))}
+        </ol>
+      </HowItWorks>
     </div>
   );
 }

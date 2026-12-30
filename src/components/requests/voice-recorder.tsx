@@ -7,6 +7,7 @@ import { Callout } from "@/components/shared/callout";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n/client";
 import { cn } from "@/lib/utils";
+import { barPlace, stepAside } from "@/components/shared/action-bar";
 
 export type HeardRequest = { transcript: string; amount: string; purpose: string; fund_id: string };
 type Problem = "down" | "mic" | "unsupported" | "unclear" | "busy";
@@ -136,8 +137,8 @@ export function VoiceRecorder({ fundNames, onHeard, onUseForm }: { fundNames: st
       busy: [m.busyTitle, m.busyBody],
     }[problem];
     // Speaking again is the likely way out only when the recording itself was the problem.
-    const again = <Button key="again" size="lg" variant={problem === "unclear" ? "default" : "outline"} onClick={() => void (kept ? read(kept) : start())}>{m.retry}</Button>;
-    const form = <Button key="form" size="lg" variant={problem === "unclear" ? "outline" : "default"} onClick={onUseForm}>{messages.choose.formName}</Button>;
+    const again = <Button key="again" className="h-13 text-base font-bold" variant={problem === "unclear" ? "default" : "outline"} onClick={() => void (kept ? read(kept) : start())}>{m.retry}</Button>;
+    const form = <Button key="form" className="h-13 text-base font-bold" variant={problem === "unclear" ? "outline" : "default"} onClick={onUseForm}>{messages.choose.formName}</Button>;
     return (
       <div className="space-y-4">
         <Callout tone="warning" title={title}>{body}{kept ? ` ${m.kept}` : ""}</Callout>
@@ -154,35 +155,35 @@ export function VoiceRecorder({ fundNames, onHeard, onUseForm }: { fundNames: st
     [m.fund, fundNames.join(", ")],
   ];
   return (
-    <div className="flex flex-col items-center gap-3 text-center">
-      <h2 className="text-lg font-semibold">{m.guideTitle}</h2>
-      <ol className="w-full divide-y rounded-xl border bg-card px-4 text-left">
+    <div className="flex flex-col items-center gap-3 rounded-[1.25rem] bg-card p-4 text-center shadow-[0_1px_2px_#0000000a] ring-1 ring-foreground/[0.03] sm:p-6 dark:ring-foreground/10">
+      <h2 className="text-lg font-bold tracking-tight">{m.guideTitle}</h2>
+      <ol className="grid w-full gap-2 text-left">
         {guide.map(([name, hint], index) => (
-          <li key={name} className="flex gap-3 py-2.5">
-            <span aria-hidden className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">{index + 1}</span>
+          <li key={name} className="flex items-center gap-3 rounded-2xl bg-background p-3">
+            <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-strong text-sm font-bold text-white">{index + 1}</span>
             <span className="min-w-0">
-              <span className="block text-sm font-semibold">{name}</span>
-              <span className="block text-sm break-words text-muted-foreground">{hint}</span>
+              <span className="block text-[15px] leading-snug font-semibold">{name}</span>
+              <span className="block text-[13px] leading-snug break-words text-muted-foreground">{hint}</span>
             </span>
           </li>
         ))}
       </ol>
       <p className="text-sm text-muted-foreground">{m.example(fundNames[0] ?? "")}</p>
       <p className="text-xs text-muted-foreground">{m.privacy}</p>
-      <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 flex w-full flex-col items-center gap-2 bg-background pt-3 pb-2 lg:bottom-0">
+      <div ref={stepAside} className={cn(barPlace, "flex w-full flex-col items-center gap-1.5 rounded-2xl bg-card pt-2 pb-1.5 sm:gap-2 sm:pt-3")}>
         <button
           type="button"
           onClick={press}
           disabled={state === "asking" || state === "writing"}
           aria-label={label}
           className={cn(
-            "flex size-20 items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/85 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60 [&_svg]:size-8",
+            "flex size-18 items-center sm:size-24 justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/85 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60 [&_svg]:size-8 sm:[&_svg]:size-10",
             recording && "bg-red-600 text-white ring-8 ring-red-600/25 hover:bg-red-700 motion-safe:animate-pulse",
           )}
         >
           {recording ? <Square className="fill-current" /> : <Mic />}
         </button>
-        <p role="status" className="font-semibold">{label}</p>
+        <p role="status" className="text-[17px] font-bold">{label}</p>
         {recording ? <p className="text-sm text-muted-foreground tabular-nums">{clock(seconds)} / {clock(MAX_SECONDS)}</p> : null}
       </div>
     </div>

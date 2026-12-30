@@ -23,7 +23,7 @@ describe("what Chewy says", () => {
   it("reminds a requester whose cash is out to send receipts, first", () => {
     const says = chewySays({ ...calm, waiting: 2, waitingHref: "/requests", receiptsDue: true }, "en");
     expect(says.mood).toBe("alert");
-    expect(says.link?.href).toBe("/liquidations");
+    expect(says.link?.href).toBe("/advances?stage=out");
   });
 
   it("naps at night when nothing waits, and only then", () => {
@@ -40,9 +40,9 @@ describe("Chewy introduces itself and offers help", () => {
   });
 
   it("offers each person the shortcuts they use most", () => {
-    expect(chewyHelps("requester", "en").map((h) => h.href)).toEqual(["/requests/new", "/liquidations"]);
+    expect(chewyHelps("requester", "en").map((h) => h.href)).toEqual(["/requests/new", "/advances?stage=out"]);
     expect(chewyHelps("custodian", "en").map((h) => h.href)).toContain("/replenishments");
-    expect(chewyHelps("approver", "en").map((h) => h.href)).toContain("/monitor");
+    expect(chewyHelps("approver", "en").map((h) => h.href)).toContain("/advances");
     expect(chewyHelps("approver", "tl")[0].label).toBe("Bantayan ang mga fund");
   });
 });

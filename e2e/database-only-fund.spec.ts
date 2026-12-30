@@ -127,7 +127,8 @@ test.describe("a database-only fund (desktop)", () => {
 
     // the fund is its own place to look at, and its expense is there with no sheet refresh
     await page.goto(`/accounting?book=${encodeURIComponent(`fund:${fundId}`)}`);
-    await expect(page.getByText("Showing the app's own records")).toBeVisible();
+    await expect(page.getByText("Showing the app's own records").filter({ visible: true })).toBeVisible();
+    await page.getByRole("region", { name: "Expense records" }).locator("summary").first().click();
     await expect(page.locator(`a[href="/liquidations/${liquidationId}"]`).first()).toBeVisible();
     await expect(page.getByText("Supplies").first()).toBeVisible();
     await expect(page.getByText("₱900.00").first()).toBeVisible();
@@ -138,7 +139,7 @@ test.describe("a database-only fund (desktop)", () => {
       await page.getByRole("link", { name: "Compare with the Google Sheet copy" }).click();
       await expect(page).toHaveURL(/source=sheet/, { timeout: 4000 });
     }).toPass({ timeout: 25000 });
-    await expect(page.getByText("Showing the Google Sheet copy")).toBeVisible({ timeout: 20000 });
+    await expect(page.getByText("Showing the Google Sheet copy").filter({ visible: true })).toBeVisible({ timeout: 20000 });
     await expect(page.locator(`a[href="/liquidations/${liquidationId}"]`)).toHaveCount(0);
     await context.close();
   });

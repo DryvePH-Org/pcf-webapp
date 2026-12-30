@@ -1,118 +1,119 @@
 import {
-  Activity,
-  Bell,
-  HandCoins,
+  ChartColumn,
   ClipboardCheck,
-  ClipboardList,
-  CloudUpload,
+  HandCoins,
+  History,
+  House,
   Landmark,
-  LayoutDashboard,
-  ReceiptText,
-  ListOrdered,
   RefreshCw,
-  Scale,
-  ScrollText,
-  Send,
+  Settings,
   Table2,
-  Tags,
-  Trash2,
-  Users,
-  Wallet,
   type LucideIcon,
 } from "lucide-react";
 
+import { OLD_LISTS } from "@/lib/advances";
 import { canAccessRoute, type Role } from "@/lib/permissions";
 
+// The menu has one entry for each job, not one for each table. An entry with more than one page shows them as tabs at
+// the top (components/layout/section-tabs.tsx), so every page is still one or two taps away.
+export type NavPage = { href: string; label: string; /** other addresses that belong to it */ also?: string[] };
+export type NavId = "home" | "advances" | "mycash" | "approvals" | "replenishments" | "reports" | "sheets" | "funds" | "history" | "settings";
 export type NavItem = {
-  href: string;
+  id: NavId;
   label: string;
+  // the word under the phone's bottom bar, when the full one is too long
   shortLabel?: string;
   icon: LucideIcon;
+  // where the entry goes: the first page this person may open
+  href: string;
+  pages: NavPage[];
 };
 
-export type NavGroup = {
-  label: string;
-  items: NavItem[];
-};
+type Entry = Omit<NavItem, "href">;
 
-// Day-to-day work first, in the order money moves: ask, spend, justify, check.
-const OPERATIONS: NavItem[] = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/requests", label: "Budget requests", shortLabel: "Requests", icon: ClipboardList },
-  { href: "/vouchers", label: "Vouchers", icon: ReceiptText },
-  { href: "/liquidations", label: "Liquidations", icon: Scale },
-  { href: "/settlements", label: "Cash settlements", shortLabel: "Settle", icon: HandCoins },
-  { href: "/monitor", label: "Monitor", icon: Activity },
-  { href: "/approvals", label: "Approvals", icon: ClipboardCheck },
-  {
-    href: "/replenishments",
-    label: "Replenishments",
-    shortLabel: "Replenish",
-    icon: RefreshCw,
+// The page of one advance is under its request, its voucher or its receipts.
+const ADVANCE_PAGES: NavPage[] = [{ href: "/advances", label: "Cash advances", also: OLD_LISTS }];
+
+const ENTRIES: Record<NavId, Entry> = {
+  home: { id: "home", label: "Dashboard", icon: House, pages: [{ href: "/dashboard", label: "Dashboard" }] },
+  // Day-to-day work, in the order money moves: ask, spend, justify, settle.
+  advances: { id: "advances", label: "Cash advances", shortLabel: "Cash", icon: HandCoins, pages: ADVANCE_PAGES },
+  mycash: { id: "mycash", label: "My cash advances", shortLabel: "My cash", icon: HandCoins, pages: ADVANCE_PAGES },
+  approvals: { id: "approvals", label: "Approvals", icon: ClipboardCheck, pages: [{ href: "/approvals", label: "Approvals" }] },
+  replenishments: { id: "replenishments", label: "Replenishments", shortLabel: "Replenish", icon: RefreshCw, pages: [{ href: "/replenishments", label: "Replenishments" }] },
+  reports: { id: "reports", label: "Accounting", icon: ChartColumn, pages: [{ href: "/accounting", label: "Accounting" }] },
+  sheets: { id: "sheets", label: "Sheet queue", shortLabel: "Queue", icon: Table2, pages: [{ href: "/sheet-queue", label: "Sheet queue" }] },
+  funds: {
+    id: "funds",
+    label: "Funds",
+    icon: Landmark,
+    pages: [
+      { href: "/funds", label: "Fund assignments" },
+      { href: "/admin/funds", label: "Fund setup" },
+    ],
   },
-  { href: "/sheet-queue", label: "Sheet queue", shortLabel: "Queue", icon: ListOrdered },
-  { href: "/accounting", label: "Accounting", shortLabel: "Sheets", icon: Table2 },
-  { href: "/funds", label: "Fund assignments", shortLabel: "Funds", icon: Landmark },
-  { href: "/audit", label: "Audit trail", icon: ScrollText },
-];
+  history: { id: "history", label: "Audit trail", icon: History, pages: [{ href: "/audit", label: "Audit trail" }] },
+  settings: {
+    id: "settings",
+    label: "Settings",
+    icon: Settings,
+    pages: [
+      { href: "/admin/users", label: "Users" },
+      { href: "/admin/categories", label: "Categories" },
+      { href: "/admin/sheets", label: "Google Sheets" },
+      { href: "/admin/notifications", label: "Notifications" },
+      { href: "/admin/telegram", label: "Telegram" },
+      { href: "/admin/receipt-backup", label: "Receipt backup" },
+      { href: "/admin/data", label: "Data deletion" },
+    ],
+  },
+};
 
-const ADMINISTRATION: NavItem[] = [
-  { href: "/admin/users", label: "Users", icon: Users },
-  { href: "/admin/funds", label: "Funds", icon: Wallet },
-  { href: "/admin/categories", label: "Categories", icon: Tags },
-  { href: "/admin/sheets", label: "Google Sheets", icon: Table2 },
-  { href: "/admin/notifications", label: "Notifications", icon: Bell },
-  { href: "/admin/telegram", label: "Telegram", icon: Send },
-  { href: "/admin/receipt-backup", label: "Receipt backup", icon: CloudUpload },
-  { href: "/admin/data", label: "Data deletion", icon: Trash2 },
-];
+// What each role sees, the most used first.
+const MENU: Record<Role, NavId[]> = {
+  admin: ["home", "advances", "approvals", "replenishments", "reports", "sheets", "funds", "history", "settings"],
+  custodian: ["home", "advances", "replenishments", "sheets"],
+  approver: ["home", "approvals", "advances", "replenishments"],
+  accounting: ["home", "replenishments", "reports", "advances", "funds", "history"],
+  requester: ["home", "mycash"],
+};
 
-export function navGroupsFor(role: Role): NavGroup[] {
-  const groups: NavGroup[] = [
-    {
-      label: "Operations",
-      items: OPERATIONS.filter((item) => canAccessRoute(role, item.href)),
-    },
-  ];
-
-  const adminItems = ADMINISTRATION.filter((item) =>
-    canAccessRoute(role, item.href),
-  );
-  if (adminItems.length > 0) {
-    groups.push({ label: "Administration", items: adminItems });
-  }
-
-  return groups;
+export function navFor(role: Role): NavItem[] {
+  return MENU[role].flatMap((id) => {
+    const entry = ENTRIES[id];
+    const pages = entry.pages.filter((page) => canAccessRoute(role, page.href));
+    if (pages.length === 0) return [];
+    return [{ ...entry, pages, href: pages[0].href }];
+  });
 }
 
-// The four bottom tabs are what each role reaches for most; the rest sit under "More".
-const MOBILE_FIRST: Record<Role, string[]> = {
-  admin: ["/dashboard", "/approvals", "/vouchers", "/requests"],
-  custodian: ["/dashboard", "/vouchers", "/requests", "/liquidations"],
-  approver: ["/dashboard", "/monitor", "/approvals", "/requests"],
-  accounting: ["/dashboard", "/replenishments", "/accounting", "/audit"],
-  requester: ["/dashboard", "/requests", "/liquidations"],
-};
+/** Every page in a role's menu. */
+export const navPagesFor = (role: Role): string[] => navFor(role).flatMap((item) => item.pages.map((page) => page.href));
 
-export function mobileNavFor(role: Role): {
-  primary: NavItem[];
-  overflow: NavItem[];
-} {
-  const items = navGroupsFor(role).flatMap((group) => group.items);
-  const wanted = MOBILE_FIRST[role] ?? [];
-  const primary = wanted
-    .map((href) => items.find((item) => item.href === href))
-    .filter((item): item is NavItem => Boolean(item))
-    .slice(0, 4);
-  const fallback = items.filter((item) => !primary.includes(item));
-  while (primary.length < Math.min(4, items.length)) {
-    const next = fallback.shift();
-    if (!next) break;
-    primary.push(next);
-  }
-  return { primary, overflow: items.filter((item) => !primary.includes(item)) };
+// The phone's bottom bar holds five: all of them when they fit, else four and "More".
+const BAR = 5;
+export function mobileNavFor(role: Role): { primary: NavItem[]; overflow: NavItem[] } {
+  const items = navFor(role);
+  const shown = items.length <= BAR ? items.length : BAR - 1;
+  return { primary: items.slice(0, shown), overflow: items.slice(shown) };
 }
 
 export function isNavActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+export const isItemActive = (pathname: string, item: NavItem): boolean => item.pages.some((page) => [page.href, ...(page.also ?? [])].some((href) => isNavActive(pathname, href)));
+
+/** The tabs to show on this page: only on a list page of an entry that has more than one. */
+export function sectionTabsFor(role: Role, pathname: string): NavItem | null {
+  return navFor(role).find((item) => item.pages.length > 1 && item.pages.some((page) => page.href === pathname)) ?? null;
+}
+
+type Indicator = { action: number; seen: number };
+/** What waits under an entry: the counts of its pages together. */
+export function itemIndicator(items: NavItem | NavItem[], badges: Record<string, Indicator>): Indicator | undefined {
+  const pages = (Array.isArray(items) ? items : [items]).flatMap((item) => item.pages);
+  const action = pages.reduce((sum, page) => sum + (badges[page.href]?.action ?? 0), 0);
+  const seen = pages.reduce((sum, page) => sum + (badges[page.href]?.seen ?? 0), 0);
+  return action || seen ? { action, seen } : undefined;
 }

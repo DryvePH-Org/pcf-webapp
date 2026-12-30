@@ -3,12 +3,14 @@ import { z } from "zod";
 import { ReceiptText } from "lucide-react";
 
 import { PageHeader } from "@/components/layout/page-header";
-import { EmptyState } from "@/components/shared/empty-state";
+import { BackLink } from "@/components/shared/back-link";
+import { Nothing } from "@/components/shared/glance";
 import { VoucherForm } from "@/components/vouchers/voucher-form";
 import type { FundOption } from "@/components/vouchers/types";
 import type { Database } from "@/lib/database.types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { WorkflowDatabase } from "@/lib/workflow";
+import { getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
@@ -50,27 +52,17 @@ export default async function NewVoucherPage({ searchParams }: { searchParams: P
     per_txn_limit: String(fund.per_txn_limit),
     approval_threshold: String(fund.approval_threshold),
   }));
+  const w = (await getMessages()).vouchers;
+  const custodian = user.role === "custodian";
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="New voucher"
-        description="Create a budget voucher. Approval limits apply before cash is released."
-      />
-
+    <div className="space-y-5">
+      <BackLink href="/advances">{w.back}</BackLink>
+      <PageHeader title={w.newTitle} description={w.newSay} />
       {funds.length === 0 ? (
-        <EmptyState
-          icon={ReceiptText}
-          title={
-            funds.length === 0 && user.role === "custodian"
-              ? "No fund assigned yet"
-              : "Setup needed first"
-          }
-          description={
-            funds.length === 0 && user.role === "custodian"
-              ? "Ask an administrator to assign you a fund before recording a voucher."
-              : "Add an active fund before recording a voucher."
-          }
-        />
+        <Nothing icon={ReceiptText}>
+          <b className="text-base text-foreground">{custodian ? w.noFund : w.setup}</b>
+          {custodian ? w.noFundSay : w.setupSay}
+        </Nothing>
       ) : (
         <VoucherForm
           funds={funds}

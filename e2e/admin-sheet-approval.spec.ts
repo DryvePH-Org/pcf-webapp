@@ -74,6 +74,11 @@ test.describe("an administrator approves a liquidation on the fund's workbook (d
     await page.getByRole("button", { name: "Review and approve liquidation" }).click();
     await expect(page.getByText("Confirm Google Sheets update")).toBeVisible();
     await expect(page.getByText(/Ask Accounting to enable a workbook/)).toHaveCount(0);
+    // the same dialog on a phone: nothing in it is wider than the screen
+    await page.setViewportSize({ width: 390, height: 844 });
+    const dialog = page.getByRole("dialog");
+    await expect.poll(() => dialog.evaluate((box) => box.scrollWidth <= box.clientWidth && box.getBoundingClientRect().right <= window.innerWidth + 1)).toBe(true);
+    await page.setViewportSize({ width: 1280, height: 1000 });
     await page.getByRole("button", { name: "Approve and update Google Sheets" }).click();
     await expect.poll(async () => (await adminClient().from("liquidations").select("status").eq("id", liquidationId).single()).data?.status, { timeout: 20000 }).toBe("approved");
   });

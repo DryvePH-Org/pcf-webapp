@@ -36,6 +36,26 @@ test("the form shows the voucher number the fund will give, and does not ask for
   await context.close();
 });
 
+test("above the fund's limit the form asks for a request first, and saves nothing", async ({ browser, baseURL }) => {
+  const { data: fund } = await adminClient().from("funds").select("per_txn_limit").eq("id", fundId).single();
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await context.addCookies(await cookiesFor("custodian", baseURL!));
+  const page = await context.newPage();
+  await page.goto("/vouchers/new", { waitUntil: "networkidle" });
+  await page.locator("#voucher-payee").fill("Above the limit");
+  await page.locator("#voucher-particulars-0").fill("Too large");
+  await page.locator("#voucher-amount-0").fill(String(Number(fund!.per_txn_limit) + 1));
+  await expect(page.getByText(/Above the limit\. Request the cash first/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save draft" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Save and release cash" })).toHaveCount(0);
+  await page.locator("#voucher-amount-0").fill("100");
+  await expect(page.getByRole("button", { name: "Save and release cash" })).toBeEnabled();
+  await page.locator("#voucher-amount-0").fill(String(Number(fund!.per_txn_limit) + 1));
+  await page.getByRole("main").getByRole("link", { name: "Request cash" }).or(page.getByRole("main").getByRole("button", { name: "Request cash" })).click();
+  await page.waitForURL(/\/requests\/new/);
+  await context.close();
+});
+
 test("a voucher gets the fund's letters, a typed number is ignored, and the next one follows", async () => {
   const custodian = await clientFor("custodian");
   const make = async (mode: string, typed: string | null) => {

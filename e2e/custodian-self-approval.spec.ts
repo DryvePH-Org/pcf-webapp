@@ -42,7 +42,7 @@ test.describe("a fund that lets the custodian approve her own request (desktop)"
     await page.waitForURL(/\/requests\/[0-9a-f-]{36}$/);
     requestId = page.url().split("/").pop()!;
 
-    await expect(page.getByText("This request needs your review")).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Approve ₱[\d,]+ for .+\?$/ })).toBeVisible();
     await page.getByRole("button", { name: "Approve and release cash" }).click();
     await page.getByRole("dialog").getByRole("button", { name: /^Approve/ }).click();
     // one tap: the voucher is made by itself and opens

@@ -1,31 +1,22 @@
-import { CircleAlert, CircleCheck, Clock, Loader2, type LucideIcon } from "lucide-react";
+"use client";
 
-import { StatusPill, type Tone } from "@/components/shared/status-pill";
-import { MoneyText } from "@/components/shared/money-text";
+import { ArrowUpRight, ChevronRight, CircleAlert, FileSpreadsheet } from "lucide-react";
+
+import { Facts, Pill, type PillTone } from "@/components/shared/glance";
 import { AutoRefresh } from "@/components/sheets/delivery-progress";
-import { describeRows } from "@/lib/grokbot/report-summary";
+import { Button } from "@/components/ui/button";
+import { useMessages } from "@/i18n/client";
 import { formatDateTime } from "@/lib/dates";
+import { friendlyError } from "@/lib/grokbot/queue-view";
+import { describeRows } from "@/lib/grokbot/report-summary";
+import { formatPHP } from "@/lib/money";
 import type { EncodingInfo, EncodingState } from "@/lib/sheets/encoding";
 
-const STATES: Record<EncodingState, { tone: Tone; label: string; icon: LucideIcon; text: string }> = {
-  waiting: { tone: "waiting", label: "Waiting for Grokbot", icon: Clock, text: "Queued. Grokbot handles one job at a time, so this starts when the one before it finishes." },
-  encoding: { tone: "info", label: "Grokbot is writing", icon: Loader2, text: "Grokbot is writing to the sheet now. This page updates by itself." },
-  encoded: { tone: "success", label: "Written to Google Sheets", icon: CircleCheck, text: "" },
-  attention: { tone: "danger", label: "Needs attention", icon: CircleAlert, text: "Grokbot stopped before writing. Nothing was changed on the sheet for this entry." },
-};
-
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-[13px] font-medium text-muted-foreground">{label}</dt>
-      <dd className="mt-0.5 font-medium break-words">{children}</dd>
-    </div>
-  );
-}
+const TONE: Record<EncodingState, PillTone> = { waiting: "none", encoding: "wait", encoded: "good", attention: "late" };
 
 // What Grokbot did to the sheet, in plain words: where, how much, and what to check.
 export function EncodingReport({
-  title = "Google Sheets",
+  title,
   info,
   workbook,
   worksheet,
@@ -43,80 +34,80 @@ export function EncodingReport({
   kind: "liquidation" | "marker";
   children?: React.ReactNode;
 }) {
-  const meta = STATES[info.state];
+  const words = useMessages().sheets;
+  const w = words.report;
+  const [label, text] = w.states[info.state];
   const { summary } = info;
   const rows = describeRows(summary.sheetRows);
   const link = sheetUrl && sheetUrl.startsWith("https://docs.google.com/spreadsheets/d/")
     ? `${sheetUrl}${summary.sheetRows[0] ? `&range=B${summary.sheetRows[0]}` : ""}`
     : null;
+  const encoded = info.state === "encoded";
+  const facts: [string, React.ReactNode][] = encoded
+    ? [
+        ...(workbook ? [[w.workbook, `${workbook}${worksheet ? ` · ${worksheet}` : ""}`] as [string, string]] : []),
+        [w.where, `${rows ? w.rows(rows.replace(/^rows? /, ""), summary.sheetRows.length === 1) : w.notReported}${summary.ranges.length ? ` (${summary.ranges.join(", ")})` : ""}`],
+        [w.rowsWritten, summary.rowsWritten ?? w.notReported],
+        ...(summary.before && summary.after ? [[w.balance, `${formatPHP(summary.before)} → ${formatPHP(summary.after)}`] as [string, string]] : []),
+        ...(summary.auditRows ? [[w.audit, w.auditOn(summary.auditRows)] as [string, string]] : []),
+        ...(summary.completedAt || info.updatedAt ? [[w.finished, formatDateTime(summary.completedAt ?? info.updatedAt!)] as [string, string]] : []),
+      ]
+    : [];
 
   return (
-    <section className="space-y-4 rounded-xl border bg-card p-4 sm:p-6 print:hidden" aria-label={title}>
+    <section aria-label={title ?? w.title} className="space-y-4 rounded-[1.25rem] bg-card p-4 shadow-[0_1px_2px_#0000000a] ring-1 ring-foreground/[0.03] sm:p-5.5 print:hidden dark:ring-foreground/10">
       <AutoRefresh active={info.state === "waiting" || info.state === "encoding"} />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-semibold">{title}</h2>
-        <StatusPill tone={meta.tone} icon={meta.icon}>{meta.label}</StatusPill>
+      <div className="flex flex-wrap items-center gap-2.5">
+        <span aria-hidden className="grid size-8.5 shrink-0 place-items-center rounded-[11px] bg-brand-soft text-brand-text"><FileSpreadsheet className="size-4.5" /></span>
+        <h2 className="min-w-0 flex-1 text-[15px] leading-snug font-semibold">{title ?? w.title}</h2>
+        <Pill tone={TONE[info.state]}>{label}</Pill>
+        <p className="w-full text-[15px] leading-snug text-muted-foreground">
+          {encoded ? (kind === "marker" ? w.marker(summary.replenishmentNumber ? ` PCF REPLENISHMENT #${String(summary.replenishmentNumber).padStart(2, "0")}` : "") : w.liquidation) : text}
+        </p>
       </div>
 
-      {meta.text ? <p className="text-sm text-muted-foreground">{meta.text}</p> : null}
       {info.error ? (
-        <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm font-medium text-destructive">{info.error}</p>
+        <p role="alert" className="flex items-start gap-2.5 rounded-2xl bg-late-soft px-3.5 py-3 text-[15px] leading-snug font-medium text-late">
+          <CircleAlert aria-hidden className="mt-0.5 size-4.5 shrink-0" />
+          <span className="min-w-0 [overflow-wrap:anywhere]">{friendlyError(info.error, words.queue)}</span>
+        </p>
       ) : null}
+      {children}
 
-      {info.state === "encoded" ? (
-        <>
-          <p className="text-sm">
-            {kind === "marker"
-              ? `Grokbot recorded the green marker${summary.replenishmentNumber ? ` PCF REPLENISHMENT #${String(summary.replenishmentNumber).padStart(2, "0")}` : ""} in the sheet.`
-              : "Grokbot wrote this liquidation to the sheet and read it back to check."}
-          </p>
-          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {workbook ? <Fact label="Workbook">{workbook}{worksheet ? ` · ${worksheet}` : ""}</Fact> : null}
-            <Fact label="Where">{rows ?? "Not reported"}{summary.ranges.length ? ` (${summary.ranges.join(", ")})` : ""}</Fact>
-            <Fact label="Rows written">{summary.rowsWritten ?? "Not reported"}</Fact>
-            {summary.before && summary.after ? (
-              <Fact label="Sheet balance">
-                <MoneyText value={summary.before} /> → <MoneyText value={summary.after} />
-              </Fact>
-            ) : null}
-            {summary.auditRows ? <Fact label="Audit trail rows">{summary.auditRows} on GROKBOT EDIT AUDIT</Fact> : null}
-            {summary.completedAt || info.updatedAt ? <Fact label="Finished">{formatDateTime(summary.completedAt ?? info.updatedAt!)}</Fact> : null}
-          </dl>
-          {link ? (
-            <a className="inline-block text-sm font-medium underline underline-offset-4" href={link} target="_blank" rel="noreferrer">
-              Open the sheet at this entry
-            </a>
-          ) : null}
-        </>
-      ) : null}
-
-      {entries && entries.length > 0 ? (
-        <div className="space-y-2">
-          <h3 className="text-sm font-semibold">{info.state === "encoded" ? "What was encoded" : "What will be encoded"}</h3>
-          <ul className="divide-y rounded-lg border text-sm">
-            {entries.map((entry, index) => (
-              <li key={index} className="flex items-start justify-between gap-3 px-3 py-2">
-                <span className="min-w-0">
-                  {entry.particulars}
-                  <span className="block text-xs text-muted-foreground">{entry.category}</span>
-                </span>
-                <MoneyText value={entry.amount} className="font-semibold whitespace-nowrap" />
-              </li>
-            ))}
-          </ul>
-        </div>
+      {facts.length ? <Facts facts={facts} /> : null}
+      {encoded && link ? (
+        <Button variant="outline" className="h-11" nativeButton={false} render={<a href={link} target="_blank" rel="noreferrer" />}>
+          {w.open}
+          <ArrowUpRight />
+        </Button>
       ) : null}
 
       {summary.warnings.length > 0 ? (
-        <div className="space-y-1 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
-          <p className="font-semibold">Notes from Grokbot</p>
-          <ul className="list-disc space-y-0.5 pl-5">
-            {summary.warnings.map((warning) => <li key={warning}>{warning}</li>)}
-          </ul>
+        <div className="space-y-1 rounded-2xl bg-wait-soft px-3.5 py-3 text-sm text-wait">
+          <p className="font-semibold">{w.notes}</p>
+          <ul className="list-disc space-y-0.5 pl-5">{summary.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
         </div>
       ) : null}
 
-      {children}
+      {entries && entries.length > 0 ? (
+        <details className="group/entries">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+            {encoded ? w.encoded : w.toEncode} ({entries.length})
+            <ChevronRight aria-hidden className="size-4 text-muted-foreground transition-transform group-open/entries:rotate-90" />
+          </summary>
+          <ul className="mt-1 grid gap-2">
+            {entries.map((entry, index) => (
+              <li key={index} className="flex items-start justify-between gap-3 rounded-2xl bg-background px-3.5 py-3 text-sm">
+                <span className="min-w-0">
+                  <span className="font-medium [overflow-wrap:anywhere]">{entry.particulars}</span>
+                  <span className="block text-[13px] text-muted-foreground">{entry.category}</span>
+                </span>
+                <span className="font-bold whitespace-nowrap tabular-nums">{formatPHP(entry.amount)}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
     </section>
   );
 }

@@ -6,6 +6,7 @@ import { ResponsiveDialog } from "@/components/shared/responsive-dialog";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useMessages } from "@/i18n/client";
 import { useClickLatch } from "@/lib/use-single-flight";
 
 export function ReasonDialog({
@@ -33,6 +34,7 @@ export function ReasonDialog({
   defaultValue?: string;
   onSubmit: (reason: string) => void;
 }) {
+  const { dialog: m } = useMessages().common;
   const inputId = useId();
   const [reason, setReason] = useState(defaultValue);
   const [error, setError] = useState<string | null>(null);
@@ -74,7 +76,7 @@ export function ReasonDialog({
           onClick={() => onOpenChange(false)}
           disabled={pending}
         >
-          Cancel
+          {m.cancel}
         </Button>
         <Button
           type="button"
@@ -83,13 +85,13 @@ export function ReasonDialog({
           onClick={() => {
             const trimmed = reason.trim();
             if (!trimmed) {
-              setError("A reason is required.");
+              setError(m.reason);
               return;
             }
             once(() => onSubmit(trimmed));
           }}
         >
-          {pending ? "Working..." : confirmLabel}
+          {pending ? m.working : confirmLabel}
         </Button>
       </div>
     </ResponsiveDialog>

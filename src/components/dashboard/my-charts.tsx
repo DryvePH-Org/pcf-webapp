@@ -1,12 +1,11 @@
 import { BarChart3 } from "lucide-react";
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Fold } from "@/components/shared/glance";
 import type { Messages } from "@/i18n";
 import { en } from "@/i18n/en";
 import { loadMyCharts } from "@/lib/my-charts-data";
 import { hasData, type BarsSpec, type ChartSpec, type ColumnsSpec, type Kpi, type PairedSpec, type Unit } from "@/lib/my-charts";
-import { formatPHP } from "@/lib/money";
+import { formatPHPBig } from "@/lib/money";
 
 type Words = Messages["dashboard"]["charts"];
 
@@ -14,7 +13,7 @@ const compactPHP = new Intl.NumberFormat("en-PH", { style: "currency", currency:
 
 // Full text for tooltips, tiles and the screen-reader table; short text for labels drawn on a chart.
 function full(value: number, unit: Unit, m: Words) {
-  if (unit === "money") return formatPHP(value);
+  if (unit === "money") return formatPHPBig(value);
   if (unit === "hours") return `${value} h`;
   if (unit === "percent") return `${value}%`;
   if (unit === "days") return `${value} ${value === 1 ? m.day : m.days}`;
@@ -28,9 +27,9 @@ function short(value: number, unit: Unit) {
 
 function KpiTile({ kpi, m }: { kpi: Kpi; m: Words }) {
   return (
-    <div className="rounded-xl border bg-card p-4">
-      <p className="text-sm text-muted-foreground">{kpi.label}</p>
-      <p className="mt-1 text-2xl font-semibold tabular-nums">{kpi.value === null ? "—" : full(kpi.value, kpi.unit, m)}</p>
+    <div className="min-w-0 rounded-2xl bg-background p-4">
+      <p className="text-[13px] leading-snug text-muted-foreground">{kpi.label}</p>
+      <p className="mt-1 text-xl font-bold tracking-[-0.03em] [overflow-wrap:anywhere] tabular-nums sm:text-2xl">{kpi.value === null ? "—" : full(kpi.value, kpi.unit, m)}</p>
       {kpi.hint ? <p className="mt-0.5 text-xs text-muted-foreground">{kpi.hint}</p> : null}
     </div>
   );
@@ -164,12 +163,12 @@ function Bars({ chart, m }: { chart: BarsSpec; m: Words }) {
 
 function ChartCard({ chart, m }: { chart: ChartSpec; m: Words }) {
   return (
-    <Card className="min-w-0">
-      <CardHeader>
-        <CardTitle>{chart.title}</CardTitle>
-        <CardDescription>{chart.description}</CardDescription>
-      </CardHeader>
-      <CardContent>
+    <div className="min-w-0 space-y-4 rounded-2xl bg-background p-4">
+      <div>
+        <h3 className="text-[15px] leading-snug font-semibold">{chart.title}</h3>
+        <p className="text-[13px] leading-snug text-muted-foreground">{chart.description}</p>
+      </div>
+      <div>
         {!hasData(chart) ? (
           <p className="text-sm text-muted-foreground">{chart.kind === "bars" ? chart.empty : m.nothingYet}</p>
         ) : chart.kind === "columns" ? (
@@ -179,20 +178,6 @@ function ChartCard({ chart, m }: { chart: ChartSpec; m: Words }) {
         ) : (
           <Bars chart={chart} m={m} />
         )}
-      </CardContent>
-    </Card>
-  );
-}
-
-export function MyChartsSkeleton() {
-  return (
-    <div className="space-y-4" aria-hidden>
-      <Skeleton className="h-6 w-40" />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[0, 1, 2, 3].map((item) => <Skeleton key={item} className="h-24 rounded-xl" />)}
-      </div>
-      <div className="grid gap-4 md:grid-cols-2">
-        {[0, 1].map((item) => <Skeleton key={item} className="h-64 rounded-xl" />)}
       </div>
     </div>
   );
@@ -203,20 +188,15 @@ export async function MyCharts({ m = en.dashboard.charts }: { m?: Words }) {
   const data = await loadMyCharts(m).catch(() => null);
   if (!data) return null;
   return (
-    <section aria-labelledby="my-charts-title" className="space-y-4 [--viz-1:#2a78d6] [--viz-2:#eb6834] dark:[--viz-1:#3987e5] dark:[--viz-2:#d95926]">
-      <div>
-        <h2 id="my-charts-title" className="flex items-center gap-2 text-lg font-semibold">
-          <BarChart3 className="size-5 text-muted-foreground" aria-hidden />
-          {data.heading}
-        </h2>
-        <p className="text-sm text-muted-foreground">{data.description}</p>
-      </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {data.kpis.map((kpi) => <KpiTile key={kpi.label} kpi={kpi} m={m} />)}
-      </div>
-      <div className="grid gap-4 md:grid-cols-2">
-        {data.charts.map((chart) => <ChartCard key={chart.title} chart={chart} m={m} />)}
-      </div>
-    </section>
+    <Fold icon={BarChart3} title={data.heading} hint={data.description}>
+      <section aria-label={data.heading} className="space-y-3 [--viz-1:var(--brand)] [--viz-2:#d99a2b]">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {data.kpis.map((kpi) => <KpiTile key={kpi.label} kpi={kpi} m={m} />)}
+        </div>
+        <div className="grid gap-3 md:grid-cols-2">
+          {data.charts.map((chart) => <ChartCard key={chart.title} chart={chart} m={m} />)}
+        </div>
+      </section>
+    </Fold>
   );
 }

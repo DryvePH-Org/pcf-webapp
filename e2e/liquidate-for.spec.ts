@@ -89,7 +89,7 @@ test.describe("a custodian files the liquidation for an employee (desktop)", () 
     // the page says who filed it, and the custodian who filed it can review it herself
     await page.reload();
     await expect(page.getByText(/Filed by .* for /)).toBeVisible();
-    await expect(page.getByText("This liquidation needs your review")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Liquidation to review" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Save receipt review" })).toBeVisible();
     await context.close();
   });

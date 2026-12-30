@@ -34,12 +34,16 @@ test("the vouchers CSV is made when asked for, follows the filters, and is safe 
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   await context.addCookies(await cookiesFor("custodian", baseURL!));
   const page = await context.newPage();
-  await page.goto("/vouchers", { waitUntil: "networkidle" });
-  // the button is a plain download link carrying the current filters
-  const link = page.locator('a[href^="/api/vouchers/export"]').first();
-  await expect(link).toHaveAttribute("href", "/api/vouchers/export?");
+  // an old link to the vouchers still opens the right part of the one list
   await page.goto("/vouchers?status=draft", { waitUntil: "networkidle" });
-  await expect(page.locator('a[href^="/api/vouchers/export"]').first()).toHaveAttribute("href", "/api/vouchers/export?status=draft");
+  await expect(page).toHaveURL(/\/advances\?stage=ready$/);
+  // the button is a plain download link carrying the current filters
+  await expect(page.locator('a[href^="/api/advances/export"]')).toHaveAttribute("href", "/api/advances/export?stage=ready");
+  const list = await context.request.get("/api/advances/export?stage=ready");
+  expect(list.status()).toBe(200);
+  expect(list.headers()["content-disposition"]).toContain("cash-advances.csv");
+  expect(await list.text()).toContain(pcv);
+  expect((await (await context.request.get("/api/advances/export?q=no-such-voucher-anywhere")).text()).trim().split("\r\n").length).toBe(1);
 
   const all = await context.request.get("/api/vouchers/export");
   expect(all.status()).toBe(200);
@@ -57,6 +61,7 @@ test("the vouchers CSV is made when asked for, follows the filters, and is safe 
   await context.close();
 
   const anonymous = await browser.newContext();
+  expect((await anonymous.request.get(`${baseURL}/api/advances/export`)).status()).toBe(403);
   const refused = await anonymous.request.get(`${baseURL}/api/vouchers/export`);
   expect(refused.status()).toBe(403);
   await anonymous.close();

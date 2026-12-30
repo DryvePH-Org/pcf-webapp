@@ -1,66 +1,60 @@
 "use client";
 
 import { useState } from "react";
-import { useGuardedTransition } from "@/lib/use-single-flight";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CircleCheck, ExternalLink, Flag, Undo2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleCheck, ClipboardCheck, Eye, Flag, Undo2 } from "lucide-react";
 import { toast } from "sonner";
-import { celebrate } from "@/components/chewy/celebrate";
 
 import { approveVoucher, flagVoucher, returnVoucher } from "@/actions/vouchers";
-import type { ApprovalItem } from "@/components/approvals/types";
+import type { ApprovalItem, WaitingLine } from "@/components/approvals/types";
+import { celebrate } from "@/components/chewy/celebrate";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { MoneyText } from "@/components/shared/money-text";
+import { CashLine, GlanceCard, GlanceGrid, HeroCard, Lines, mainButton, Nothing, onHero, onHeroQuiet, Pill, sideButton } from "@/components/shared/glance";
 import { ReasonDialog } from "@/components/shared/reason-dialog";
-import { StatusBadge } from "@/components/shared/status-badge";
-import { ReceiptViewer } from "@/components/vouchers/receipt-viewer";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { ReceiptViewer } from "@/components/vouchers/receipt-viewer";
+import { useMessages } from "@/i18n/client";
 import type { ActionResult } from "@/lib/action-result";
+import { nextAfter } from "@/lib/approvals";
 import { formatDate, formatDateTime } from "@/lib/dates";
-import { formatPHP } from "@/lib/money";
+import { formatPHPBig } from "@/lib/money";
+import { useGuardedTransition } from "@/lib/use-single-flight";
+import { cn } from "@/lib/utils";
 
-type DialogState = { kind: "approve" | "flag" | "return"; id: string };
+const SHOWN = 8;
+type Ask = "approve" | "return" | "flag";
 
-export function ApprovalsBoard({
-  items,
-  viewerId,
-}: {
-  items: ApprovalItem[];
-  viewerId: string;
+export function ApprovalsBoard({ waiting, vouchers, extra, chips, children }: {
+  waiting: WaitingLine[];
+  vouchers: ApprovalItem[];
+  /** decisions shown in a card of their own (going below zero) */
+  extra: number;
+  chips: string[];
+  /** that card */
+  children?: React.ReactNode;
 }) {
+  const w = useMessages().approvals;
   const router = useRouter();
-  const [selectedId, setSelectedId] = useState<string | null>(
-    items[0]?.id ?? null,
-  );
-  const [sheetId, setSheetId] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const [shown, setShown] = useState(SHOWN);
+  // decided here, and maybe still in the list until the page is read again
+  const [decided, setDecided] = useState<string[]>([]);
   const [pending, startTransition] = useGuardedTransition();
 
-  const selected = items.find((item) => item.id === selectedId) ?? items[0];
-  const sheetItem = sheetId
-    ? (items.find((item) => item.id === sheetId) ?? null)
-    : null;
-  const dialogItem = dialog
-    ? (items.find((item) => item.id === dialog.id) ?? null)
-    : null;
+  const left = vouchers.filter((item) => !decided.includes(item.key));
+  const gone = new Set(vouchers.filter((item) => decided.includes(item.key)).map((item) => item.id));
+  const lines = waiting.filter((line) => !line.voucherId || !gone.has(line.voucherId));
+  const released = left.filter((item) => item.kind === "post");
+  const open = left.find((item) => item.id === openId) ?? null;
+  const group = open ? left.filter((item) => item.kind === open.kind) : [];
+  const place = open ? group.indexOf(open) : -1;
+  const total = lines.length + extra;
+  const first = lines[0];
 
-  function run(id: string, action: () => Promise<ActionResult>, message: string) {
+  function decide(item: ApprovalItem, action: () => Promise<ActionResult>, done: string) {
     startTransition(async () => {
       try {
         const result = await action();
@@ -68,348 +62,159 @@ export function ApprovalsBoard({
           toast.error(result.error);
           return;
         }
-        celebrate(message);
-        setDialog(null);
-        setSheetId(null);
-        setSelectedId(items.find((item) => item.id !== id)?.id ?? null);
+        celebrate(done);
+        setAsk(null);
+        setOpenId(nextAfter(group.map((other) => other.id), item.id));
+        setDecided((keys) => [...keys, item.key]);
         router.refresh();
-      } catch (error) {
-        toast.error(
-          error instanceof Error ? error.message : "Something went wrong.",
-        );
+      } catch {
+        toast.error(w.failed);
       }
     });
   }
 
+  const start = first?.voucherId ? (
+    <Button size="xl" className={cn("max-sm:w-full", onHero)} onClick={() => setOpenId(first.voucherId!)}><ClipboardCheck />{w.start}</Button>
+  ) : first ? (
+    <Button size="xl" className={cn("max-sm:w-full", onHero)} nativeButton={false} render={<Link href={first.href ?? "/approvals"} />}><ClipboardCheck />{w.start}</Button>
+  ) : released.length && !extra ? (
+    <Button size="xl" className={cn("max-sm:w-full", onHero)} onClick={() => setOpenId(released[0].id)}><Eye />{w.startReleased}</Button>
+  ) : null;
+
   return (
     <>
-      <div className="hidden gap-6 lg:grid lg:grid-cols-[20rem_minmax(0,1fr)] lg:items-start">
-        <Card className="overflow-hidden">
-          <CardHeader className="border-b">
-            <CardTitle>Queue</CardTitle>
-            <CardDescription>
-              {items.length} waiting · oldest first
-            </CardDescription>
-          </CardHeader>
-          <ul className="divide-y divide-border">
-            {items.map((item) => {
-              const active = selected?.id === item.id;
-              return (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedId(item.id)}
-                    aria-current={active ? "true" : undefined}
-                    className={
-                      active
-                        ? "w-full space-y-1.5 bg-muted px-4 py-3 text-left"
-                        : "w-full space-y-1.5 px-4 py-3 text-left transition-colors hover:bg-muted/60"
-                    }
-                  >
-                    <span className="flex items-center justify-between gap-2">
-                      <span className="font-medium">{item.pcv_number}</span>
-                      <MoneyText value={item.amount} className="text-sm font-medium" />
-                    </span>
-                    <span className="block truncate text-sm text-muted-foreground">
-                      {item.payee}
-                    </span>
-                    <span className="block text-xs text-muted-foreground">
-                      {waitingLabel(item)}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </Card>
-
-        {selected ? (
-          <div className="space-y-6">
-            <Card>
-              <CardHeader>
-                <CardTitle>Review voucher</CardTitle>
-                <CardDescription>
-                  {selected.kind === "pre"
-                    ? "No cash has gone out yet. Approve it so the custodian can release the money, or return it with a reason."
-                    : "The cash is already out of the fund. Approve the record, or flag it with a reason."}
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ApprovalSummary item={selected} />
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Decision</CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-wrap gap-2">
-                <Button
-                  disabled={pending || selected.prepared_by === viewerId}
-                  onClick={() =>
-                    setDialog({ kind: "approve", id: selected.id })
-                  }
-                >
-                  <CircleCheck />
-                  Approve
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={pending || selected.prepared_by === viewerId}
-                  onClick={() =>
-                    setDialog({
-                      kind: selected.kind === "pre" ? "return" : "flag",
-                      id: selected.id,
-                    })
-                  }
-                >
-                  {selected.kind === "pre" ? <Undo2 /> : <Flag />}
-                  {selected.kind === "pre" ? "Return" : "Flag"}
-                </Button>
-                <Button
-                  variant="ghost"
-                  nativeButton={false}
-                  render={<Link href={`/vouchers/${selected.id}`} />}
-                >
-                  <ExternalLink />
-                  Open full page
-                </Button>
-              </CardContent>
-            </Card>
-          </div>
+      <GlanceGrid>
+        <HeroCard width="all" ring={{ percent: total ? 100 : 0, big: String(total), small: w.forYou }} title={total ? w.waiting(total) : w.nothing} say={total ? w.waitingSay : w.nothingSay} chips={chips}>
+          {start}
+        </HeroCard>
+        {children}
+        {lines.length ? (
+          <GlanceCard icon={ClipboardCheck} title={w.listTitle} hint={w.listHint} width="all" value={String(lines.length)}>
+            <Lines>
+              {lines.map((line) => (
+                <CashLine
+                  key={line.key}
+                  {...(line.voucherId ? { onOpen: () => setOpenId(line.voucherId!) } : { href: line.href })}
+                  face={line.person}
+                  title={line.title}
+                  note={[w.kinds[line.kind], line.note].filter(Boolean).join(" · ")}
+                  amount={formatPHPBig(line.amount)}
+                  pill={<Pill tone={line.pill.late ? "late" : "wait"}>{line.pill.text}</Pill>}
+                />
+              ))}
+            </Lines>
+          </GlanceCard>
         ) : null}
-      </div>
+        {released.length ? (
+          <GlanceCard icon={Eye} title={w.releasedTitle} hint={w.releasedHint} width="all" value={String(released.length)}>
+            {start && !first ? null : (
+              <div><Button size="xl" variant="outline" className="max-sm:w-full" onClick={() => setOpenId(released[0].id)}><Eye />{w.oneByOne}</Button></div>
+            )}
+            <Lines>
+              {released.slice(0, shown).map((item) => (
+                <CashLine key={item.key} onOpen={() => setOpenId(item.id)} face={item.payee} title={item.particulars} note={[item.payee, item.fund, item.ref].filter(Boolean).join(" · ")} amount={formatPHPBig(item.amount)} pill={<Pill tone="none">{w.releasedOn(formatDate(item.since))}</Pill>} />
+              ))}
+            </Lines>
+            {released.length > shown ? <Button variant="outline" className="self-center" onClick={() => setShown(shown + 20)}>{w.more(Math.min(20, released.length - shown))}</Button> : null}
+          </GlanceCard>
+        ) : null}
+        {!lines.length && !released.length && !extra ? <GlanceCard icon={ClipboardCheck} title={w.listTitle} hint={w.nothingSay} width="all"><Nothing>{w.nothing}</Nothing></GlanceCard> : null}
+      </GlanceGrid>
 
-      <div className="space-y-3 lg:hidden">
-        {items.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setSheetId(item.id)}
-            className="w-full space-y-3 rounded-xl bg-card p-4 text-left ring-1 ring-foreground/10 transition-colors hover:bg-muted/40"
-          >
-            <span className="flex items-start justify-between gap-3">
-              <span className="min-w-0">
-                <span className="block font-medium">{item.pcv_number}</span>
-                <span className="block truncate text-sm text-muted-foreground">
-                  {item.payee}
-                </span>
-              </span>
-              <StatusBadge status={item.kind === "pre" ? "submitted" : "released"} />
-            </span>
-            <span className="flex items-end justify-between gap-3 text-sm">
-              <span className="text-muted-foreground">
-                <span className="block">{formatDate(item.voucher_date)}</span>
-                <span className="block">{item.category_name}</span>
-              </span>
-              <MoneyText value={item.amount} className="font-medium" />
-            </span>
-            <span className="block text-xs text-muted-foreground">
-              {waitingLabel(item)} · Tap to review
-            </span>
-          </button>
-        ))}
-      </div>
-
-      <Sheet
-        open={Boolean(sheetItem)}
-        onOpenChange={(open) => {
-          if (!open) setSheetId(null);
-        }}
-      >
-        {sheetItem ? (
-          <SheetContent
-            side="right"
-            className="w-full max-w-none gap-0 p-0 data-[side=right]:w-full sm:max-w-lg sm:data-[side=right]:w-[32rem]"
-          >
-            <SheetHeader className="border-b p-4 pr-12">
-              <SheetTitle>{sheetItem.pcv_number}</SheetTitle>
-              <SheetDescription>
-                {sheetItem.payee} · {formatPHP(sheetItem.amount)}
-              </SheetDescription>
+      <Sheet open={Boolean(open)} onOpenChange={(next) => { if (!next && !pending) { setOpenId(null); setAsk(null); } }}>
+        {open ? (
+          <SheetContent side="right" className="w-full max-w-none gap-0 p-0 data-[side=right]:w-full sm:max-w-lg sm:data-[side=right]:w-[32rem]">
+            <SheetHeader className="gap-1 p-4 pr-14 sm:px-5">
+              <SheetTitle className="line-clamp-3 text-xl leading-tight font-bold tracking-[-0.02em] [overflow-wrap:anywhere]">{open.particulars}</SheetTitle>
+              <SheetDescription className="text-[15px]">{[open.payee, open.fund, open.ref].filter(Boolean).join(" · ")}</SheetDescription>
             </SheetHeader>
-            <div className="flex-1 overflow-y-auto p-4">
-              <ApprovalSummary item={sheetItem} />
+            <div key={open.key} className="flex-1 space-y-4 overflow-y-auto px-4 pb-6 sm:px-5">
+              <VoucherDecision item={open} pending={pending} onAsk={setAsk} />
+              {group.length > 1 ? (
+                <div className="flex items-center justify-between gap-2">
+                  <Button variant="outline" disabled={pending || place === 0} onClick={() => setOpenId(group[place - 1].id)}><ChevronLeft />{w.previous}</Button>
+                  <span className="text-sm font-semibold text-muted-foreground tabular-nums">{w.place(place + 1, group.length)}</span>
+                  <Button variant="outline" disabled={pending || place === group.length - 1} onClick={() => setOpenId(group[place + 1].id)}>{w.next}<ChevronRight /></Button>
+                </div>
+              ) : null}
+              <VoucherFacts item={open} />
             </div>
-            <SheetFooter className="border-t p-4">
-              <Button
-                className="w-full"
-                disabled={pending || sheetItem.prepared_by === viewerId}
-                onClick={() => setDialog({ kind: "approve", id: sheetItem.id })}
-              >
-                <CircleCheck />
-                Approve
-              </Button>
-              <Button
-                className="w-full"
-                variant="outline"
-                disabled={pending || sheetItem.prepared_by === viewerId}
-                onClick={() =>
-                  setDialog({
-                    kind: sheetItem.kind === "pre" ? "return" : "flag",
-                    id: sheetItem.id,
-                  })
-                }
-              >
-                {sheetItem.kind === "pre" ? <Undo2 /> : <Flag />}
-                {sheetItem.kind === "pre" ? "Return" : "Flag"}
-              </Button>
-            </SheetFooter>
           </SheetContent>
         ) : null}
       </Sheet>
 
-      {dialogItem && dialog?.kind === "approve" ? (
+      {open && ask === "approve" ? (
         <ConfirmDialog
           open
-          onOpenChange={(open) => {
-            if (!open) setDialog(null);
-          }}
-          title="Approve this voucher?"
-          description={
-            dialogItem.kind === "pre" ? (
-              <>
-                {formatPHP(dialogItem.amount)} to {dialogItem.payee}. No cash
-                has gone out yet; approving lets the custodian release it.
-              </>
-            ) : (
-              <>
-                {formatPHP(dialogItem.amount)} to {dialogItem.payee}. The cash
-                was already released; approving records your review.
-              </>
-            )
-          }
-          confirmLabel="Approve"
+          onOpenChange={(next) => { if (!next) setAsk(null); }}
+          title={w.confirmTitle}
+          description={(open.kind === "pre" ? w.confirmPre : w.confirmPost)(formatPHPBig(open.amount), open.payee)}
+          confirmLabel={w.approve}
           pending={pending}
-          onConfirm={() =>
-            run(
-              dialogItem.id,
-              () => approveVoucher(dialogItem.id),
-              dialogItem.kind === "pre"
-                ? "Approved. The custodian can now release the cash."
-                : "Voucher approved.",
-            )
-          }
+          onConfirm={() => decide(open, () => approveVoucher(open.id), open.kind === "pre" ? w.donePre : w.donePost)}
         />
       ) : null}
-
-      {dialogItem && dialog?.kind === "return" ? (
-        <ReasonDialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setDialog(null);
-          }}
-          title="Return this voucher"
-          description="No cash has gone out. It goes back to the custodian as a draft with your reason."
-          label="What needs to change?"
-          placeholder="Example: the amount does not match the quotation."
-          confirmLabel="Return voucher"
-          destructive
-          pending={pending}
-          onSubmit={(reason) =>
-            run(
-              dialogItem.id,
-              () => returnVoucher({ voucher_id: dialogItem.id, reason }),
-              "Voucher returned to the custodian.",
-            )
-          }
-        />
+      {open && ask === "return" ? (
+        <ReasonDialog open onOpenChange={(next) => { if (!next) setAsk(null); }} title={w.returnTitle} description={w.returnBody} label={w.returnAsk} placeholder={w.returnExample} confirmLabel={w.returnDo} destructive pending={pending}
+          onSubmit={(reason) => decide(open, () => returnVoucher({ voucher_id: open.id, reason }), w.returned)} />
       ) : null}
-
-      {dialogItem && dialog?.kind === "flag" ? (
-        <ReasonDialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setDialog(null);
-          }}
-          title="Flag this voucher"
-          description="The cash stays counted. Tell the custodian what needs to be corrected."
-          label="What is wrong?"
-          placeholder="Example: the receipt does not match the amount."
-          confirmLabel="Flag voucher"
-          destructive
-          pending={pending}
-          onSubmit={(reason) =>
-            run(
-              dialogItem.id,
-              () => flagVoucher({ voucher_id: dialogItem.id, reason }),
-              "Voucher flagged.",
-            )
-          }
-        />
+      {open && ask === "flag" ? (
+        <ReasonDialog open onOpenChange={(next) => { if (!next) setAsk(null); }} title={w.flagTitle} description={w.flagBody} label={w.flagAsk} placeholder={w.flagExample} confirmLabel={w.flagDo} destructive pending={pending}
+          onSubmit={(reason) => decide(open, () => flagVoucher({ voucher_id: open.id, reason }), w.flaggedDone)} />
       ) : null}
     </>
   );
 }
 
-function ApprovalSummary({ item }: { item: ApprovalItem }) {
+/** The solid card: the question, and its buttons, before the details. */
+function VoucherDecision({ item, pending, onAsk }: { item: ApprovalItem; pending: boolean; onAsk: (ask: Ask) => void }) {
+  const w = useMessages().approvals;
+  const before = item.kind === "pre";
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg bg-muted/40 px-4 py-3">
-        <div className="min-w-0">
-          <p className="font-heading text-lg font-semibold">
-            {item.pcv_number}
-          </p>
-          <p className="text-sm text-muted-foreground">
-            {item.payee} · {formatDate(item.voucher_date)}
-          </p>
-        </div>
-        <div className="text-right">
-          <MoneyText
-            value={item.amount}
-            className="font-heading text-xl font-semibold"
-          />
-          <p className="text-xs text-muted-foreground">
-            {waitingLabel(item)}
-          </p>
-        </div>
+    <section className="space-y-4 rounded-[1.25rem] bg-brand-strong p-5 text-white">
+      <div className="space-y-1.5">
+        <h3 className="text-[22px] leading-tight font-bold tracking-[-0.03em] text-balance tabular-nums [overflow-wrap:anywhere]">{w.approveQ(formatPHPBig(item.amount), item.payee)}</h3>
+        <p className="text-[15px] leading-snug">{item.limit !== null ? `${w.aboveLimit(formatPHPBig(item.limit), item.fund)} ` : ""}{before ? w.preBody : w.postBody}</p>
       </div>
+      <div className="flex flex-wrap gap-2">
+        <Button className={cn(mainButton, "w-full", onHero)} disabled={pending} onClick={() => onAsk("approve")}><CircleCheck />{w.approve}</Button>
+        <Button variant="outline" className={cn(sideButton, "flex-1", onHeroQuiet)} disabled={pending} onClick={() => onAsk(before ? "return" : "flag")}>{before ? <Undo2 /> : <Flag />}{before ? w.return : w.flag}</Button>
+        <Button variant="outline" className={cn(sideButton, "flex-1", onHeroQuiet)} nativeButton={false} render={<Link href={`/vouchers/${item.id}`} />}>{w.fullPage}</Button>
+      </div>
+    </section>
+  );
+}
 
-      <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-        <Detail label="Fund" value={item.fund_name} />
-        <Detail label="Category" value={item.category_name} />
-        <Detail label="Prepared by" value={item.prepared_by_name} />
-        <Detail
-          label={item.kind === "pre" ? "Submitted" : "Cash released"}
-          value={formatReleased(
-            item.kind === "pre" ? item.submitted_at : item.released_at,
-          )}
-        />
+function VoucherFacts({ item }: { item: ApprovalItem }) {
+  const { facts } = useMessages().approvals;
+  const rows: [string, string][] = [
+    [facts.payee, item.payee],
+    [facts.fund, item.fund],
+    [facts.category, item.category],
+    [facts.preparedBy, item.preparedBy],
+    [facts.date, formatDate(item.date)],
+    [item.kind === "pre" ? facts.submitted : facts.released, item.since ? formatDateTime(item.since) : "—"],
+  ];
+  return (
+    <>
+      <dl className="grid grid-cols-2 gap-x-5 gap-y-3.5 rounded-[1.25rem] bg-background p-4">
+        {rows.map(([label, value]) => (
+          <div key={label} className="min-w-0">
+            <dt className="text-[13px] text-muted-foreground">{label}</dt>
+            <dd className="text-[15px] leading-snug font-semibold [overflow-wrap:anywhere]">{value}</dd>
+          </div>
+        ))}
+        <div className="col-span-2 min-w-0">
+          <dt className="text-[13px] text-muted-foreground">{facts.particulars}</dt>
+          <dd className="text-[15px] leading-snug whitespace-pre-wrap [overflow-wrap:anywhere]">{item.particulars}</dd>
+        </div>
       </dl>
-
-      <div className="space-y-1">
-        <p className="text-xs text-muted-foreground">Particulars</p>
-        <p className="text-sm whitespace-pre-wrap">{item.particulars}</p>
-      </div>
-
-      {item.receipt_url || item.no_receipt_reason ? (
+      {item.receiptUrl || item.noReceiptReason ? (
         <div className="space-y-2">
-          <p className="text-xs text-muted-foreground">Receipt</p>
-          <ReceiptViewer
-            url={item.receipt_url}
-            noReceiptReason={item.no_receipt_reason}
-          />
+          <p className="text-[13px] text-muted-foreground">{facts.receipt}</p>
+          <ReceiptViewer url={item.receiptUrl} noReceiptReason={item.noReceiptReason} />
         </div>
       ) : null}
-    </div>
+    </>
   );
-}
-
-function Detail({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="truncate font-medium">{value}</dd>
-    </div>
-  );
-}
-
-function formatReleased(value: string | null) {
-  return value ? formatDateTime(value) : "—";
-}
-
-function waitingLabel(item: ApprovalItem) {
-  return item.kind === "pre"
-    ? `Submitted ${formatReleased(item.submitted_at)}`
-    : `Released ${formatReleased(item.released_at)}`;
 }

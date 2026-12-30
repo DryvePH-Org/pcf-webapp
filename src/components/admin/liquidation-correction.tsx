@@ -56,7 +56,7 @@ export function LiquidationCorrection({ id, pcv, status }: { id: string; pcv: st
           : `${result.pcv}: sent back to the owner as a draft.`,
       );
       if (result.inSheet) toast.message("It was written to the Google Sheet. Ask Grokbot to clear its rows (see the user guide).", { duration: 12000 });
-      if (result.mode === "delete") router.push("/liquidations");
+      if (result.mode === "delete") router.push("/advances");
       else router.refresh();
     } catch {
       setError("Could not complete it. Check the liquidation before trying again.");
@@ -68,7 +68,7 @@ export function LiquidationCorrection({ id, pcv, status }: { id: string; pcv: st
   const blocked = (preview?.blockers.length ?? 0) > 0;
   const ready = Boolean(preview) && !blocked && reason.trim().length >= 5 && password.length > 0;
   return (
-    <Card className="print:hidden border-amber-300 dark:border-amber-800">
+    <Card className="print:hidden border-amber-300 dark:border-wait/35">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
           <ShieldAlert aria-hidden className="size-4" />

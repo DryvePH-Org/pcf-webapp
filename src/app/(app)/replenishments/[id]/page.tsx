@@ -1,44 +1,39 @@
+import type { ReactNode } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { WorkflowDatabase } from "@/lib/workflow";
-import { CsvExportButton } from "@/components/shared/csv-export-button";
+import { ArrowLeft, Banknote, ChartBar, FileSpreadsheet, History, Info, ReceiptText, Scale } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Lock, XCircle } from "lucide-react";
 
+import { MoneyTrailPanel } from "@/components/dashboard/money-trail-panel";
 import { PageHeader } from "@/components/layout/page-header";
 import { PrintButton } from "@/components/layout/print-button";
-import { MoneyText } from "@/components/shared/money-text";
-import { ReplenishmentStatusBadge } from "@/components/shared/replenishment-status-badge";
 import { IncludedVouchers } from "@/components/replenishments/included-vouchers";
-import { ReplenishmentActions } from "@/components/replenishments/replenishment-actions";
 import { RemoveVouchersButton } from "@/components/replenishments/remove-vouchers-button";
+import { ReplenishmentActions } from "@/components/replenishments/replenishment-actions";
 import { ReplenishmentPrint } from "@/components/replenishments/replenishment-print";
+import { ReplenishmentTimeline } from "@/components/replenishments/replenishment-timeline";
 import type { ReplenishmentVoucherRow } from "@/components/replenishments/types";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Callout } from "@/components/shared/callout";
+import { CsvExportButton } from "@/components/shared/csv-export-button";
+import { AmountBars, Fold, GlanceCard, GlanceGrid, type LineStep, Nothing, onHeroQuiet, Ring, sideButton, SplitBar, StepLine, topButtons, TurnCard } from "@/components/shared/glance";
 import { EncodingReport } from "@/components/sheets/encoding-report";
 import { RolloverRetry } from "@/components/sheets/rollover-retry";
-import { replenishmentEncoding, unencodedLiquidations } from "@/lib/sheets/encoding";
+import { Button } from "@/components/ui/button";
+import type { Messages } from "@/i18n";
+import { getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
 import { formatDate, formatDateTime, todayInAppTz } from "@/lib/dates";
-import { formatPHP } from "@/lib/money";
-import { deadlineLabel } from "@/lib/replenishment-deadline";
-import { categoryTotals as totalsByCategory, lineText, plateToShow } from "@/lib/replenishment-lines";
-import { describeScope } from "@/lib/replenishment-scope";
-import { buildReplenishmentTimeline } from "@/lib/replenishment-timeline";
-import { ReplenishmentTimeline } from "@/components/replenishments/replenishment-timeline";
-import { MoneyTrailPanel } from "@/components/dashboard/money-trail-panel";
+import { formatPHP, formatPHPBig } from "@/lib/money";
 import { loadMoneyTrails } from "@/lib/money-trail-load";
-import { isReplenishmentStatus } from "@/lib/replenishment-status";
+import { categoryTotals as totalsByCategory, lineText, plateToShow, sumMoney } from "@/lib/replenishment-lines";
+import { describeScope } from "@/lib/replenishment-scope";
+import { isReplenishmentStatus, type ReplenishmentStatus } from "@/lib/replenishment-status";
+import { buildReplenishmentTimeline, type TimelineState } from "@/lib/replenishment-timeline";
+import { hoursUntil, replenishmentTurn, type Turn } from "@/lib/replenishment-turn";
+import { replenishmentEncoding, unencodedLiquidations } from "@/lib/sheets/encoding";
 import { createClient } from "@/lib/supabase/server";
+import { cn } from "@/lib/utils";
+import type { WorkflowDatabase } from "@/lib/workflow";
 
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -52,7 +47,8 @@ export default async function ReplenishmentDetailPage({
   const { id } = await params;
   if (!uuidPattern.test(id)) notFound();
 
-  const supabase = await createClient();
+  const [supabase, messages] = await Promise.all([createClient(), getMessages()]);
+  const w = messages.replenishments;
   const { data: replenishment, error } = await supabase
     .from("replenishments")
     .select("*")
@@ -174,7 +170,7 @@ export default async function ReplenishmentDetailPage({
   const laterLiquidations = openIds.length
     ? await supabase.from("liquidations").select("total_spent").eq("status", "approved").gt("reviewed_at", replenishment.created_at).in("voucher_id", openIds)
     : { data: [] as { total_spent: number }[] };
-  const scope = describeScope({
+  const scopeInput = {
     voucherCount: vouchers.length,
     entryCount: expenseCount,
     firstPcv: sortedPcv[0] ?? null,
@@ -184,7 +180,10 @@ export default async function ReplenishmentDetailPage({
     preparedOn: replenishment.created_at,
     total: String(replenishment.total),
     later: { count: (laterLiquidations.data ?? []).length, amount: String((laterLiquidations.data ?? []).reduce((sum, row) => sum + Number(row.total_spent), 0).toFixed(2)) },
-  });
+  };
+  // on paper it stays in English
+  const scope = describeScope(scopeInput);
+  const covers = describeScope(scopeInput, w.scope);
   const fundName = fundResult.data?.name ?? "—";
   const requestedByName = replenishment.requested_by
     ? (profileNames.get(replenishment.requested_by) ?? "—")
@@ -212,7 +211,7 @@ export default async function ReplenishmentDetailPage({
     handoverNote: stages.handover_note,
     recordedBy: stages.paid_by ? (profileNames.get(stages.paid_by) ?? "Accounting") : null,
     recordedAt: stages.paid_at,
-  });
+  }, w.timeline);
   const moneyTrail = (await loadMoneyTrails([{ id: replenishment.fund_id, amount: Number(fundResult.data?.amount ?? 0) }])).get(replenishment.fund_id) ?? null;
   const unencoded = ["submitted", "accounting_approved"].includes(replenishment.status)
     ? await unencodedLiquidations(id)
@@ -221,280 +220,101 @@ export default async function ReplenishmentDetailPage({
     ? replenishment.status
     : "draft";
 
+  const now = new Date();
+  const viewer = { id: user.id, role: user.role };
+  const turn = replenishmentTurn({ status, requestedBy: replenishment.requested_by, reviewedBy: replenishment.reviewed_by, approverId: stages.approver_id }, viewer);
+  const left = status === "accounting_approved" ? hoursUntil(stages.approver_due_at, now) : null;
+  const say = sayNow({ status, turn, w: w.now, amount: formatPHPBig(replenishment.total), fund: fundName, preparer: requestedByName, blocked: !turn.approve && (user.role === "admin" || user.role === "approver"), note: replenishment.review_note, marker: stages.marker_number });
+  // the biggest categories, and the rest together
+  const top = categoryTotals.length > 4 ? categoryTotals.slice(0, 3) : categoryTotals;
+  const others = categoryTotals.slice(top.length);
+  const parts = [...top.map((category) => ({ label: category.name, amount: category.amount })), ...(others.length ? [{ label: w.otherAccounts, amount: sumMoney(others.map((category) => category.amount)) }] : [])];
+  const steps = timeline
+    .filter((step) => step.key !== "budget")
+    .map((step): LineStep => ({ key: step.key, label: w.stepNames[step.key], state: STEP[step.state], at: step.at }));
+
   return (
     <>
-      <div className="space-y-6 print:hidden">
-        <PageHeader
-          title={replenishment.request_no}
-          description={`${fundName} · requested ${formatDateTime(replenishment.created_at)}`}
-          actions={
-            <>
-              <ReplenishmentStatusBadge status={status} />
+      <div className="space-y-4 print:hidden">
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <Link href="/replenishments" className="tap-link inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold text-brand-text underline-offset-4 hover:underline">
+              <ArrowLeft className="size-4" aria-hidden />
+              {w.back}
+            </Link>
+            <div className={topButtons}>
               {keepsSheet && stages.marker_number ? (
                 <Button variant="outline" nativeButton={false} render={<Link href={`/replenishments/summary?fund=${replenishment.fund_id}&for=${stages.marker_number}`} />}>
-                  Summary of accounts
+                  <FileSpreadsheet />
+                  {w.summary}
                 </Button>
               ) : null}
               <PrintButton />
-              <CsvExportButton filename={`${replenishment.request_no}.csv`} header={["PCV", "Date", "Payee", "Particulars", "Category", "Advance", "Actual expenses", "Liquidation"]} rows={vouchers.map(v => [v.pcv_number, v.voucher_date, v.payee, v.lines.map(lineText).join("; "), [...new Set(v.lines.map(line => line.category_name))].join("; "), v.advance_amount, v.amount, v.liquidation_id ? "Approved and settled" : "Legacy record"])} />
-              <Button
-                variant="outline"
-                nativeButton={false}
-                render={<Link href="/replenishments" />}
-              >
-                Back
-              </Button>
-            </>
-          }
-        />
+              <CsvExportButton label={w.exportCsv} filename={`${replenishment.request_no}.csv`} header={["PCV", "Date", "Payee", "Particulars", "Category", "Advance", "Actual expenses", "Liquidation"]} rows={vouchers.map(v => [v.pcv_number, v.voucher_date, v.payee, v.lines.map(lineText).join("; "), [...new Set(v.lines.map(line => line.category_name))].join("; "), v.advance_amount, v.amount, v.liquidation_id ? "Approved and settled" : "Legacy record"])} />
+            </div>
+          </div>
+          <PageHeader title={replenishment.request_no} description={w.line(fundName, requestedByName, formatDateTime(replenishment.created_at))} />
+        </div>
 
         {/* The buttons come first, above the details, so nobody scrolls past the vouchers to find them. */}
-        <ReplenishmentActions
-          replenishment={{
-            id: replenishment.id,
-            status,
-            requested_by: replenishment.requested_by,
-            reviewed_by: replenishment.reviewed_by,
-            approver_id: stages.approver_id,
-            total: String(replenishment.total),
-            deadline: status === "accounting_approved" && stages.approver_due_at ? deadlineLabel(new Date(stages.approver_due_at), new Date()) : null,
-            created_at: replenishment.created_at,
-          }}
-          today={todayInAppTz()}
-          viewer={{ id: user.id, role: user.role }}
-        />
-
-        {(status === "draft" || status === "submitted") && (replenishment.requested_by === user.id || user.role === "admin") ? (
-          <div className="print:hidden">
-            <RemoveVouchersButton
-              replenishmentId={replenishment.id}
-              vouchers={vouchers.map((voucher) => ({
-                id: voucher.id,
-                pcv_number: voucher.pcv_number,
-                payee: voucher.payee,
-                voucher_date: voucher.voucher_date,
-                amount: voucher.amount,
-              }))}
-            />
-          </div>
-        ) : null}
-
-        {status === "submitted" ? (
-          <Callout tone="info" title="Waiting for Accounting&apos;s review">
-            The fund&apos;s budget does not change yet. Nothing moves until the cash is handed over.
-          </Callout>
-        ) : null}
-
-        {status === "accounting_approved" ? (
-          <Callout tone="info" title="Accounting approved. Waiting for the approver">
-            After the approver approves, {keepsSheet ? "Grokbot adds the green marker to the Google Sheet by itself, and " : ""}Accounting hands the cash to the custodian. The fund&apos;s budget does not change yet.
-            {stages.approver_due_at ? <> The approver has 24 hours, until {formatDateTime(stages.approver_due_at)}; after that the app reminds them every hour on Telegram.</> : null}
-          </Callout>
-        ) : null}
-
-        {status === "approved" ? (
-          <Callout tone="warning" title="Approved. Next: confirm the cash was handed to the custodian">
-            The fund&apos;s budget in the app comes back only when Accounting presses <strong>Confirm cash handed to custodian</strong>. Until then the app still counts the vouchers in this replenishment as cash out.{keepsSheet ? " The green marker in the Google Sheet does not wait for the cash: Grokbot adds it as soon as the approver approves." : ""}
-          </Callout>
-        ) : null}
-
-        {unencoded.length > 0 ? (
-          <Callout tone="warning" title="Waiting for Grokbot to write these liquidations to Google Sheets">
-            {unencoded.map(item => item.pcv_number).join(", ")}. The green replenishment marker has to come after these entries in the sheet, so approval is paused until Grokbot has written them. They are listed on each liquidation page, where the custodian can retry.
-          </Callout>
-        ) : null}
-
-        {status === "rejected" ? (
-          <Alert variant="destructive">
-            <XCircle />
-            <AlertTitle>Rejected by accounting</AlertTitle>
-            <AlertDescription>
-              {replenishment.review_note ?? "This request was rejected."} The
-              vouchers were returned to the pool and can be bundled into a new
-              request.
-              {stages.marker_number ? (
-                <>
-                  {" "}Its green marker #{stages.marker_number} stays on the Google Sheet. The next approved
-                  replenishment of this fund takes number #{stages.marker_number}, and Grokbot moves that marker
-                  under its last line with the new amount.
-                </>
+        <GlanceGrid early>
+          <TurnCard
+            {...say}
+            mine={turn.mine}
+            aside={left !== null ? <Ring onSolid={turn.mine} low={left <= 0} percent={left <= 0 ? 100 : (left / 24) * 100} big={String(Math.abs(left))} small={left > 0 ? w.hoursLeft : w.hoursLate} className="size-22" /> : null}
+          >
+            <ReplenishmentActions id={replenishment.id} total={String(replenishment.total)} prepared={replenishment.created_at.slice(0, 10)} today={todayInAppTz()} turn={turn}>
+              {turn.edit ? (
+                <RemoveVouchersButton
+                  replenishmentId={replenishment.id}
+                  className={cn(sideButton, turn.mine && onHeroQuiet)}
+                  vouchers={vouchers.map(({ id: voucherId, pcv_number, payee, voucher_date, amount }) => ({ id: voucherId, pcv_number, payee, voucher_date, amount }))}
+                />
               ) : null}
-            </AlertDescription>
-          </Alert>
-        ) : null}
+            </ReplenishmentActions>
+          </TurnCard>
+          <GlanceCard icon={Banknote} title={w.money} hint={w.moneyHint(vouchers.length, expenseCount)} width="main" value={formatPHPBig(replenishment.total)}>
+            {parts.length ? <SplitBar parts={parts.map((part) => ({ label: part.label, value: Number(part.amount), text: formatPHPBig(Number(part.amount)) }))} /> : null}
+          </GlanceCard>
+        </GlanceGrid>
 
-        {status === "closed" ? (
-          <Alert>
-            <Lock />
-            <AlertTitle>Closed and fund restored</AlertTitle>
-            <AlertDescription>
-              The included vouchers are closed and expected cash is back to the
-              full fund amount.
-            </AlertDescription>
-          </Alert>
+        {unencoded.length > 0 ? <Callout tone="warning" title={w.sheetWait}>{w.sheetWaitBody(unencoded.map((item) => item.pcv_number).join(", "))}</Callout> : null}
+
+        <StepLine label={w.progress} steps={steps} words={w.stepState} />
+
+        <GlanceGrid early>
+          <GlanceCard icon={ReceiptText} title={w.included} hint={w.moneyHint(vouchers.length, expenseCount)} width="all">
+            {vouchers.length ? <IncludedVouchers vouchers={vouchers} total={String(replenishment.total)} w={w.table} /> : <Nothing>{status === "rejected" ? w.includedReturned : w.includedNone}</Nothing>}
+          </GlanceCard>
+          <GlanceCard icon={History} title={w.timelineTitle} hint={w.timelineHint} width={categoryTotals.length ? "side" : "all"}>
+            <ReplenishmentTimeline steps={timeline} label={w.timelineLabel} words={w.timelineState} />
+            {replenishment.review_note && status !== "rejected" ? <p className="rounded-2xl bg-background p-3 text-[15px] whitespace-pre-wrap [overflow-wrap:anywhere]"><b className="font-semibold">{w.note}:</b> {replenishment.review_note}</p> : null}
+          </GlanceCard>
+          {categoryTotals.length ? (
+            <GlanceCard icon={ChartBar} title={w.byCategory} hint={w.byCategoryHint} width="main">
+              <AmountBars rows={categoryTotals.map((category) => ({ key: category.name, label: category.name, note: w.expenses(category.count), amount: Number(category.amount) }))} total={{ label: w.table.total, amount: Number(replenishment.total) }} />
+            </GlanceCard>
+          ) : null}
+        </GlanceGrid>
+
+        {markerEncoding ? (
+          <EncodingReport title={w.markerTitle} kind="marker" info={markerEncoding} workbook={markerEncoding.workbook} worksheet={markerEncoding.worksheet} sheetUrl={markerEncoding.sheetUrl}>
+            {markerEncoding.state === "attention" ? (user.role === "admin" || user.role === "accounting" ? <RolloverRetry id={id} /> : <p className="text-sm text-muted-foreground">{w.markerRetry}</p>) : null}
+          </EncodingReport>
+        ) : status === "approved" && keepsSheet ? (
+          <Callout tone="info" title={w.markerSoon}>{w.markerSoonBody}</Callout>
         ) : null}
 
         {vouchers.length > 0 ? (
-          <Callout tone="info" title="What this report covers">
-            <span className="block">{scope.covers}</span>
-            <span className="mt-1 block font-medium">{scope.total}</span>
-            {scope.later ? <span className="mt-1 block">{scope.later}</span> : null}
-            <span className="mt-1 block text-muted-foreground">{scope.note}</span>
-          </Callout>
+          <Fold icon={Info} title={w.coversTitle} hint={covers.total}>
+            <div className="max-w-[70ch] space-y-2 text-[15px] leading-relaxed">
+              <p>{covers.covers}</p>
+              {covers.later ? <p>{covers.later}</p> : null}
+              <p className="text-muted-foreground">{covers.note}</p>
+            </div>
+          </Fold>
         ) : null}
-
-        <ReplenishmentTimeline steps={timeline} />
-
-        {moneyTrail ? (
-          <Card className="print:hidden">
-            <CardContent>
-              <MoneyTrailPanel trail={moneyTrail} />
-            </CardContent>
-          </Card>
-        ) : null}
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Included vouchers</CardTitle>
-            <CardDescription>
-              {vouchers.length} {vouchers.length === 1 ? "voucher" : "vouchers"}, {expenseCount}{" "}
-              {expenseCount === 1 ? "expense" : "expenses"} in this request.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {vouchers.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                {status === "rejected"
-                  ? "The vouchers were returned to the pool when this request was rejected."
-                  : "No vouchers are linked to this request."}
-              </p>
-            ) : (
-              <IncludedVouchers vouchers={vouchers} total={String(replenishment.total)} />
-            )}
-          </CardContent>
-        </Card>
-
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
-          <div className="space-y-6">
-            <Card>
-              <CardHeader>
-                <CardTitle>Totals by category</CardTitle>
-                <CardDescription>
-                  Only the expenses in this replenishment, grouped by category. Anything recorded after it was prepared is not counted here.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {categoryTotals.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    No voucher totals to show.
-                  </p>
-                ) : (
-                  <dl className="divide-y">
-                    {categoryTotals.map((category) => (
-                      <div
-                        key={category.name}
-                        className="flex items-center justify-between gap-3 py-2 text-sm"
-                      >
-                        <dt>
-                          {category.name}
-                          <span className="ml-2 text-xs text-muted-foreground">
-                            {category.count}{" "}
-                            {category.count === 1 ? "expense" : "expenses"}
-                          </span>
-                        </dt>
-                        <dd>
-                          <MoneyText value={category.amount} />
-                        </dd>
-                      </div>
-                    ))}
-                    <div className="flex items-center justify-between gap-3 py-2 text-sm font-semibold">
-                      <dt>Total</dt>
-                      <dd>
-                        <MoneyText value={String(replenishment.total)} />
-                      </dd>
-                    </div>
-                  </dl>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-
-          <div className="space-y-6">
-            <Card>
-              <CardHeader>
-                <CardTitle>Request</CardTitle>
-                <CardDescription>{fundName}</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="rounded-lg bg-muted/40 px-4 py-3">
-                  <p className="text-xs text-muted-foreground">Total</p>
-                  <MoneyText
-                    value={String(replenishment.total)}
-                    className="font-heading text-2xl font-semibold"
-                  />
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {vouchers.length}{" "}
-                    {vouchers.length === 1 ? "voucher" : "vouchers"}
-                  </p>
-                </div>
-
-                <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-1">
-                  <Detail
-                    label="Requested by"
-                    value={`${requestedByName} · ${formatDateTime(replenishment.created_at)}`}
-                  />
-                  <Detail
-                    label="Accounting review"
-                    value={
-                      reviewedByName
-                        ? `${reviewedByName}${
-                            replenishment.reviewed_at
-                              ? ` · ${formatDateTime(replenishment.reviewed_at)}`
-                              : ""
-                          }`
-                        : "Not yet reviewed"
-                    }
-                  />
-                  <Detail label="Approver approval" value={stages.approver_id ? `${profileNames.get(stages.approver_id)??'Approver'} · ${stages.approver_approved_at?formatDateTime(stages.approver_approved_at):''}` : replenishment.status === "closed" ? "Not recorded on legacy request" : "Awaiting approval"}/>
-                  <Detail label="Cash handover" value={stages.paid_by ? `${profileNames.get(stages.paid_by)??'Accounting'} · ${stages.paid_at?formatDateTime(stages.paid_at):''}` : "Not recorded"}/>
-                </dl>
-
-                {replenishment.review_note ? (
-                  <div className="space-y-1">
-                    <p className="text-xs text-muted-foreground">
-                      Review note
-                    </p>
-                    <p className="text-sm whitespace-pre-wrap">
-                      {replenishment.review_note}
-                    </p>
-                  </div>
-                ) : null}
-              </CardContent>
-            </Card>
-
-            {markerEncoding ? (
-              <EncodingReport
-                title="Green marker in Google Sheets"
-                kind="marker"
-                info={markerEncoding}
-                workbook={markerEncoding.workbook}
-                worksheet={markerEncoding.worksheet}
-                sheetUrl={markerEncoding.sheetUrl}
-              >
-                {markerEncoding.state === "attention" ? (
-                  user.role === "admin" || user.role === "accounting"
-                    ? <RolloverRetry id={id} />
-                    : <p className="text-sm text-muted-foreground">Accounting can retry it here, and the custodian from the Sheet queue.</p>
-                ) : null}
-              </EncodingReport>
-            ) : status === "approved" && keepsSheet ? (
-              <Callout tone="info" title="The green marker has not been sent to Grokbot yet">
-                This usually takes a few seconds after the approval. Refresh the page; if it stays like this, tell an administrator.
-              </Callout>
-            ) : null}
-
-          </div>
-        </div>
+        {moneyTrail ? <Fold icon={Scale} title={w.fundMoney} hint={w.fundMoneyHint}><MoneyTrailPanel trail={moneyTrail} m={messages.dashboard.trail} /></Fold> : null}
       </div>
 
       <div className="hidden print:block">
@@ -526,11 +346,33 @@ export default async function ReplenishmentDetailPage({
   );
 }
 
-function Detail({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="font-medium">{value}</dd>
-    </div>
-  );
+const STEP: Record<TimelineState, LineStep["state"]> = { done: "done", waiting: "now", stopped: "stopped", todo: "later" };
+
+/** What to do now, for the person looking at it. */
+function sayNow({ status, turn, w, amount, fund, preparer, blocked, note, marker }: {
+  status: ReplenishmentStatus;
+  turn: Turn;
+  w: Messages["replenishments"]["now"];
+  amount: string;
+  fund: string;
+  preparer: string;
+  /** an approver who may not approve this one */
+  blocked: boolean;
+  note: string | null;
+  marker: number | null;
+}): { title: string; body?: ReactNode; bad?: boolean } {
+  switch (status) {
+    case "draft":
+      return turn.submit ? { title: w.submit(amount), body: w.submitBody } : { title: w.waitSubmit, body: w.waitSubmitBody(preparer) };
+    case "submitted":
+      return turn.review ? { title: w.approve(amount, fund), body: w.reviewBody } : { title: w.waitAccounting, body: w.waitAccountingBody };
+    case "accounting_approved":
+      return turn.approve ? { title: w.approve(amount, fund), body: w.approveBody } : { title: w.waitApprover, body: blocked ? w.notYou : w.waitApproverBody };
+    case "approved":
+      return turn.handOver ? { title: w.handOver, body: w.handOverBody } : { title: w.waitHandOver, body: w.waitHandOverBody };
+    case "rejected":
+      return { title: w.rejected, bad: true, body: <>{note ? <span className="mb-1.5 block font-semibold [overflow-wrap:anywhere]">“{note}”</span> : null}{w.rejectedBody}{marker ? ` ${w.rejectedMarker(marker)}` : ""}</> };
+    case "closed":
+      return { title: w.closed, body: w.closedBody };
+  }
 }

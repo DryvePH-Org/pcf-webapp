@@ -164,20 +164,20 @@ test.describe("asking for a budget by Telegram (desktop)", () => {
     await new Promise((resolve) => setTimeout(resolve, 1200));
     expect((await adminClient().from("budget_requests").select("id").eq("requester_id", requesterId)).data).toHaveLength(1);
 
-    // the custodian approves it on the website, and the requester hears it on Telegram
+    // the custodian approves and releases it in one tap on the website, and the requester hears it on Telegram
     calls = [];
     const context = await browser.newContext({ viewport: { width: 1280, height: 1000 } });
     await context.addCookies(await cookiesFor("custodian", baseURL!));
     const page = await context.newPage();
     await page.goto(`/requests/${requestId}`);
     await expect(page.getByText("sent by Telegram")).toBeVisible();
-    await page.getByRole("button", { name: "Approve request" }).first().click();
-    await page.getByRole("dialog").getByRole("button", { name: "Approve request" }).click();
-    await until(() => heard("Na-approve ang request mo", "send"), "the approval message on Telegram");
+    await page.getByRole("button", { name: "Approve and release cash" }).first().click();
+    await page.getByRole("dialog").getByRole("button", { name: /^(Approve|Release)/ }).click();
+    await until(() => heard("Handa na ang voucher ng request mo", "send"), "the message on Telegram that the voucher is ready");
     await context.close();
   });
 
-  test("the rules of the website apply: an amount over the fund's limit is refused with the reason and the draft stays", async ({ request }) => {
+  test("the rules of the website apply: an amount over the fund's limit is sent, and waits for the approver", async ({ request }) => {
     calls = [];
     transcript = `Kailangan ko ng 5000 para sa kagamitan ${tag}x`;
     await post(request, message({ voice: { file_id: "ghi", duration: 5, file_size: 15000 } }));
@@ -185,9 +185,16 @@ test.describe("asking for a budget by Telegram (desktop)", () => {
     const draft = await openDraft();
     calls = [];
     await post(request, press(`submit:${draft.id}`, Number(draft.message_id)));
-    await until(() => heard("This fund allows at most", "send"), "the reason from the rules");
-    expect((await openDraft()).status).toBe("draft");
-    expect((await adminClient().from("budget_requests").select("id").eq("requester_id", requesterId).eq("amount", 5000)).data).toHaveLength(0);
+    await until(() => heard("Naipasa na ang request mo", "edit"), "the request is sent");
+    const sent = (await adminClient().from("budget_requests").select("id, status, fund_id").eq("requester_id", requesterId).eq("amount", 5000)).data!;
+    expect(sent).toHaveLength(1);
+    expect(sent[0].status).toBe("submitted");
+    // the custodian alone cannot release it
+    const custodian = await clientFor("custodian");
+    expect((await custodian.rpc("review_budget_request", { p_id: sent[0].id, p_approve: true })).error).toBeNull();
+    expect((await adminClient().from("budget_requests").select("status").eq("id", sent[0].id).single()).data?.status).toBe("awaiting_approver");
+    // two open advances are the most a person may have: this one makes room for the next test
+    expect((await (await clientFor("accounting")).rpc("cancel_budget_request", { p_id: sent[0].id })).error).toBeNull();
   });
 
   test("with several funds the bot lists each with its custodian, and the request goes to the one tapped", async ({ request }) => {

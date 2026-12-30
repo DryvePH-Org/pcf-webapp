@@ -1,4 +1,3 @@
-import { TRAIL_EN } from "@/lib/request-trail";
 
 // Words used on many pages: statuses, roles, money labels.
 export const common = {
@@ -12,6 +11,6 @@ export const common = {
     cancelled: "Cancelled",
     voucher_created: "Voucher created",
   } as Record<string, string>,
-  trail: TRAIL_EN,
+  dialog: { cancel: "Cancel", confirm: "Confirm", working: "Working...", reason: "A reason is required." },
   fillingOut: "You are filling out",
 };

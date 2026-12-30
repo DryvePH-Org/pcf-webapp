@@ -1,8 +1,11 @@
 import { OutstandingLiquidationNotice } from "@/components/liquidations/outstanding-notice";
+import { BackLink } from "@/components/shared/back-link";
+import { Nothing } from "@/components/shared/glance";
 import { PageHeader } from "@/components/layout/page-header";
 import { RequestFlow } from "@/components/requests/request-flow";
 import { requireUser } from "@/lib/auth";
 import { getMessages } from "@/i18n/server";
+import { Wallet } from "lucide-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { pastRequests, readRequestMode } from "@/lib/request-mode";
 import type { WorkflowDatabase } from "@/lib/workflow";
@@ -10,7 +13,8 @@ import { createClient } from "@/lib/supabase/server";
 
 export default async function NewRequestPage({ searchParams }: { searchParams: Promise<{ mode?: string }> }) {
   const user = await requireUser("/requests/new");
-  const m = (await getMessages()).requests.newPage;
+  const messages = await getMessages();
+  const m = messages.requests.newPage;
   const supabase = await createClient();
   // A second advance is allowed while the first waits for liquidation; the database says when it is not.
   const blocked = await supabase.rpc("my_request_block");
@@ -43,7 +47,8 @@ export default async function NewRequestPage({ searchParams }: { searchParams: P
   const mode = readRequestMode((await searchParams).mode);
   return (
     <div className="mx-auto max-w-xl space-y-5">
-      <PageHeader title={m.title} />
+      <BackLink href="/advances">{user.role === "requester" ? messages.shell.menu.mycash : messages.shell.menu.advances}</BackLink>
+      <PageHeader title={m.title} description={m.say} />
       {blocked.data ? (
         <OutstandingLiquidationNotice />
       ) : data.length ? (
@@ -52,9 +57,7 @@ export default async function NewRequestPage({ searchParams }: { searchParams: P
           <RequestFlow initialMode={mode} past={past} funds={data} name={user.full_name} approverRoutes={approverRoutes} selfApprovalFunds={selfApprovalFunds} />
         </>
       ) : (
-        <p className="rounded-xl border p-6 text-muted-foreground">
-          {m.noFunds}
-        </p>
+        <Nothing icon={Wallet}>{m.noFunds}</Nothing>
       )}
     </div>
   );

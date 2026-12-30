@@ -10,12 +10,13 @@ import { ChoiceCard } from "@/components/shared/choice-card";
 import { ResponsiveDialog } from "@/components/shared/responsive-dialog";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n/client";
+import { cn } from "@/lib/utils";
 
 type Mode = "quick" | "normal";
 
 // forName: a custodian (or administrator) files it for that employee, who cannot use the website.
 // Starting asks each time: Quick Liquidation (receipts first) or the Normal form. The last pick is marked.
-export function CreateLiquidationButton({ voucherId, fullWidth = false, forName, lastMode = null }: { voucherId: string; fullWidth?: boolean; forName?: string; lastMode?: Mode | null }) {
+export function CreateLiquidationButton({ voucherId, fullWidth = false, forName, lastMode = null, className }: { voucherId: string; fullWidth?: boolean; forName?: string; lastMode?: Mode | null; className?: string }) {
   const router = useRouter();
   const messages = useMessages();
   const m = messages.quick;
@@ -42,7 +43,7 @@ export function CreateLiquidationButton({ voucherId, fullWidth = false, forName,
     { mode: "normal", name: m.normalName, hint: m.normalHint, Icon: PencilLine },
   ];
   return <>
-    <Button disabled={pending} size="lg" className={fullWidth ? "w-full print:hidden" : "print:hidden"} onClick={() => setChoosing(true)}>
+    <Button disabled={pending} size="xl" className={cn("print:hidden", fullWidth && "w-full", className)} onClick={() => setChoosing(true)}>
       {pending ? m.opening : forName ? s.fileFor(forName.split(/\s+/)[0]) : s.file}
     </Button>
     <ResponsiveDialog open={choosing} onOpenChange={(open) => !pending && setChoosing(open)} title={m.chooseTitle}>

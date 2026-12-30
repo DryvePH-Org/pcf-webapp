@@ -1,14 +1,56 @@
 import Link from "next/link";
+import { ReceiptText } from "lucide-react";
+
+import { CashLine, GlanceCard, Lines, Nothing, Pill } from "@/components/shared/glance";
+import { Button } from "@/components/ui/button";
+import type { Messages } from "@/i18n";
+import { formatPHPBig } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
-import { formatPHP } from "@/lib/money";
-export async function ReplenishmentEligibilityPanel({ page = 1 }: { page?: number }) {
+
+const SHOWN = 20;
+
+/** Every released voucher that is in no replenishment yet: the ready ones first, then what each of the others still needs. */
+export async function ReplenishmentEligibilityPanel({ page = 1, w }: { page?: number; w: Messages["replenishments"] }) {
   const db = await createClient();
-  const { data, error, count } = await db.from("replenishment_eligibility_v").select("*", { count: "exact" }).is("replenishment_id", null).neq("voucher_status", "closed").order("voucher_id").range((page - 1) * 20, page * 20 - 1);
+  const { data, error, count } = await db
+    .from("replenishment_eligibility_v")
+    .select("*", { count: "exact" })
+    .is("replenishment_id", null)
+    .neq("voucher_status", "closed")
+    .order("eligible", { ascending: false })
+    .order("voucher_id")
+    .range((page - 1) * SHOWN, page * SHOWN - 1);
   if (error) throw new Error(error.message);
-  return <section id="waiting-vouchers" className="scroll-mt-20 space-y-3 rounded-xl border bg-card p-4">
-    <h2 className="font-semibold">Released vouchers awaiting replenishment</h2>
-    <p className="text-sm text-muted-foreground">All released, unbundled vouchers are shown, including pending or flagged liquidations. Only approved, settled, unflagged expenses can be bundled. {count ?? 0} records · Page {page}.</p>
-    {(data ?? []).map(row => <div key={row.voucher_id} className="space-y-1 border-t pt-3 text-sm"><div className="flex flex-wrap justify-between gap-2"><Link className="font-medium underline" href={`/vouchers/${row.voucher_id}`}>{row.pcv_number}</Link><span>{row.eligible ? "Ready to replenish" : row.exclusion_reason}</span></div><p>{row.payee} · Advance {formatPHP(row.advance_amount ?? 0)} · Spent {row.total_spent === null ? "Not filed" : formatPHP(row.total_spent)}</p>{row.liquidation_id ? <Link className="tap-link underline" href={`/liquidations/${row.liquidation_id}`}>Review liquidation and receipts</Link> : null}</div>)}
-    <div className="flex justify-between text-sm">{page > 1 ? <Link className="tap-link underline" href={`?queue=${page - 1}#waiting-vouchers`}>Previous vouchers</Link> : <span />}{page * 20 < (count ?? 0) ? <Link className="tap-link underline" href={`?queue=${page + 1}#waiting-vouchers`}>More vouchers</Link> : null}</div>
-  </section>;
+  const total = count ?? 0;
+  const pages = Math.max(1, Math.ceil(total / SHOWN));
+  const to = (number: number) => <Link scroll={false} href={number > 1 ? `?queue=${number}#waiting-vouchers` : "?#waiting-vouchers"} />;
+  return (
+    <div id="waiting-vouchers" className="col-span-full scroll-mt-20">
+      <GlanceCard icon={ReceiptText} title={w.pool} hint={w.poolHint} width="all" value={String(total)}>
+        {data.length ? (
+          <Lines>
+            {data.map((row) => (
+              <CashLine
+                key={row.voucher_id}
+                // what is still missing is fixed on the liquidation
+                href={!row.eligible && row.liquidation_id ? `/liquidations/${row.liquidation_id}` : `/vouchers/${row.voucher_id}`}
+                face={row.payee ?? ""}
+                title={row.payee ?? "—"}
+                note={`${row.pcv_number} · ${w.advance} ${formatPHPBig(row.advance_amount ?? 0)} · ${w.spent} ${row.total_spent === null ? w.notFiled : formatPHPBig(row.total_spent)}`}
+                amount={formatPHPBig((row.eligible ? row.total_spent : row.advance_amount) ?? 0)}
+                pill={<Pill tone={row.eligible ? "good" : "none"}>{row.eligible ? w.poolReady : (w.poolReasons[row.exclusion_reason ?? ""] ?? row.exclusion_reason)}</Pill>}
+              />
+            ))}
+          </Lines>
+        ) : <Nothing>{w.poolNone}</Nothing>}
+        {pages > 1 ? (
+          <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
+            {page > 1 ? <Button variant="outline" nativeButton={false} render={to(page - 1)}>{w.newer}</Button> : <span />}
+            <span className="tabular-nums">{w.pageOf(page, pages)}</span>
+            {page < pages ? <Button variant="outline" nativeButton={false} render={to(page + 1)}>{w.older}</Button> : <span />}
+          </div>
+        ) : null}
+      </GlanceCard>
+    </div>
+  );
 }

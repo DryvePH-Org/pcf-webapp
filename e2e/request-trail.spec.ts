@@ -9,6 +9,8 @@ test.skip(
 test.describe.configure({ mode: "serial" });
 
 const FUND = "Trail Test";
+const STEPS = "Where it is";
+const PAPERS = "The papers of this advance";
 
 async function removeTestFund() {
   const db = adminClient();
@@ -62,78 +64,65 @@ test.describe("a custodian files the liquidation for an employee (desktop)", () 
     await removeTestFund();
   });
 
-  test("desktop: the trail is at the top of each page and every step that exists opens", async ({ browser, baseURL }) => {
+  test("the page of an advance shows its steps, and every paper that exists opens", async ({ browser, baseURL }) => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     await context.addCookies(await cookiesFor("custodian", baseURL!));
     const page = await context.newPage();
+    const steps = page.getByRole("list", { name: STEPS });
+    const papers = page.getByRole("navigation", { name: PAPERS });
     await page.goto(`/requests/${requestId}`, { waitUntil: "networkidle" });
-    const trail = page.getByRole("navigation", { name: "Request trail" });
-    await expect(trail).toBeVisible();
-    // the trail comes before the page title
-    const trailBox = await trail.boundingBox();
-    const titleBox = await page.getByRole("heading", { level: 1 }).boundingBox();
-    expect(trailBox!.y).toBeLessThan(titleBox!.y);
-    await expect(trail.getByRole("link", { name: /Budget request/ })).toHaveAttribute("aria-current", "page");
-    await expect(trail.getByText("Settlement", { exact: true }).filter({ visible: true })).toBeVisible();
-    // not yet reachable: no link
-    await expect(trail.getByRole("link", { name: /Settlement/ })).toHaveCount(0);
+    await expect(steps.locator('[aria-current="step"]')).toContainText("Liquidation");
+    await expect(papers.getByRole("link", { name: "Request" })).toHaveAttribute("aria-current", "page");
+    // no receipts yet: no way to them
+    await expect(papers.getByRole("link", { name: "Liquidation" })).toHaveCount(0);
 
-    await trail.getByRole("link", { name: /Voucher/ }).click();
+    await papers.getByRole("link", { name: "Voucher" }).click();
     await page.waitForURL(/\/vouchers\//);
-    const voucherTrail = page.getByRole("navigation", { name: "Request trail" });
-    await expect(voucherTrail.getByRole("link", { name: /Voucher/ })).toHaveAttribute("aria-current", "page");
-    await expect(voucherTrail.getByText(/cash released/).filter({ visible: true })).toBeVisible();
-    await voucherTrail.getByRole("link", { name: /Budget request/ }).click();
+    await expect(papers.getByRole("link", { name: "Voucher" })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByText(/released the cash/)).toBeVisible();
+    await papers.getByRole("link", { name: "Request" }).click();
     await page.waitForURL(new RegExp(`/requests/${requestId}`));
 
-    // the liquidation appears in the trail once it is filed
+    // the receipts get their own tab once they are started
     await page.goto(`/vouchers/${voucherId}`);
     await page.getByRole("button", { name: /File liquidation for/ }).click();
     await page.getByRole("button", { name: /Normal Liquidation/ }).click();
     await page.waitForURL(/\/liquidations\//);
-    const liquidationTrail = page.getByRole("navigation", { name: "Request trail" });
-    await expect(liquidationTrail.getByRole("link", { name: /Liquidation/ })).toHaveAttribute("aria-current", "page");
-    await expect(liquidationTrail.getByText("Draft, not submitted").filter({ visible: true })).toBeVisible();
-    await liquidationTrail.getByRole("link", { name: /Budget request/ }).click();
+    await expect(papers.getByRole("link", { name: "Liquidation" })).toHaveAttribute("aria-current", "page");
+    await papers.getByRole("link", { name: "Request" }).click();
     await page.waitForURL(new RegExp(`/requests/${requestId}`));
-    await expect(page.getByRole("navigation", { name: "Request trail" }).getByRole("link", { name: /Liquidation/ })).toBeVisible();
+    await expect(papers.getByRole("link", { name: "Liquidation" })).toBeVisible();
     await context.close();
   });
 
-  test("phone: one line at the top that opens into the list, and a tap goes there", async ({ browser, baseURL }) => {
+  test("phone: what to do now is at the top, the papers are easy to tap and nothing scrolls sideways", async ({ browser, baseURL }) => {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-    // Chewy greets a first visit by opening over the top of the page, which would swallow the tap on the trail
+    // Chewy greets a first visit by opening over the top of the page, which would swallow a tap
     await context.addInitScript(() => window.localStorage.setItem("pcf:chewy-greeted", "1"));
     await context.addCookies(await cookiesFor("custodian", baseURL!));
     const page = await context.newPage();
     await page.goto(`/requests/${requestId}`, { waitUntil: "networkidle" });
-    const summary = page.getByText(/Trail · step 1 of 4/);
-    await expect(summary).toBeVisible();
-    // the list is closed until it is opened
-    await expect(page.getByRole("navigation", { name: "Request trail" }).getByRole("link", { name: /Voucher/ })).toBeHidden();
-    await summary.click();
-    const voucherLink = page.getByRole("navigation", { name: "Request trail" }).getByRole("link", { name: /Voucher/ });
-    await expect(voucherLink).toBeVisible();
+    const now = await page.getByRole("heading", { level: 2 }).first().boundingBox();
+    const steps = await page.getByRole("list", { name: STEPS }).boundingBox();
+    expect(now!.y).toBeLessThan(steps!.y);
+    expect(now!.y).toBeLessThan(300);
+    const voucherLink = page.getByRole("navigation", { name: PAPERS }).getByRole("link", { name: "Voucher" });
     expect((await voucherLink.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await voucherLink.click();
     await page.waitForURL(/\/vouchers\//);
-    await expect(page.getByText(/Trail · step 2 of 4/)).toBeVisible();
-    // no sideways scrolling
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
     await context.close();
   });
 
-  test("the lists say where each item stands in the whole trail", async ({ browser, baseURL }) => {
+  test("the old lists open the one list, with a single line for the advance", async ({ browser, baseURL }) => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     await context.addCookies(await cookiesFor("custodian", baseURL!));
     const page = await context.newPage();
-    // the first test filed a liquidation, still a draft
-    await page.goto("/requests", { waitUntil: "networkidle" });
-    await expect(page.getByText("Liquidation: Draft, not submitted").filter({ visible: true }).first()).toBeVisible();
-    await page.goto("/vouchers", { waitUntil: "networkidle" });
-    await expect(page.getByText("Liquidation: Draft, not submitted").filter({ visible: true }).first()).toBeVisible();
-    await page.goto("/liquidations", { waitUntil: "networkidle" });
-    await expect(page.getByText("Liquidation: Draft, not submitted").filter({ visible: true }).first()).toBeVisible();
+    for (const [old, now] of [["/requests", /\/advances$/], ["/vouchers?status=released", /\/advances\?stage=out$/], ["/liquidations?status=draft", /\/advances\?stage=out$/]] as const) {
+      await page.goto(old, { waitUntil: "networkidle" });
+      await expect(page).toHaveURL(now);
+      await expect(page.locator("main").locator(`a[href="/vouchers/${voucherId}"], a[href="/requests/${requestId}"], a[href^="/liquidations/"]`)).toHaveCount(1);
+    }
     await context.close();
   });
 });

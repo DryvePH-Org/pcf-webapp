@@ -25,7 +25,7 @@ test("someone without a language must pick one; it is saved and not asked again"
   const page = await open(browser, baseURL!, viewport!);
   const me = (await (await clientFor("custodian")).auth.getUser()).data.user!.id;
   await adminClient().from("profiles").update({ language: null }).eq("id", me);
-  await page.goto("/requests");
+  await page.goto("/advances");
   const question = page.getByRole("dialog", { name: "Choose your language" });
   await expect(question).toBeVisible();
   await page.keyboard.press("Escape");
@@ -33,11 +33,11 @@ test("someone without a language must pick one; it is saved and not asked again"
   await expect(question).toBeVisible();
   await question.getByRole("button", { name: /Tagalog/ }).click();
   await expect(question).toBeHidden();
-  await expect(page.getByRole("heading", { name: "Mga budget request" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Mga cash advance/ })).toBeVisible();
   const { data } = await adminClient().from("profiles").select("language").eq("id", me).single();
   expect(data?.language).toBe("tl");
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Mga budget request" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Mga cash advance/ })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await adminClient().from("profiles").update({ language: "en" }).eq("id", me);
 });
@@ -49,8 +49,8 @@ test("a request by voice: choose, speak, check, send", async ({ browser, baseURL
   await page.route("**/api/requests/voice", (route) =>
     route.request().method() === "GET" ? route.fulfill({ json: { status: "ready" } }) : route.fulfill({ json: { transcript: "1,800 pesos for gas", amount: "1800.00", purpose, fund_id: "" } }),
   );
-  await page.goto("/requests");
-  await page.getByRole("button", { name: /Request a budget/ }).click();
+  await page.goto("/advances");
+  await page.getByRole("button", { name: /Request cash/ }).click();
   await page.getByRole("dialog").getByRole("button", { name: /Voice it/ }).click();
   await expect(page.getByText("Say these 3 things")).toBeVisible();
   await page.getByRole("button", { name: "Tap to speak" }).click();

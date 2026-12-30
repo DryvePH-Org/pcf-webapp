@@ -5,11 +5,13 @@ import { toast } from "sonner";
 
 import { readSheetNow } from "@/actions/sheet-read";
 import { Button } from "@/components/ui/button";
+import { useMessages } from "@/i18n/client";
 import { usePending } from "@/lib/use-single-flight";
 
 // Administrators and accounting. The answer arrives from Grokbot a little later; changes show on the Accounting page.
 export function ReadSheetButton({ book }: { book: string }) {
   const [pending, setPending, isBusy] = usePending();
+  const w = useMessages().accounting;
   const [asked, setAsked] = useState(false);
   return (
     <div className="space-y-1">
@@ -24,21 +26,21 @@ export function ReadSheetButton({ book }: { book: string }) {
             const result = await readSheetNow(book);
             if (result.ok) {
               setAsked(true);
-              toast.success("Grokbot was asked to read the sheet.");
+              toast.success(w.readAsked);
             } else toast.error(result.error);
           } catch {
-            toast.error("Could not ask Grokbot. Try again.");
+            toast.error(w.readFailed);
           } finally {
             setPending(false);
           }
         }}
       >
-        {pending ? "Asking Grokbot…" : "Read the sheet now"}
+        {pending ? w.readAsking : w.readNow}
       </Button>
       <p role="status" className="text-xs text-muted-foreground">
         {asked
-          ? "Asked. Changes made by hand in the sheet show on the Accounting page in a few minutes."
-          : "Asks Grokbot to read the sheet and send it back, so hand edits reach the app. It also happens after every approved liquidation."}
+          ? w.readAskedSay
+          : w.readSay}
       </p>
     </div>
   );

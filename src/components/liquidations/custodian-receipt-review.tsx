@@ -22,6 +22,7 @@ import { NaButton } from "@/components/shared/na-button";
 import { applyShared, deriveShared, fillEmptyNa, ownAfterEdit, type PlateAccess } from "@/lib/plate-sharing";
 import { SheetApprovalControl } from "@/components/sheets/approval-control";
 import { DatabaseApprovalControl } from "@/components/liquidations/database-approval-control";
+import { stepAside } from "@/components/shared/action-bar";
 import { MoneyText } from "@/components/shared/money-text";
 import { OptionSelect } from "@/components/shared/option-select";
 import {
@@ -49,10 +50,10 @@ const plateAccess: PlateAccess<CustodianReceipt> = {
 const LINE_STATUS: Record<LineStatus, { label: string; tone: string }> = {
   waiting: { label: "Waiting in line", tone: "bg-muted text-muted-foreground" },
   reading: { label: "Reading…", tone: "bg-blue-100 text-blue-900 dark:bg-blue-950 dark:text-blue-100" },
-  paused: { label: "Short pause, then it continues", tone: "bg-amber-100 text-amber-950 dark:bg-amber-950 dark:text-amber-100" },
-  filled: { label: "Filled in", tone: "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100" },
-  unclear: { label: "Nothing clear, enter it yourself", tone: "bg-amber-100 text-amber-950 dark:bg-amber-950 dark:text-amber-100" },
-  failed: { label: "Could not be read", tone: "bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-100" },
+  paused: { label: "Short pause, then it continues", tone: "bg-amber-100 text-amber-950 dark:bg-wait-soft dark:text-wait" },
+  filled: { label: "Filled in", tone: "bg-emerald-100 text-emerald-900 dark:bg-good-soft dark:text-good" },
+  unclear: { label: "Nothing clear, enter it yourself", tone: "bg-amber-100 text-amber-950 dark:bg-wait-soft dark:text-wait" },
+  failed: { label: "Could not be read", tone: "bg-red-100 text-red-900 dark:bg-late-soft dark:text-late" },
   skipped: { label: "Already filled in", tone: "bg-muted text-muted-foreground" },
   stopped: { label: "Not read", tone: "bg-muted text-muted-foreground" },
 };
@@ -507,7 +508,7 @@ function ReceiptReviewForm({
             const gallery = pictures[line.receipt_path] ?? (urls[line.receipt_path] && /\.(jpe?g|png|webp|gif)$/i.test(line.receipt_path) ? [urls[line.receipt_path]] : []);
             const note = readNotes[line.id];
             return (
-              <div key={line.id} className={`rounded-lg border ${ready ? "border-emerald-300 dark:border-emerald-800" : ""}`}>
+              <div key={line.id} className={`rounded-lg border ${ready ? "border-emerald-300 dark:border-good/35" : ""}`}>
                 <button
                   type="button"
                   aria-expanded={isOpen}
@@ -529,11 +530,11 @@ function ReceiptReviewForm({
                   <span className="shrink-0 text-right">
                     <MoneyText value={parseMoney(line.amount) ? (parseMoney(line.amount) as number) / 100 : 0} className="block text-sm font-semibold" />
                     {ready ? (
-                      <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-good">
                         <CircleCheck className="size-3.5" aria-hidden /> Ready
                       </span>
                     ) : (
-                      <span className="block text-xs font-medium text-amber-700 dark:text-amber-400">To do: {missing.join(", ")}</span>
+                      <span className="block text-xs font-medium text-amber-700 dark:text-wait">To do: {missing.join(", ")}</span>
                     )}
                   </span>
                 </button>
@@ -721,11 +722,11 @@ function ReceiptReviewForm({
           </p>
         ) : null}
       </CardContent>
-      <CardFooter className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 flex-wrap items-center justify-between gap-3 border-t bg-card/95 backdrop-blur lg:bottom-0">
-        <div className="min-w-0 text-sm" role="status">
+      <CardFooter ref={stepAside} className="sticky bottom-0 z-10 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t bg-card max-sm:px-3 max-sm:pt-2 max-sm:pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
+        <div className="min-w-0 text-[13px] leading-snug sm:text-sm" role="status">
           <p>
             Reviewed total <MoneyText value={sum / 100} className="font-semibold" />{" "}
-            {matches ? <span className="text-emerald-700 dark:text-emerald-400">· matches the requester</span> : <span className="text-destructive">· differs by <MoneyText value={Math.abs(sum / 100 - total)} /></span>}
+            {matches ? <span className="text-emerald-700 dark:text-good">· matches the requester</span> : <span className="text-destructive">· differs by <MoneyText value={Math.abs(sum / 100 - total)} /></span>}
           </p>
           {!matches ? (
             <p className="text-xs text-muted-foreground">
@@ -734,7 +735,7 @@ function ReceiptReviewForm({
           ) : null}
           {dirty ? <p className="text-xs text-muted-foreground">Unsaved changes. Save before preparing the approval preview.</p> : null}
         </div>
-        <div className="flex flex-wrap justify-end gap-3">
+        <div className="flex flex-wrap justify-end gap-2 max-sm:w-full max-sm:[&>button]:h-12 max-sm:[&>button]:flex-1 sm:gap-3">
           {reviewSaved && !dirty ? (databaseOnly ? <DatabaseApprovalControl id={id} /> : <SheetApprovalControl id={id} />) : null}
           <Button type="button" disabled={busy} onClick={() => void save()}>
             {busy ? "Working…" : "Save receipt review"}
@@ -761,7 +762,7 @@ function ReadNoteView({ note }: { note: ReadNote }) {
               : "";
   if (!text && !note.warnings.length) return null;
   return (
-    <div role="status" className={`rounded-md border px-3 py-2 text-sm ${note.warnings.length ? "border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100" : "bg-muted/40 text-muted-foreground"}`}>
+    <div role="status" className={`rounded-md border px-3 py-2 text-sm ${note.warnings.length ? "border-amber-300 bg-amber-50 text-amber-950 dark:border-wait/35 dark:bg-wait-soft dark:text-wait" : "bg-muted/40 text-muted-foreground"}`}>
       {text ? <p className="flex items-center gap-1.5"><Sparkles className="size-3.5 shrink-0" aria-hidden /> {text}</p> : null}
       {note.warnings.length ? (
         <ul className="mt-1 list-disc space-y-0.5 pl-5">

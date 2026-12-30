@@ -25,7 +25,7 @@ export function FlowSteps({ role, current = null }: { role: Role; current?: numb
             aria-current={current === index ? "step" : undefined}
             className={cn(
               "flex items-start gap-2 rounded-lg border p-2.5 text-sm",
-              current === index ? "border-amber-400 bg-amber-50 text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100" : "bg-muted/30",
+              current === index ? "border-amber-400 bg-amber-50 text-amber-950 dark:border-wait/35 dark:bg-wait-soft dark:text-wait" : "bg-muted/30",
             )}
           >
             <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold", current === index ? "bg-amber-500 text-white" : "bg-background ring-1 ring-border")}>

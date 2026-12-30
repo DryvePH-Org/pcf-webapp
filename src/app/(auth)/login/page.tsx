@@ -1,93 +1,65 @@
+import { Banknote, HandCoins, ReceiptText, RefreshCw } from "lucide-react";
 import { redirect } from "next/navigation";
-import { ReceiptText, ShieldCheck, Wallet } from "lucide-react";
 
 import { PcfLogo } from "@/components/layout/pcf-logo";
-
+import { getMessages } from "@/i18n/server";
 import { getCurrentUser } from "@/lib/auth";
 
 import { LoginForm } from "./login-form";
 
-const HIGHLIGHTS = [
-  { icon: ReceiptText, text: "Receipt-backed petty cash vouchers" },
-  { icon: ShieldCheck, text: "Cash released now, reviewed afterwards" },
-  { icon: Wallet, text: "Live imprest balance you can verify" },
-];
+const ICONS = [HandCoins, Banknote, ReceiptText, RefreshCw];
 
 export default async function LoginPage() {
   const user = await getCurrentUser();
   if (user) redirect("/dashboard");
+  // nobody is signed in yet: the words follow the app's default language
+  const { shell } = await getMessages();
+  const w = shell.login;
 
   return (
-    <div className="grid min-h-svh lg:grid-cols-2">
-      <section className="relative hidden flex-col justify-between overflow-hidden bg-primary p-10 text-primary-foreground lg:flex xl:p-14">
-        <div
-          aria-hidden
-          className="absolute -top-24 -right-24 size-80 rounded-full bg-primary-foreground/5 blur-3xl"
-        />
-        <div className="relative flex items-center gap-3">
-          <PcfLogo className="size-10 rounded-xl bg-primary-foreground/10" />
+    <main className="grid min-h-svh bg-background lg:grid-cols-2 lg:gap-6 lg:p-6">
+      <section className="hidden flex-col justify-between gap-10 rounded-[2rem] bg-brand-strong p-10 text-white lg:flex xl:p-14">
+        <div className="flex items-center gap-3">
+          <PcfLogo className="size-11 bg-white/15" />
           <div className="leading-tight">
-            <p className="font-heading text-base font-semibold">Petty Cash</p>
-            <p className="text-xs text-primary-foreground/60">Fund ledger</p>
+            <p className="text-lg font-bold">{shell.appName}</p>
+            <p className="text-sm text-white/80">{shell.tagline}</p>
           </div>
         </div>
-
-        <div className="relative max-w-md space-y-6">
-          <h1 className="font-heading text-4xl leading-tight font-semibold tracking-tight text-balance">
-            Every peso accounted for.
-          </h1>
-          <p className="text-sm leading-relaxed text-primary-foreground/70">
-            Record vouchers, approve expenses, and keep the imprest fund
-            reconciled, from the office or the field.
-          </p>
-          <ul className="space-y-3">
-            {HIGHLIGHTS.map((highlight) => (
-              <li
-                key={highlight.text}
-                className="flex items-center gap-3 text-sm text-primary-foreground/80"
-              >
-                <span className="flex size-8 items-center justify-center rounded-lg bg-primary-foreground/10">
-                  <highlight.icon className="size-4" />
-                </span>
-                {highlight.text}
-              </li>
-            ))}
-          </ul>
+        <div className="space-y-3">
+          <p className="max-w-md text-5xl leading-[1.05] font-bold tracking-[-0.04em] text-balance">{w.head}</p>
+          <p className="text-lg text-white/85">{w.headSay}</p>
         </div>
-
-        <p className="relative text-xs text-primary-foreground/50">
-          Petty cash fund and voucher management
-        </p>
+        <ol className="grid grid-cols-2 gap-3">
+          {w.steps.map((step, index) => {
+            const Icon = ICONS[index];
+            return (
+              <li key={step} className="flex items-center gap-3 rounded-2xl bg-white/12 p-4 text-[15px] leading-snug font-semibold">
+                <Icon aria-hidden className="size-6 shrink-0" />
+                {step}
+              </li>
+            );
+          })}
+        </ol>
       </section>
 
-      <section className="flex flex-col justify-center px-6 py-12 sm:px-10">
-        <div className="mx-auto w-full max-w-sm space-y-8">
-          <div className="space-y-6 lg:hidden">
-            <div className="flex items-center gap-2.5">
-              <PcfLogo />
-              <span className="font-heading text-base font-semibold">
-                Petty Cash
-              </span>
+      <section className="flex flex-col justify-center px-5 py-10 sm:px-10">
+        <div className="mx-auto w-full max-w-md space-y-7">
+          <div className="flex items-center gap-3 lg:hidden">
+            <PcfLogo className="size-11" />
+            <div className="leading-tight">
+              <p className="text-lg font-bold">{shell.appName}</p>
+              <p className="text-sm text-muted-foreground">{shell.tagline}</p>
             </div>
           </div>
-
-          <div className="space-y-2">
-            <h2 className="font-heading text-2xl font-semibold tracking-tight">
-              Sign in
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              Enter the email and password provided by your administrator.
-            </p>
+          <div className="space-y-1.5">
+            <h1 className="font-heading text-[34px] leading-tight font-bold tracking-[-0.03em] sm:text-[40px]">{w.title}<span aria-hidden className="text-brand">.</span></h1>
+            <p className="text-[15px] leading-snug text-muted-foreground">{w.say}</p>
           </div>
-
-          <LoginForm />
-
-          <p className="text-xs text-muted-foreground">
-            Accounts are created by an admin. If you need access, contact your
-            administrator.
-          </p>
+          <LoginForm words={w} />
+          <p className="text-[15px] leading-snug text-muted-foreground">{w.noAccount}</p>
         </div>
       </section>
-    </div>
+    </main>
   );
 }

@@ -144,7 +144,7 @@ export function ConfirmSheet({
             </li>
           ) : null}
         </ul>
-        <div className={cn("rounded-xl border border-l-4 p-4", answered ? "border-emerald-300 bg-emerald-50 dark:bg-emerald-950/40" : "border-amber-300 bg-amber-50 dark:bg-amber-950/40")}>
+        <div className={cn("rounded-xl border border-l-4 p-4", answered ? "border-emerald-300 bg-emerald-50 dark:bg-good-soft" : "border-amber-300 bg-amber-50 dark:bg-wait-soft")}>
           <p className="font-semibold">{m.everything}</p>
           <p className="text-sm">{m.everythingHint}</p>
           <div className="mt-2 flex flex-wrap gap-2">

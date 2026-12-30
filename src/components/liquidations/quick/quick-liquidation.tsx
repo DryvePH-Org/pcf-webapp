@@ -500,24 +500,20 @@ export function QuickLiquidation({
       )}
 
       {lines.length || noSpend ? (
-        <ActionBar className="space-y-2.5">
-          <div className="flex items-baseline justify-between gap-2 text-sm" aria-live="polite">
-            {waiting && readingCount ? (
-              <span className="text-muted-foreground">{m.waitLimit(waiting)}</span>
-            ) : readingCount && step === "receipts" ? (
-              <span className="font-medium">{m.reading(readingCount)}</span>
-            ) : (
-              <span className="text-muted-foreground">{m.spent} <b className="text-foreground tabular-nums">{formatPHP(cents / 100)}</b></span>
-            )}
-            <span className={left === 0 ? "text-emerald-700" : "text-amber-700"}>
+        <ActionBar className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <div className="max-w-[55%] min-w-0 text-[13px] leading-snug sm:text-sm" aria-live="polite">
+            <p className="text-muted-foreground">
+              {waiting && readingCount ? m.waitLimit(waiting) : readingCount && step === "receipts" ? <span className="font-medium text-foreground">{m.reading(readingCount)}</span> : <>{m.spent} <b className="text-foreground tabular-nums">{formatPHP(cents / 100)}</b></>}
+            </p>
+            <p className={left === 0 ? "text-emerald-700 dark:text-good" : "text-amber-700 dark:text-wait"}>
               {left > 0 ? m.toReturn : left < 0 ? m.toYou : m.balanced} <b className="tabular-nums">{formatPHP(Math.abs(left) / 100)}</b>
-            </span>
+            </p>
           </div>
-          <Button size="lg" className="h-13 w-full rounded-xl text-base font-semibold" disabled={pending || uploading > 0 || (!lines.length && !noSpend)} onClick={primary}>
+          <Button size="lg" className="h-auto min-h-12 min-w-32 flex-1 px-4 py-1.5 text-base leading-tight font-bold whitespace-normal sm:ml-auto sm:max-w-sm" disabled={pending || uploading > 0 || (!lines.length && !noSpend)} onClick={primary}>
             {label}
             <ArrowRight />
           </Button>
-          <p className="text-center text-xs text-muted-foreground" role="status">
+          <p className="w-full text-center text-[11px] leading-tight text-muted-foreground empty:hidden sm:text-xs" role="status">
             {saveState === "saving" ? m.saving : saveState === "saved" ? m.savedAt(savedAt) : saveState === "kept" && lines.some((line) => !isComplete(line)) ? m.keptOnDevice : null}
           </p>
         </ActionBar>
@@ -593,7 +589,7 @@ function Steps({ step, labels, onBack }: { step: "receipts" | "check"; labels: {
             onClick={onBack}
             className={cn(
               "flex size-5.5 shrink-0 items-center justify-center rounded-full border text-xs font-semibold",
-              index < current && "border-emerald-600 bg-emerald-600 text-white",
+              index < current && "border-emerald-700 bg-emerald-700 text-white",
               index === current && "border-primary bg-primary text-primary-foreground ring-3 ring-primary/15",
               index > current && "border-border text-muted-foreground",
             )}
@@ -610,12 +606,12 @@ function Steps({ step, labels, onBack }: { step: "receipts" | "check"; labels: {
 type QuickWords = ReturnType<typeof useMessages>["quick"];
 
 function statusOf(line: QuickLine, m: QuickWords) {
-  if (line.checked) return <Badge className="bg-emerald-100 text-emerald-800">✓ {m.tagOk}</Badge>;
+  if (line.checked) return <Badge className="bg-emerald-100 dark:bg-good-soft text-emerald-800 dark:text-good">✓ {m.tagOk}</Badge>;
   if (line.reading) return <Badge variant="secondary">{m.tagReading}</Badge>;
   if (line.unread) return <Badge variant="destructive">✎ {m.tagTypeIt}</Badge>;
   if (line.twice) return <Badge variant="destructive">{m.tagTwice}</Badge>;
   if (line.noReceipt) return <Badge variant="destructive">{m.tagNoReceipt}</Badge>;
-  if (flagCount(line)) return <Badge className="bg-amber-100 text-amber-950">{m.tagCheck(flagCount(line))}</Badge>;
+  if (flagCount(line)) return <Badge className="bg-amber-100 dark:bg-wait-soft text-amber-950 dark:text-wait">{m.tagCheck(flagCount(line))}</Badge>;
   return <Badge variant="secondary">{m.tagNotChecked}</Badge>;
 }
 
@@ -649,7 +645,7 @@ function Thumb({ line, photo, m, onOpen, onRemove }: { line: QuickLine; photo?: 
         ? { text: `! ${m.tagTwice}`, tone: "bg-amber-700/90" }
         : flagCount(line)
           ? { text: `! ${formatPHP((parseMoney(line.amount) ?? 0) / 100)}`, tone: "bg-amber-700/90" }
-          : { text: `✓ ${formatPHP((parseMoney(line.amount) ?? 0) / 100)}`, tone: "bg-emerald-600/90" };
+          : { text: `✓ ${formatPHP((parseMoney(line.amount) ?? 0) / 100)}`, tone: "bg-emerald-700/90" };
   return (
     <div className="relative aspect-[3/4] overflow-hidden rounded-lg border bg-muted">
       <button type="button" className="size-full" onClick={onOpen} aria-label={line.particulars || m.view}>

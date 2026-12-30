@@ -1,8 +1,10 @@
 import { notFound, redirect } from "next/navigation";
 
 import { PageHeader } from "@/components/layout/page-header";
+import { BackLink } from "@/components/shared/back-link";
 import { VoucherForm } from "@/components/vouchers/voucher-form";
 import type { FundOption } from "@/components/vouchers/types";
+import { getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
@@ -48,12 +50,11 @@ export default async function EditVoucherPage({
     per_txn_limit: String(fundResult.data.per_txn_limit),
     approval_threshold: String(fundResult.data.approval_threshold),
   };
+  const w = (await getMessages()).vouchers;
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={`Edit ${voucher.pcv_number}`}
-        description="Correct the payee, voucher number, date, or particulars of this draft."
-      />
+    <div className="space-y-5">
+      <BackLink href={`/vouchers/${id}`}>{w.backToVoucher}</BackLink>
+      <PageHeader title={w.editTitle(voucher.pcv_number)} description={w.editSay} />
       <VoucherForm
         funds={[fund]}
         edit={{

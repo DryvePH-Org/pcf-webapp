@@ -82,6 +82,7 @@ test.describe("printing a liquidation with its receipts (desktop)", () => {
     await context.addInitScript(() => {
       const w = window as unknown as { prints: number };
       w.prints = 0;
+      localStorage.setItem("pcf:chewy-greeted", "1"); // the pet has said hello on this device: its bubble is a dialog too
       window.print = () => { w.prints += 1; };
     });
     const page = await context.newPage();
@@ -120,6 +121,7 @@ test.describe("printing a liquidation with its receipts (desktop)", () => {
     await context.addInitScript(() => {
       const w = window as unknown as { prints: number };
       w.prints = 0;
+      localStorage.setItem("pcf:chewy-greeted", "1"); // the pet has said hello on this device: its bubble is a dialog too
       window.print = () => { w.prints += 1; };
     });
     const page = await context.newPage();
@@ -146,6 +148,7 @@ test.describe("printing a liquidation with its receipts (desktop)", () => {
     await context.addInitScript(() => {
       const w = window as unknown as { prints: number };
       w.prints = 0;
+      localStorage.setItem("pcf:chewy-greeted", "1"); // the pet has said hello on this device: its bubble is a dialog too
       window.print = () => { w.prints += 1; };
     });
     const page = await context.newPage();

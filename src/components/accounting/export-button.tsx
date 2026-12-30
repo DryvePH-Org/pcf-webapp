@@ -3,13 +3,17 @@ import { useState } from "react";
 import { Download, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { useMessages } from "@/i18n/client";
 export function AccountingExportButton({
   url,
   disabled = false,
+  className,
 }: {
   url: string;
+  className?: string;
   disabled?: boolean;
 }) {
+  const w = useMessages().accounting;
   const [pending, setPending] = useState(false);
   async function exportRows() {
     setPending(true);
@@ -20,7 +24,7 @@ export function AccountingExportButton({
       });
       if (!response.ok) {
         const error = await response.json();
-        throw new Error(error.error ?? "Could not export these expenses.");
+        throw new Error(error.error ?? w.exportFailed);
       }
       const object = URL.createObjectURL(await response.blob());
       const link = document.createElement("a");
@@ -34,7 +38,7 @@ export function AccountingExportButton({
       toast.error(
         error instanceof Error
           ? error.message
-          : "Export unavailable. Try again.",
+          : w.exportFailed,
       );
     } finally {
       setPending(false);
@@ -43,11 +47,12 @@ export function AccountingExportButton({
   return (
     <Button
       variant="outline"
+      className={className}
       disabled={disabled || pending}
       onClick={() => void exportRows()}
     >
       {pending ? <Loader2 className="animate-spin" /> : <Download />}
-      {pending ? "Exporting…" : "Export filtered CSV"}
+      {pending ? w.exporting : w.exportCsv}
     </Button>
   );
 }

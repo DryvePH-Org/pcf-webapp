@@ -21,11 +21,13 @@ test.describe("buttons show they are working right after the click (desktop)", (
     await context.addCookies(await cookiesFor("custodian", baseURL!));
     const page = await context.newPage();
     // A slow server: hold the form's request for 3 seconds so the "working" state is visible.
+    // Only that one: the notification checks wait in the same line, and holding each of them too says nothing about the button.
+    const purpose = `E2E feedback ${Date.now()}`;
     await page.route("**/requests/new**", async (route) => {
-      if (route.request().method() === "POST") await new Promise((resolve) => setTimeout(resolve, 3000));
+      if (route.request().postData()?.includes(purpose)) await new Promise((resolve) => setTimeout(resolve, 3000));
       await route.continue();
     });
-    await fillBudgetRequest(page, "300", `E2E feedback ${Date.now()}`);
+    await fillBudgetRequest(page, "300", purpose);
     await sendBudgetRequest(page);
     // Within a fraction of a second, not after the server answers.
     await expect(page.getByRole("button", { name: /Sending/ })).toBeVisible({ timeout: 800 });
@@ -40,7 +42,7 @@ test.describe("buttons show they are working right after the click (desktop)", (
     await context.addCookies(await cookiesFor("custodian", baseURL!));
     const page = await context.newPage();
     await page.route("**/vouchers/new**", async (route) => {
-      if (route.request().method() === "POST") await new Promise((resolve) => setTimeout(resolve, 3000));
+      if (route.request().postData()?.includes("E2E Feedback Payee")) await new Promise((resolve) => setTimeout(resolve, 3000));
       await route.continue();
     });
     await page.goto("/vouchers/new");
@@ -83,7 +85,7 @@ test.describe("buttons show they are working right after the click (desktop)", (
     await context.addCookies(await cookiesFor("admin", baseURL!));
     const page = await context.newPage();
     await page.route(`**/requests/${request.data}`, async (route) => {
-      if (route.request().method() === "POST") await new Promise((resolve) => setTimeout(resolve, 3000));
+      if (route.request().postData()?.includes(request.data!)) await new Promise((resolve) => setTimeout(resolve, 3000));
       await route.continue();
     });
     await page.goto(`/requests/${request.data}`);

@@ -42,23 +42,19 @@ test.describe("menu indicators", () => {
 
     const page = await pageAs(browser, "admin", baseURL!);
     await page.goto("/dashboard");
-    const liquidations = page.getByRole("link", { name: /^Liquidations/ });
-    await expect(liquidations.getByLabel("1 new to see")).toBeVisible({ timeout: 15000 });
-    await expect(page.getByRole("link", { name: /^Vouchers/ }).getByLabel(/new to see/)).toHaveCount(0);
-    const requests = page.getByRole("link", { name: /^Budget requests/ });
-    await expect(requests.getByLabel(/waiting for you/)).toBeVisible();
+    const advances = page.getByRole("link", { name: /^Cash advances/ });
+    await expect(advances.getByLabel(/waiting for you/)).toBeVisible({ timeout: 15000 });
+    await expect(advances.getByLabel("1 new to see")).toBeVisible();
 
-    // opening the page clears the news; the request still waits
-    await liquidations.click();
-    await page.waitForURL(/\/liquidations/);
-    await expect(liquidations.getByLabel(/new to see/)).toHaveCount(0, { timeout: 15000 });
+    // opening the list clears the news about every paper of an advance; the request still waits
+    await advances.click();
+    await page.waitForURL(/\/advances/);
+    await expect(advances.getByLabel(/new to see/)).toHaveCount(0, { timeout: 15000 });
     await expect.poll(async () => {
       const { data } = await db.from("notifications").select("read_at").eq("user_id", adminId).eq("event", "e2e.info").single();
       return data?.read_at ? "read" : "unread";
     }).toBe("read");
-    await requests.click();
-    await page.waitForURL(/\/requests/);
-    await expect(requests.getByLabel(/waiting for you/)).toBeVisible();
+    await expect(advances.getByLabel(/waiting for you/)).toBeVisible();
     // the action notification was not touched
     const { data: action } = await db.from("notifications").select("read_at").eq("user_id", adminId).eq("event", "e2e.action").single();
     expect(action?.read_at).toBeNull();

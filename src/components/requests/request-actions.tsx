@@ -11,18 +11,19 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { ActionBar } from "@/components/shared/action-bar";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { OptionSelect } from "@/components/shared/option-select";
 import { ReasonDialog } from "@/components/shared/reason-dialog";
 import { ResponsiveDialog } from "@/components/shared/responsive-dialog";
 import { formatPHP } from "@/lib/money";
+import { mainButton, onHero, onHeroQuiet, sideButton } from "@/components/shared/glance";
 import { useMessages } from "@/i18n/client";
+import { cn } from "@/lib/utils";
 
 type Fund = { id: string; name: string; perTxnLimit: number };
 type Dialog = "release" | "approve" | "reject" | "cancel" | "edit" | null;
 
-export function RequestActions({ id, request, funds = [], canReview, canApproverReview = false, canCancel, canRelease, canPrepareByHand = false }: {
+export function RequestActions({ id, request, funds = [], canReview, canApproverReview = false, canCancel, canRelease, canPrepareByHand = false, solid = false }: {
   id: string;
   request: { amount: number; purpose: string; fund_id: string };
   // the funds the request can be moved to, with the most each can release without the approver
@@ -36,6 +37,8 @@ export function RequestActions({ id, request, funds = [], canReview, canApprover
   canRelease: boolean;
   // the old way, for an advance that needs more than one line: prepare the voucher form first
   canPrepareByHand?: boolean;
+  /** they sit on the solid card */
+  solid?: boolean;
 }) {
   const m = useMessages().requests.actions;
   const router = useRouter();
@@ -72,17 +75,19 @@ export function RequestActions({ id, request, funds = [], canReview, canApprover
 
   const releaseLabel = canRelease ? m.releaseCash : aboveLimit ? m.approveSend : m.approveRelease;
   const anyButton = canReview || canRelease || canApproverReview || canCancel || canPrepareByHand;
+  const main = cn(mainButton, solid && onHero);
+  const quiet = cn(sideButton, solid && onHeroQuiet);
   return (
     <>
     {anyButton ? (
-    <ActionBar className="flex flex-wrap gap-2">
-      {canReview || canRelease ? <Button className="h-11" onClick={() => setDialog("release")}>{releaseLabel}</Button> : null}
-      {canReview ? <Button className="h-11" variant="outline" onClick={() => setDialog("edit")}>{m.edit}</Button> : null}
-      {canApproverReview ? <Button className="h-11" onClick={() => setDialog("approve")}>{m.approve}</Button> : null}
-      {canReview || canApproverReview ? <Button className="h-11" variant="outline" onClick={() => setDialog("reject")}>{m.reject}</Button> : null}
-      {canCancel ? <Button className="h-11" variant="outline" onClick={() => setDialog("cancel")}>{m.cancel}</Button> : null}
-      {canPrepareByHand ? <Button className="h-11" variant="ghost" nativeButton={false} render={<Link href={`/vouchers/new?request=${id}`} />}>{m.prepareByHand}</Button> : null}
-    </ActionBar>
+    <div className="flex flex-wrap gap-2 print:hidden">
+      {canReview || canRelease ? <Button className={main} onClick={() => setDialog("release")}>{releaseLabel}</Button> : null}
+      {canReview ? <Button className={quiet} variant="outline" onClick={() => setDialog("edit")}>{m.edit}</Button> : null}
+      {canApproverReview ? <Button className={main} onClick={() => setDialog("approve")}>{m.approve}</Button> : null}
+      {canReview || canApproverReview ? <Button className={quiet} variant="outline" onClick={() => setDialog("reject")}>{m.reject}</Button> : null}
+      {canCancel ? <Button className={quiet} variant="outline" onClick={() => setDialog("cancel")}>{m.cancel}</Button> : null}
+      {canPrepareByHand ? <Button className={quiet} variant="ghost" nativeButton={false} render={<Link href={`/vouchers/new?request=${id}`} />}>{m.prepareByHand}</Button> : null}
+    </div>
     ) : null}
 
       <ConfirmDialog
@@ -154,7 +159,7 @@ function EditRequestDialog({ request, funds, pending, onClose, onSave }: {
         <div className="space-y-2">
           <Label htmlFor={ids.amount}>{m.amount}</Label>
           <Input id={ids.amount} inputMode="decimal" value={amount} disabled={pending} onChange={event => setAmount(event.target.value)} />
-          {above ? <p className="text-xs text-amber-700 dark:text-amber-400">{m.aboveLimit(formatPHP(limit ?? 0))}</p> : null}
+          {above ? <p className="text-xs text-amber-700 dark:text-wait">{m.aboveLimit(formatPHP(limit ?? 0))}</p> : null}
         </div>
         <div className="space-y-2">
           <Label htmlFor={ids.purpose}>{m.purpose}</Label>

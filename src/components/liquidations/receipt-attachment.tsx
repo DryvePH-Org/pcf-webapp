@@ -29,9 +29,9 @@ export function ReceiptAttachment({
   // One state at a glance: failed (red), uploading (blue), attached (green), none (grey).
   const state = failed ? "failed" : uploading ? "uploading" : attached ? "attached" : "none";
   const tone = {
-    failed: "border-red-400 bg-red-50 dark:border-red-800 dark:bg-red-950/40",
+    failed: "border-red-400 bg-red-50 dark:border-late/35 dark:bg-late-soft",
     uploading: "border-sky-400 bg-sky-50 dark:border-sky-800 dark:bg-sky-950/40",
-    attached: "border-emerald-500 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/40",
+    attached: "border-emerald-500 bg-emerald-50 dark:border-good/35 dark:bg-good-soft",
     none: "border-dashed bg-muted/30",
   }[state];
   return (
@@ -43,8 +43,8 @@ export function ReceiptAttachment({
           className={cn(
             "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold",
             state === "failed" && "bg-red-600 text-white",
-            state === "uploading" && "bg-sky-600 text-white",
-            state === "attached" && "bg-emerald-600 text-white",
+            state === "uploading" && "bg-sky-700 text-white",
+            state === "attached" && "bg-emerald-700 text-white",
             state === "none" && "bg-muted text-muted-foreground",
           )}
         >
@@ -108,7 +108,7 @@ export function ReceiptAttachment({
       <p
         className={cn(
           "text-xs",
-          failed ? "font-medium text-red-700 dark:text-red-300" : "text-muted-foreground",
+          failed ? "font-medium text-red-700 dark:text-late" : "text-muted-foreground",
         )}
         aria-live="polite"
       >

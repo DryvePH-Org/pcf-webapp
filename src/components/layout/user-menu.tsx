@@ -11,6 +11,7 @@ import { saveMyLanguage } from "@/actions/language";
 import { switchWorkingRole } from "@/actions/working-role";
 import { ChangePasswordDialog } from "@/components/account/change-password-dialog";
 import { usePet } from "@/components/chewy/pet-context";
+import { ThemeMenuGroup } from "@/components/layout/theme-switch";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -89,7 +90,7 @@ export function UserMenu({
         </span>
         <ChevronDown className="ml-auto size-3.5 text-muted-foreground" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
+      <DropdownMenuContent align="end" className="w-64">
         <DropdownMenuGroup>
           <DropdownMenuLabel>
             <span className="block truncate text-sm text-foreground">
@@ -143,6 +144,8 @@ export function UserMenu({
           <KeyRound />
           {m.changePassword}
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <ThemeMenuGroup />
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
           <DropdownMenuLabel className="flex items-center gap-2 text-xs font-normal text-muted-foreground">

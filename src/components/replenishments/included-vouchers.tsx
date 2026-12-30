@@ -2,13 +2,17 @@ import Link from "next/link";
 
 import { MoneyText } from "@/components/shared/money-text";
 import type { ReplenishmentVoucherRow } from "@/components/replenishments/types";
+import { en } from "@/i18n/en";
+import type { Messages } from "@/i18n";
 import { formatDate } from "@/lib/dates";
 import { purposeToShow, sumMoney } from "@/lib/replenishment-lines";
 import { cn } from "@/lib/utils";
 
 // Every voucher with what it paid for. The layout follows the width of the card, not of the screen: a table where the
 // columns fit, a stacked list where they do not. Nothing scrolls sideways and no text is cut.
-export function IncludedVouchers({ vouchers, total }: { vouchers: ReplenishmentVoucherRow[]; total: string }) {
+type Words = Messages["replenishments"]["table"];
+
+export function IncludedVouchers({ vouchers, total, w = en.replenishments.table }: { vouchers: ReplenishmentVoucherRow[]; total: string; w?: Words }) {
   const advances = sumMoney(vouchers.map((voucher) => voucher.advance_amount));
   return (
     <div className="@container">
@@ -23,12 +27,12 @@ export function IncludedVouchers({ vouchers, total }: { vouchers: ReplenishmentV
         </colgroup>
         <thead>
           <tr className="border-b text-left [&>th]:px-2 [&>th]:pb-2 [&>th]:font-medium">
-            <th scope="col">Voucher</th>
-            <th scope="col">Payee</th>
-            <th scope="col">Particulars</th>
-            <th scope="col">Category</th>
-            <th scope="col" className="text-right">Advance</th>
-            <th scope="col" className="text-right">Actual expense</th>
+            <th scope="col">{w.voucher}</th>
+            <th scope="col">{w.payee}</th>
+            <th scope="col">{w.particulars}</th>
+            <th scope="col">{w.category}</th>
+            <th scope="col" className="text-right">{w.advance}</th>
+            <th scope="col" className="text-right">{w.actual}</th>
           </tr>
         </thead>
         {vouchers.map((voucher) => {
@@ -44,11 +48,11 @@ export function IncludedVouchers({ vouchers, total }: { vouchers: ReplenishmentV
                       <td rowSpan={span} className="pb-3!">
                         <Link href={`/vouchers/${voucher.id}`} className="font-medium whitespace-nowrap hover:underline">{voucher.pcv_number}</Link>
                         <p className="text-xs whitespace-nowrap text-muted-foreground">{formatDate(voucher.voucher_date)}</p>
-                        <Receipt voucher={voucher} />
+                        <Receipt voucher={voucher} w={w} />
                       </td>
                       <td rowSpan={span} className="pb-3! [overflow-wrap:anywhere]">
                         <p>{voucher.payee}</p>
-                        {purpose ? <p className="mt-0.5 text-xs text-muted-foreground">For: {purpose}</p> : null}
+                        {purpose ? <p className="mt-0.5 text-xs text-muted-foreground">{w.for} {purpose}</p> : null}
                       </td>
                     </>
                   ) : null}
@@ -69,7 +73,7 @@ export function IncludedVouchers({ vouchers, total }: { vouchers: ReplenishmentV
         })}
         <tfoot>
           <tr className="font-semibold [&>*]:px-2 [&>*]:pt-3">
-            <th scope="row" colSpan={4} className="text-left font-semibold">Total</th>
+            <th scope="row" colSpan={4} className="text-left font-semibold">{w.total}</th>
             <td className="text-right text-muted-foreground"><MoneyText value={advances} /></td>
             <td className="text-right"><MoneyText value={total} /></td>
           </tr>
@@ -91,7 +95,7 @@ export function IncludedVouchers({ vouchers, total }: { vouchers: ReplenishmentV
                   <div className="shrink-0 text-right">
                     <MoneyText value={voucher.amount} className="font-semibold" />
                     {Number(voucher.advance_amount) !== Number(voucher.amount) ? (
-                      <p className="text-xs text-muted-foreground">Advance <MoneyText value={voucher.advance_amount} /></p>
+                      <p className="text-xs text-muted-foreground">{w.advance} <MoneyText value={voucher.advance_amount} /></p>
                     ) : null}
                   </div>
                 </div>
@@ -103,14 +107,14 @@ export function IncludedVouchers({ vouchers, total }: { vouchers: ReplenishmentV
                     </li>
                   ))}
                 </ul>
-                {purpose ? <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">For: {purpose}</p> : null}
-                <Receipt voucher={voucher} />
+                {purpose ? <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{w.for} {purpose}</p> : null}
+                <Receipt voucher={voucher} w={w} />
               </li>
             );
           })}
         </ul>
         <p className="flex justify-between gap-3 pt-3 text-sm font-semibold">
-          <span>Total</span>
+          <span>{w.total}</span>
           <MoneyText value={total} />
         </p>
       </div>
@@ -131,17 +135,17 @@ function LineText({ line, amount }: { line: ReplenishmentVoucherRow["lines"][num
   );
 }
 
-function Receipt({ voucher }: { voucher: ReplenishmentVoucherRow }) {
+function Receipt({ voucher, w }: { voucher: ReplenishmentVoucherRow; w: Words }) {
   if (voucher.liquidation_id)
     return (
-      <Link className="tap-link text-xs underline" href={`/liquidations/${voucher.liquidation_id}`} aria-label={`Liquidation and receipts of ${voucher.pcv_number}`}>
-        Receipts
+      <Link className="tap-link text-xs underline" href={`/liquidations/${voucher.liquidation_id}`} aria-label={w.receiptsOf(voucher.pcv_number)}>
+        {w.receipts}
       </Link>
     );
   if (!voucher.receipt_url)
-    return <p className="text-xs text-muted-foreground" title={voucher.no_receipt_reason ?? undefined}>No receipt</p>;
+    return <p className="text-xs text-muted-foreground" title={voucher.no_receipt_reason ?? undefined}>{w.noReceipt}</p>;
   return (
-    <Link href={`/vouchers/${voucher.id}`} className="mt-1 inline-block" aria-label={`View receipt for ${voucher.pcv_number}`}>
+    <Link href={`/vouchers/${voucher.id}`} className="mt-1 inline-block" aria-label={w.receiptOf(voucher.pcv_number)}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={voucher.receipt_url} alt={`Receipt for ${voucher.pcv_number}`} className="h-10 w-10 rounded border object-cover" loading="lazy" />
     </Link>

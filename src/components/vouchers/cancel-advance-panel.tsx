@@ -97,10 +97,10 @@ export function CancelAdvancePanel({
     const settled = state.returned;
     return (
       <>
-        <Card className={settled ? "border-emerald-300 dark:border-emerald-800" : "border-amber-300 dark:border-amber-800"}>
+        <Card className={settled ? "border-emerald-300 dark:border-good/35" : "border-amber-300 dark:border-wait/35"}>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              {settled ? <CircleCheck className="size-4 text-emerald-600" aria-hidden /> : <Clock className="size-4 text-amber-600" aria-hidden />}
+              {settled ? <CircleCheck className="size-4 text-emerald-600 dark:text-good" aria-hidden /> : <Clock className="size-4 text-amber-600 dark:text-wait" aria-hidden />}
               {settled ? "Advance not used. Cash returned." : "Advance cancelled. Cash return pending."}
             </CardTitle>
             <CardDescription>
@@ -213,7 +213,7 @@ export function CancelAdvancePanel({
             </label>
             {cashBack === "yes" ? <DateField value={returnedOn} onChange={setReturnedOn} min={releasedOn} max={today} disabled={pending} /> : null}
             {cashBack === "no" ? (
-              <p className="rounded-md bg-amber-50 p-2 text-xs text-amber-950 dark:bg-amber-950 dark:text-amber-100">
+              <p className="rounded-md bg-amber-50 p-2 text-xs text-amber-950 dark:bg-wait-soft dark:text-wait">
                 The advance is cancelled but the return stays <strong>pending</strong>. The dashboard keeps counting <MoneyText value={amount} /> as cash to come back until you record it here.
               </p>
             ) : null}

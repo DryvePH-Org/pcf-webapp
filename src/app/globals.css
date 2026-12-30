@@ -2,7 +2,20 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.dark *));
+/* Dark is chosen by each person (src/lib/look.ts): "dark", or "auto" when the device itself is dark. It is for the screen
+   only: a form printed from the dark app is the same paper as before. */
+@custom-variant dark {
+  @media screen {
+    &:is([data-theme="dark"], [data-theme="dark"] *) {
+      @slot;
+    }
+    @media (prefers-color-scheme: dark) {
+      &:is([data-theme="auto"], [data-theme="auto"] *) {
+        @slot;
+      }
+    }
+  }
+}
 
 /* A bare text link is easy to miss with a thumb. On touch screens its tap area grows to about 44px; the extra
    padding is cancelled by the negative margin, so nothing on the page moves. */
@@ -19,7 +32,7 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--app-font);
   --font-mono: var(--font-geist-mono);
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -51,6 +64,16 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-text: var(--brand-text);
+  --color-wait: var(--wait);
+  --color-wait-soft: var(--wait-soft);
+  --color-late: var(--late);
+  --color-late-soft: var(--late-soft);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -60,73 +83,101 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/*
+ * The look: an off-white page, white cards with round corners and almost no border, a black pill for the page you are
+ * on, and one accent color that each person picks (src/lib/look.ts). The accent is four values. brand: bars and dots.
+ * brand-strong: fills that carry white text. brand-soft: tints. brand-text: accent-colored text.
+ * wait (amber) and late (red) never change with the accent.
+ */
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.49 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --app-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --brand: #6b716d;
+  --brand-strong: #121614;
+  --brand-soft: #ecebe6;
+  --brand-text: var(--brand-strong);
+  --wait: #7a4a00;
+  --wait-soft: #fdf1dc;
+  --late: #8f241d;
+  --late-soft: #fbe9e7;
+  --good: #155e3b;
+  --good-soft: #e2f4ea;
+  --background: #f4f4f1;
+  --foreground: #121614;
+  --card: #ffffff;
+  --card-foreground: #121614;
+  --popover: #ffffff;
+  --popover-foreground: #121614;
+  --primary: var(--brand-strong);
+  --primary-foreground: #ffffff;
+  --secondary: #ecece7;
+  --secondary-foreground: #121614;
+  --muted: #eeeee9;
+  --muted-foreground: #5f6561;
+  --accent: #eaeae5;
+  --accent-foreground: #121614;
+  --destructive: oklch(0.505 0.213 27.518);
+  --border: #e6e6e0;
+  --input: #d9d9d2;
+  --ring: var(--brand);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --radius: 0.75rem;
+  --sidebar: var(--background);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--foreground);
+  --sidebar-primary-foreground: var(--background);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
 }
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+[data-accent="blue"] { --brand: #2f7de1; --brand-strong: #1d5fb8; --brand-soft: #e5effc; }
+[data-accent="green"] { --brand: #34a853; --brand-strong: #1f7a3a; --brand-soft: #e6f5ea; }
+[data-accent="teal"] { --brand: #14a098; --brand-strong: #0f736d; --brand-soft: #e0f4f2; }
+[data-accent="purple"] { --brand: #8b5cf6; --brand-strong: #6d3fd1; --brand-soft: #efe9fd; }
+[data-accent="orange"] { --brand: #e8862e; --brand-strong: #a3500a; --brand-soft: #fdeedd; }
+
+:root {
+  @variant dark {
+    color-scheme: dark;
+    --brand-text: color-mix(in oklab, var(--brand) 60%, white);
+    --brand-soft: color-mix(in oklab, var(--brand) 24%, var(--card));
+    --wait: #f5c878;
+    --wait-soft: #3d2f14;
+    --late: #f5a9a2;
+    --late-soft: #43211e;
+    --good: #8fdcb0;
+    --good-soft: #17382a;
+    --background: #111312;
+    --foreground: #f2f3f0;
+    --card: #1b1e1c;
+    --card-foreground: #f2f3f0;
+    --popover: #1f2220;
+    --popover-foreground: #f2f3f0;
+    --primary: var(--brand-text);
+    --primary-foreground: #121614;
+    --secondary: #2a2e2b;
+    --secondary-foreground: #f2f3f0;
+    --muted: #272b28;
+    --muted-foreground: #a5aca7;
+    --accent: #2a2e2b;
+    --accent-foreground: #f2f3f0;
+    --destructive: oklch(0.76 0.15 22);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+  }
+}
+/* black and white, turned around: light bars, white buttons, and a grey that still shows on the dark page */
+[data-accent="black"] {
+  @variant dark {
+    --brand: #a9afab;
+    --brand-strong: #3d4440;
+    --brand-text: #f2f3f0;
+  }
 }
 
 @layer base {
@@ -139,12 +190,41 @@
   html {
     @apply font-sans;
   }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
 }
 
 @media print {
   @page {
     size: A4;
     margin: 12mm;
+  }
+
+  /* Paper keeps the letters and the plain black and grey it was laid out with: the screen's look is not for forms. */
+  :root,
+  :root[data-accent] {
+    --app-font: var(--font-geist-sans);
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.145 0 0);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.145 0 0);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.145 0 0);
+    --primary: oklch(0.205 0 0);
+    --primary-foreground: oklch(0.985 0 0);
+    --secondary: oklch(0.97 0 0);
+    --secondary-foreground: oklch(0.205 0 0);
+    --muted: oklch(0.97 0 0);
+    --muted-foreground: oklch(0.49 0 0);
+    --accent: oklch(0.97 0 0);
+    --accent-foreground: oklch(0.205 0 0);
+    --destructive: oklch(0.577 0.245 27.325);
+    --border: oklch(0.922 0 0);
+    --input: oklch(0.922 0 0);
+    --ring: oklch(0.708 0 0);
+    --radius: 0.625rem;
   }
 
   html,

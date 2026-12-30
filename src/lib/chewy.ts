@@ -27,7 +27,7 @@ export function chewySays(state: ChewyState, lang: Lang): { mood: ChewyMood; tex
     return {
       mood: "alert",
       text: en ? "Your cash is out. Send your receipt photos when you can." : "Nasa iyo na ang pera. Ipadala ang litrato ng mga resibo kapag kaya mo na.",
-      link: { href: "/liquidations", label: en ? "Send receipts" : "Ipadala ang resibo" },
+      link: { href: "/advances?stage=out", label: en ? "Send receipts" : "Ipadala ang resibo" },
     };
   }
   if (state.waiting > 0) {
@@ -43,17 +43,17 @@ export function chewySays(state: ChewyState, lang: Lang): { mood: ChewyMood; tex
 // The shortcuts under "How can I help you?": the things this person does most, in their words.
 export function chewyHelps(role: Role, lang: Lang): { href: string; label: string }[] {
   const en = lang === "en";
-  const ask = { href: "/requests/new", label: en ? "Ask for a budget" : "Humingi ng budget" };
-  const liquidate = { href: "/liquidations", label: en ? "Liquidate my cash" : "Mag-liquidate" };
+  const ask = { href: "/requests/new", label: en ? "Request cash" : "Mag-request ng cash" };
+  const liquidate = { href: "/advances?stage=out", label: en ? "Liquidate my cash" : "Mag-liquidate" };
   switch (role) {
     case "custodian":
-      return [{ href: "/requests", label: en ? "Requests to release" : "Mga request na ibibigay" }, { href: "/liquidations", label: en ? "Receipts to check" : "Mga resibong susuriin" }, { href: "/replenishments", label: en ? "Replenish my fund" : "I-replenish ang fund" }];
+      return [{ href: "/advances?stage=asked", label: en ? "Requests to release" : "Mga request na ibibigay" }, { href: "/advances?stage=check", label: en ? "Liquidations to review" : "Mga liquidation na ire-review" }, { href: "/replenishments", label: en ? "Replenish my fund" : "I-replenish ang fund" }];
     case "approver":
-      return [{ href: "/monitor", label: en ? "Watch all funds" : "Bantayan ang mga fund" }, { href: "/approvals", label: en ? "Things to review" : "Mga susuriin" }];
+      return [{ href: "/advances", label: en ? "Watch all funds" : "Bantayan ang mga fund" }, { href: "/approvals", label: en ? "Things to review" : "Mga susuriin" }];
     case "accounting":
       return [{ href: "/replenishments", label: en ? "Replenishments" : "Mga replenishment" }, { href: "/accounting", label: en ? "Check the sheets" : "Tingnan ang sheets" }];
     case "admin":
-      return [{ href: "/monitor", label: en ? "Watch all funds" : "Bantayan ang mga fund" }, { href: "/requests", label: en ? "All requests" : "Lahat ng request" }];
+      return [{ href: "/advances", label: en ? "Watch all funds" : "Bantayan ang mga fund" }, { href: "/advances?stage=asked", label: en ? "All requests" : "Lahat ng request" }];
     default:
       return [ask, liquidate];
   }

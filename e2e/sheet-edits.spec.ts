@@ -33,20 +33,22 @@ test("accounting sees what the app followed and what it could not (desktop)", as
   const page = await context.newPage();
   await page.goto("/accounting", { waitUntil: "networkidle" });
   await expect(page.getByText("Changes from the Google Sheet", { exact: true }).filter({ visible: true })).toBeVisible();
-  await expect(page.getByText(APPLIED)).toBeVisible();
   await expect(page.getByText(OPEN)).toBeVisible();
-  await expect(page.getByRole("heading", { name: "To check" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "The app now matches the sheet" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "To check", exact: true })).toBeVisible();
+  await expect(page.getByText(APPLIED)).toBeHidden();
+  await page.getByText("The app now matches the sheet (1)").click();
+  await expect(page.getByText(APPLIED)).toBeVisible();
   await context.close();
 });
 
-test("on a phone it is closed until opened, and nobody else can read the log", async ({ browser, baseURL }) => {
+test("on a phone what to check is in view, the rest opens, and nobody else can read the log", async ({ browser, baseURL }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   await context.addCookies(await cookiesFor("accounting", baseURL!));
   const page = await context.newPage();
   await page.goto("/accounting", { waitUntil: "networkidle" });
   await expect(page.getByText(APPLIED)).toBeHidden();
-  await page.getByRole("button", { name: /^Changes from the Google Sheet \(2\)/ }).click();
+  await expect(page.getByText(OPEN)).toBeVisible();
+  await page.getByText("The app now matches the sheet (1)").click();
   await expect(page.getByText(APPLIED)).toBeVisible();
   await context.close();
 

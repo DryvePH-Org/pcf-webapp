@@ -55,7 +55,8 @@ export function LiquidationForm({
   departments?: string[];
 }) {
   const router = useRouter();
-  const m = useMessages().liquidation.form;
+  const { quick, liquidation } = useMessages();
+  const m = liquidation.form;
   const [form, setForm] = useState(initial);
   const [pending, setPending, isBusy] = usePending();
   const [uploading, setUploading] = useState<string | null>(null);
@@ -401,7 +402,7 @@ export function LiquidationForm({
                     if (!found) return null;
                     const current = (item.sheet_details?.plate ?? "").trim();
                     return (
-                      <div id={`particulars-plate-${item.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-amber-100 px-3 py-2 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100" role="status">
+                      <div id={`particulars-plate-${item.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-amber-100 px-3 py-2 text-sm text-amber-950 dark:bg-wait-soft dark:text-wait" role="status">
                         <span>
                           {m.plateLooks} <b>{found}</b>. {m.plateGoes}
                         </span>
@@ -615,8 +616,13 @@ export function LiquidationForm({
               </div>
             ) : null}
           </fieldset>
-          <ActionBar className="space-y-3 sm:space-y-4">
-            <dl className="grid grid-cols-3 gap-2 sm:gap-3">
+          <ActionBar className="space-y-2 sm:space-y-4">
+            {/* on a phone only the two amounts that change, in one line */}
+            <p className="flex flex-wrap justify-between gap-x-3 text-[13px] text-muted-foreground sm:hidden">
+              <span>{quick.spent} <b className="text-foreground tabular-nums"><MoneyText value={spent / 100} /></b></span>
+              <span>{difference > 0 ? quick.toReturn : difference < 0 ? quick.toYou : quick.balanced} <b className="text-foreground tabular-nums"><MoneyText value={Math.abs(difference) / 100} /></b></span>
+            </p>
+            <dl className="hidden grid-cols-3 gap-3 sm:grid">
               {[
                 [m.amountReceived, received],
                 [m.amountSpentTotal, spent / 100],
@@ -634,7 +640,7 @@ export function LiquidationForm({
               ))}
             </dl>
             {auto === "kept" ? (
-              <p role="status" aria-live="polite" className="text-xs text-amber-700 dark:text-amber-400">
+              <p role="status" aria-live="polite" className="text-xs text-amber-700 dark:text-wait">
                 {m.keptBefore(keptReason || m.lineIncomplete)}{" "}
                 <MoneyText value={savedSpent / 100} /> {m.keptAfter}
               </p>
@@ -647,12 +653,13 @@ export function LiquidationForm({
                     : m.autosaves}
               </p>
             )}
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button type="submit" variant="outline" disabled={disabled}>
+            <div className="flex justify-end gap-2">
+              <Button type="submit" variant="outline" className="h-12 max-sm:max-w-[38%] max-[359px]:max-w-[46%] max-sm:min-w-0 max-sm:shrink-0 max-sm:px-3 max-sm:text-[14px] max-sm:leading-tight max-sm:whitespace-normal max-[359px]:px-2 max-[359px]:text-[13px] sm:h-10" disabled={disabled}>
                 {pending ? m.saving : m.saveDraft}
               </Button>
               <Button
                 type="button"
+                className="h-auto min-h-12 px-4 py-1.5 leading-tight whitespace-normal max-sm:min-w-0 max-sm:flex-1 max-sm:text-[15px] max-sm:font-bold max-[359px]:px-2 max-[359px]:text-[14px] sm:min-h-10"
                 disabled={disabled}
                 onClick={reviewSubmission}
               >

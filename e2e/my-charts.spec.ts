@@ -21,6 +21,7 @@ test.describe("dashboard charts", () => {
   for (const [role, tile] of [["custodian", "Cash released this month"], ["approver", "Vouchers you approved"]] as const) {
     test(`${role}: sees their own activity charts and the page still fits the screen`, async ({ browser, baseURL, viewport }) => {
       const page = await dashboardAs(browser, role, baseURL!, viewport?.width ?? 1280);
+      await page.getByText("Your activity", { exact: true }).click({ timeout: 20000 });
       const section = page.getByRole("region", { name: "Your activity" });
       await expect(section).toBeVisible({ timeout: 20000 });
       await expect(section.getByText(tile).first()).toBeVisible();
@@ -33,7 +34,7 @@ test.describe("dashboard charts", () => {
 
   test("an administrator does not get the personal charts", async ({ browser, baseURL }) => {
     const page = await dashboardAs(browser, "admin", baseURL!, 1280);
-    await expect(page.getByRole("heading", { name: /^Welcome/ })).toBeVisible({ timeout: 20000 });
-    await expect(page.getByRole("region", { name: "Your activity" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: /^Hello/ })).toBeVisible({ timeout: 20000 });
+    await expect(page.getByText("Your activity", { exact: true })).toHaveCount(0);
   });
 });

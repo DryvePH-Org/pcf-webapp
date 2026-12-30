@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 
 import { ResponsiveDialog } from "@/components/shared/responsive-dialog";
 import { Button } from "@/components/ui/button";
+import { useMessages } from "@/i18n/client";
 import { useClickLatch } from "@/lib/use-single-flight";
 
 export function ConfirmDialog({
@@ -11,7 +12,7 @@ export function ConfirmDialog({
   onOpenChange,
   title,
   description,
-  confirmLabel = "Confirm",
+  confirmLabel,
   pending = false,
   destructive = false,
   onConfirm,
@@ -27,6 +28,7 @@ export function ConfirmDialog({
   onConfirm: () => void;
   children?: ReactNode;
 }) {
+  const { dialog: m } = useMessages().common;
   // A second click (or tap) while the first is still being handled is ignored,
   // even before `pending` has had time to turn the button off.
   const { once, release } = useClickLatch();
@@ -50,7 +52,7 @@ export function ConfirmDialog({
           onClick={() => onOpenChange(false)}
           disabled={pending}
         >
-          Cancel
+          {m.cancel}
         </Button>
         <Button
           type="button"
@@ -58,7 +60,7 @@ export function ConfirmDialog({
           onClick={() => once(onConfirm)}
           disabled={pending}
         >
-          {pending ? "Working..." : confirmLabel}
+          {pending ? m.working : (confirmLabel ?? m.confirm)}
         </Button>
       </div>
     </ResponsiveDialog>

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { adminClient, assertSafeTarget, clientFor, cookiesFor } from "./helpers";
+import { adminClient, assertSafeTarget, clientFor, cookiesFor, openPerson } from "./helpers";
 
 test.skip(
   process.env.E2E_AUTHENTICATED !== "true",
@@ -16,7 +16,7 @@ let custodianId: string;
 test.describe("admin assigns funds to a custodian (desktop)", () => {
   test.skip(
     ({ viewport }) => (viewport?.width ?? 0) < 1024,
-    "Uses the desktop table layout.",
+    "Uses the desktop layout.",
   );
 
   test.beforeAll(async () => {
@@ -61,8 +61,8 @@ test.describe("admin assigns funds to a custodian (desktop)", () => {
     const page = await context.newPage();
 
     await page.goto("/admin/users");
-    const row = page.getByRole("row", { name: /PCF Custodian/ });
-    await expect(row.getByText("Main Petty Cash")).toBeVisible();
+    const row = await openPerson(page, "PCF Custodian");
+    await expect(row.getByText("Main Petty Cash", { exact: true })).toBeVisible();
     await row.getByRole("button", { name: "Change" }).click();
 
     const dialog = page.getByRole("dialog");
@@ -94,7 +94,7 @@ test.describe("admin assigns funds to a custodian (desktop)", () => {
     const page = await context.newPage();
 
     await page.goto("/admin/users");
-    const row = page.getByRole("row", { name: /PCF Custodian/ });
+    const row = await openPerson(page, "PCF Custodian");
     await row.getByRole("button", { name: "Deactivate" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Deactivate" }).click();
     await expect(page.getByText(/still holds/).first()).toBeVisible();
@@ -107,7 +107,7 @@ test.describe("admin assigns funds to a custodian (desktop)", () => {
     const page = await context.newPage();
 
     await page.goto("/admin/users");
-    const row = page.getByRole("row", { name: /PCF Custodian/ });
+    const row = await openPerson(page, "PCF Custodian");
     await row.getByRole("button", { name: "Change" }).click();
     await page
       .getByRole("dialog")

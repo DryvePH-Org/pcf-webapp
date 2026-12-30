@@ -40,7 +40,7 @@ export function ResponsiveDialog({
         )}
       >
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
+          <DialogTitle className={cn("leading-snug", !mustAnswer && "pr-8")}>{title}</DialogTitle>
           {description ? (
             <DialogDescription>{description}</DialogDescription>
           ) : null}

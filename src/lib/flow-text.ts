@@ -7,7 +7,7 @@ export type Lang = "en" | "tl";
 export type FlowStepText = { en: string; tl: string };
 
 const REQUESTER: FlowStepText[] = [
-  { en: "Ask for a budget (website or a Telegram voice message)", tl: "Humingi ng budget (website o voice message sa Telegram)" },
+  { en: "Request cash (website or a Telegram voice message)", tl: "Mag-request ng cash (website o voice message sa Telegram)" },
   { en: "Get the cash from the custodian", tl: "Kunin ang pera sa custodian" },
   { en: "Send your receipt photos within 48 hours", tl: "Ipadala ang litrato ng mga resibo sa loob ng 48 oras" },
   { en: "Return the change, or get your reimbursement", tl: "Isauli ang sukli, o kunin ang reimbursement mo" },
@@ -25,7 +25,7 @@ const APPROVER: FlowStepText[] = [
   { en: "Large amounts: approve or reject from Telegram", tl: "Malalaking halaga: i-approve o i-reject sa Telegram" },
   { en: "Review each finished advance: Approve or Flag", tl: "Suriin ang bawat tapos na advance: Approve o Flag" },
   { en: "Approve each replenishment within 24 hours", tl: "I-approve ang bawat replenishment sa loob ng 24 oras" },
-  { en: "Watch every fund on the Monitor page", tl: "Bantayan ang lahat ng fund sa Monitor" },
+  { en: "Watch every fund on Cash advances", tl: "Bantayan ang lahat ng fund sa Cash advances" },
 ];
 
 const ACCOUNTING: FlowStepText[] = [
@@ -44,25 +44,27 @@ export const ROLE_FLOW: Record<Role, { title: FlowStepText; steps: FlowStepText[
 };
 
 // The two whole flows, for /flow.
-export const WHOLE_FLOW: { title: FlowStepText; steps: (FlowStepText & { who: FlowStepText })[] }[] = [
+export const WHOLE_FLOW: { key: "advance" | "replenish"; title: FlowStepText; steps: (FlowStepText & { who: FlowStepText; role?: Role })[] }[] = [
   {
+    key: "advance",
     title: { en: "Cash advance", tl: "Cash advance" },
     steps: [
-      { who: { en: "Requester", tl: "Requester" }, en: "Asks for a budget", tl: "Humihingi ng budget" },
-      { who: { en: "Custodian", tl: "Custodian" }, en: "Checks it, approves and releases the cash in one tap", tl: "Sinusuri, ina-approve at ibinibigay ang pera sa isang pindot" },
-      { who: { en: "Requester", tl: "Requester" }, en: "Sends the receipt photos (website or Telegram)", tl: "Ipinapadala ang litrato ng resibo (website o Telegram)" },
-      { who: { en: "Custodian", tl: "Custodian" }, en: "Double-checks the receipts the app read, approves, records any change", tl: "Dina-double check ang nabasang resibo, ina-approve, itinatala ang sukli" },
-      { who: { en: "Approver", tl: "Approver" }, en: "Reviews it at the end, without stopping anyone", tl: "Sinusuri sa dulo, nang walang pinapahinto" },
+      { role: "requester", who: { en: "Requester", tl: "Requester" }, en: "Requests cash", tl: "Nagre-request ng cash" },
+      { role: "custodian", who: { en: "Custodian", tl: "Custodian" }, en: "Checks it, approves and releases the cash in one tap", tl: "Chine-check, ina-approve at nire-release ang cash sa isang pindot" },
+      { role: "requester", who: { en: "Requester", tl: "Requester" }, en: "Sends the receipt photos (website or Telegram)", tl: "Ipinapadala ang litrato ng resibo (website o Telegram)" },
+      { role: "custodian", who: { en: "Custodian", tl: "Custodian" }, en: "Double-checks the receipts the app read, approves, records any change", tl: "Dina-double check ang nabasang resibo, ina-approve, itinatala ang sukli" },
+      { role: "approver", who: { en: "Approver", tl: "Approver" }, en: "Reviews it at the end, without stopping anyone", tl: "Sinusuri sa dulo, nang walang pinapahinto" },
     ],
   },
   {
+    key: "replenish",
     title: { en: "Replenishment", tl: "Replenishment" },
     steps: [
-      { who: { en: "Custodian", tl: "Custodian" }, en: "Bundles the finished vouchers and submits", tl: "Iniipon ang mga tapos na voucher at sinusubmit" },
-      { who: { en: "Accounting", tl: "Accounting" }, en: "Reviews and approves", tl: "Sinusuri at ina-approve" },
-      { who: { en: "Approver", tl: "Approver" }, en: "Approves within 24 hours, from Telegram", tl: "Ina-approve sa loob ng 24 oras, sa Telegram" },
+      { role: "custodian", who: { en: "Custodian", tl: "Custodian" }, en: "Bundles the finished vouchers and submits", tl: "Iniipon ang mga tapos na voucher at sinusubmit" },
+      { role: "accounting", who: { en: "Accounting", tl: "Accounting" }, en: "Reviews and approves", tl: "Sinusuri at ina-approve" },
+      { role: "approver", who: { en: "Approver", tl: "Approver" }, en: "Approves within 24 hours, from Telegram", tl: "Ina-approve sa loob ng 24 oras, sa Telegram" },
       { who: { en: "Grokbot", tl: "Grokbot" }, en: "Adds the replenishment's green marker to the Google Sheet by itself", tl: "Kusang idinadagdag ang berdeng marker ng replenishment sa Google Sheet" },
-      { who: { en: "Accounting", tl: "Accounting" }, en: "Hands over the cash; the fund is full again", tl: "Ibinibigay ang pera; puno ulit ang fund" },
+      { role: "accounting", who: { en: "Accounting", tl: "Accounting" }, en: "Hands over the cash; the fund is full again", tl: "Ibinibigay ang pera; puno ulit ang fund" },
     ],
   },
 ];

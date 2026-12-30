@@ -1,7 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { TelegramManager, type TelegramPerson, type TelegramStatus } from "@/components/admin/telegram-manager";
-import { PageHeader } from "@/components/layout/page-header";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { resolveBotUsername, telegramConfigured, webhookInfo } from "@/lib/telegram/api";
@@ -42,10 +41,5 @@ export default async function AdminTelegramPage() {
     }
   }
 
-  return (
-    <div className="space-y-6">
-      <PageHeader title="Telegram" description="Let requesters ask for a budget by voice message, with a summary to check before it goes in." />
-      <TelegramManager people={people} status={status} />
-    </div>
-  );
+  return <TelegramManager people={people} status={status} />;
 }

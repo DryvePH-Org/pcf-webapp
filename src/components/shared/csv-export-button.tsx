@@ -10,17 +10,20 @@ export function CsvExportButton({
   header,
   rows,
   label = "Export CSV",
+  className,
 }: {
   filename: string;
   header: string[];
   rows: (string | number)[][];
   label?: string;
+  className?: string;
 }) {
   return (
     <Button
       type="button"
       variant="outline"
       size="sm"
+      className={className}
       disabled={rows.length === 0}
       onClick={() => downloadCsv(filename, header, rows)}
     >

@@ -39,28 +39,28 @@ export function NotificationPreferencesForm({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {!emailAvailable ? (
-        <p className="rounded-lg bg-muted/60 p-3 text-sm text-muted-foreground">
+        <p className="rounded-2xl bg-wait-soft p-3.5 text-[13px] leading-snug text-wait">
           {m.emailOff}
         </p>
       ) : null}
-      <label className="flex min-h-11 items-start gap-3">
-        <input type="checkbox" className="mt-1 size-4 shrink-0 accent-primary" checked={emailActions} onChange={(event) => setEmailActions(event.target.checked)} />
+      <label className="flex min-h-13 cursor-pointer items-start gap-3 rounded-2xl bg-background p-3.5 hover:bg-accent">
+        <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-primary" checked={emailActions} onChange={(event) => setEmailActions(event.target.checked)} />
         <span>
-          <span className="block text-sm font-medium">{m.emailActions}</span>
-          <span className="block text-sm text-muted-foreground">{m.emailActionsHint}</span>
+          <span className="block text-[15px] leading-snug font-semibold">{m.emailActions}</span>
+          <span className="block text-[13px] leading-snug text-muted-foreground">{m.emailActionsHint}</span>
         </span>
       </label>
-      <label className="flex min-h-11 items-start gap-3">
-        <input type="checkbox" className="mt-1 size-4 shrink-0 accent-primary" checked={emailDigest} onChange={(event) => setEmailDigest(event.target.checked)} />
+      <label className="flex min-h-13 cursor-pointer items-start gap-3 rounded-2xl bg-background p-3.5 hover:bg-accent">
+        <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-primary" checked={emailDigest} onChange={(event) => setEmailDigest(event.target.checked)} />
         <span>
-          <span className="block text-sm font-medium">{m.emailDigest}</span>
-          <span className="block text-sm text-muted-foreground">{m.emailDigestHint}</span>
+          <span className="block text-[15px] leading-snug font-semibold">{m.emailDigest}</span>
+          <span className="block text-[13px] leading-snug text-muted-foreground">{m.emailDigestHint}</span>
         </span>
       </label>
-      <p className="text-sm text-muted-foreground">{m.bellAlways}</p>
-      <Button onClick={() => void save()} disabled={pending || !changed}>
+      <p className="text-[13px] text-muted-foreground">{m.bellAlways}</p>
+      <Button className="h-12 px-6 text-[15px] max-sm:w-full" onClick={() => void save()} disabled={pending || !changed}>
         {pending ? m.saving : m.saveEmail}
       </Button>
     </div>

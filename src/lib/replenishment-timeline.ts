@@ -1,3 +1,5 @@
+import { replenishments } from "@/i18n/en/replenishments";
+import type { Messages } from "@/i18n";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { formatPHP } from "@/lib/money";
 
@@ -21,68 +23,51 @@ export type TimelineInput = {
   recordedAt: string | null;
 };
 export type TimelineState = "done" | "waiting" | "stopped" | "todo";
-export type TimelineStep = { key: string; label: string; state: TimelineState; detail: string };
+// `at` is when a finished step was done
+export type TimelineStep = { key: string; label: string; state: TimelineState; detail: string; at: string | null };
 
-export function buildReplenishmentTimeline(input: TimelineInput): TimelineStep[] {
+const joined = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · ");
+
+export function buildReplenishmentTimeline(input: TimelineInput, w: Messages["replenishments"]["timeline"] = replenishments.timeline): TimelineStep[] {
   const rejected = input.status === "rejected";
   const closed = input.status === "closed";
   const approved = input.status === "approved" || closed;
   const steps: TimelineStep[] = [];
+  const add = (key: string, label: string, state: TimelineState, detail: string, at: string | null = null) => steps.push({ key, label, state, detail, at });
 
-  steps.push({ key: "prepared", label: "Prepared", state: "done", detail: `${input.preparedBy} · ${formatDateTime(input.preparedAt)}` });
+  add("prepared", w.prepared, "done", joined(input.preparedBy, formatDateTime(input.preparedAt)), input.preparedAt);
 
-  if (input.reviewedAt && input.reviewedBy && !rejected) {
-    steps.push({ key: "accounting", label: "Accounting approved", state: "done", detail: `${input.reviewedBy} · ${formatDateTime(input.reviewedAt)}` });
-  } else if (rejected) {
-    steps.push({ key: "accounting", label: "Rejected", state: "stopped", detail: `${input.reviewedBy ? `${input.reviewedBy}${input.reviewedAt ? ` · ${formatDateTime(input.reviewedAt)}` : ""}` : "Not approved"}${input.reviewNote ? `. ${input.reviewNote}` : ""}` });
+  if (rejected) {
+    const who = input.reviewedBy ? joined(input.reviewedBy, input.reviewedAt && formatDateTime(input.reviewedAt)) : w.notApproved;
+    add("accounting", w.rejected, "stopped", `${who}${input.reviewNote ? `. ${input.reviewNote}` : ""}`, input.reviewedAt);
     return steps;
-  } else {
-    steps.push({ key: "accounting", label: "Accounting review", state: input.status === "submitted" ? "waiting" : "todo", detail: input.status === "submitted" ? "Waiting for Accounting" : "After it is submitted" });
   }
+  if (input.reviewedAt && input.reviewedBy) add("accounting", w.accountingDone, "done", joined(input.reviewedBy, formatDateTime(input.reviewedAt)), input.reviewedAt);
+  else if (input.status === "submitted") add("accounting", w.accounting, "waiting", w.accountingWait);
+  else add("accounting", w.accounting, "todo", w.accountingLater);
 
-  if (input.approvedAt && input.approvedBy) {
-    steps.push({ key: "approver", label: "Approver approved", state: "done", detail: `${input.approvedBy} · ${formatDateTime(input.approvedAt)}` });
-  } else {
-    steps.push({ key: "approver", label: "Approver approval", state: input.status === "accounting_approved" ? "waiting" : "todo", detail: input.status === "accounting_approved" ? "Waiting for the approver" : "After Accounting" });
-  }
+  if (input.approvedAt && input.approvedBy) add("approver", w.approverDone, "done", joined(input.approvedBy, formatDateTime(input.approvedAt)), input.approvedAt);
+  else if (input.status === "accounting_approved") add("approver", w.approver, "waiting", w.approverWait);
+  else add("approver", w.approver, "todo", w.approverLater);
 
   if (input.marker) {
-    const number = input.marker.number ? `REPLENISHMENT #${input.marker.number}` : "the replenishment marker";
-    steps.push({
-      key: "sheet",
-      label: "Sheet marker",
-      state: input.marker.state === "encoded" ? "done" : input.marker.state === "attention" ? "stopped" : approved ? "waiting" : "todo",
-      detail:
-        input.marker.state === "encoded"
-          ? `${number} written to the Google Sheet${input.marker.at ? ` · ${formatDateTime(input.marker.at)}` : ""}`
-          : input.marker.state === "attention"
-            ? `Grokbot could not write ${number}${input.marker.error ? `: ${input.marker.error}` : ""}`
-            : approved
-              ? "Grokbot is writing the marker"
-              : "Written by Grokbot after both approvals",
-    });
+    const { state, at, error } = input.marker;
+    const marker = w.marker(input.marker.number);
+    if (state === "encoded") add("sheet", w.sheet, "done", joined(w.sheetDone(marker), at && formatDateTime(at)), at);
+    else if (state === "attention") add("sheet", w.sheet, "stopped", `${w.sheetStopped(marker)}${error ? `: ${error}` : ""}`);
+    else add("sheet", w.sheet, approved ? "waiting" : "todo", approved ? w.sheetWait : w.sheetLater);
   }
 
   if (closed && input.handedOverOn) {
     const amount = input.handedOverAmount ?? input.total;
     const differs = Math.abs(Number(amount) - Number(input.total)) >= 0.01;
-    steps.push({
-      key: "handover",
-      label: "Cash handed to the custodian",
-      state: "done",
-      detail: `${formatDate(input.handedOverOn)} · ${formatPHP(amount)}${differs ? ` (approved ${formatPHP(input.total)}${input.handoverNote ? `: ${input.handoverNote}` : ""})` : ""}${input.recordedBy ? ` · recorded by ${input.recordedBy}${input.recordedAt ? ` on ${formatDateTime(input.recordedAt)}` : ""}` : ""}`,
-    });
-  } else if (closed) {
-    steps.push({ key: "handover", label: "Cash handed to the custodian", state: "done", detail: `Recorded${input.recordedBy ? ` by ${input.recordedBy}` : ""}${input.recordedAt ? ` · ${formatDateTime(input.recordedAt)}` : ""}` });
-  } else {
-    steps.push({ key: "handover", label: "Cash handed to the custodian", state: input.status === "approved" ? "waiting" : "todo", detail: input.status === "approved" ? "Waiting for Accounting to confirm the day and amount" : "After the approver" });
-  }
+    const money = `${formatPHP(amount)}${differs ? ` (${w.approvedAmount(formatPHP(input.total))}${input.handoverNote ? `: ${input.handoverNote}` : ""})` : ""}`;
+    const recorded = input.recordedBy ? `${w.recordedBy(input.recordedBy)}${input.recordedAt ? w.on(formatDateTime(input.recordedAt)) : ""}` : null;
+    add("handover", w.handover, "done", joined(formatDate(input.handedOverOn), money, recorded), input.handedOverOn);
+  } else if (closed) add("handover", w.handover, "done", joined(w.recorded(input.recordedBy), input.recordedAt && formatDateTime(input.recordedAt)), input.recordedAt);
+  else if (input.status === "approved") add("handover", w.handover, "waiting", w.handoverWait);
+  else add("handover", w.handover, "todo", w.handoverLater);
 
-  steps.push({
-    key: "budget",
-    label: "Fund budget restored in the app",
-    state: closed ? "done" : "todo",
-    detail: closed ? `Back to the full fund amount${input.recordedAt ? ` · ${formatDateTime(input.recordedAt)}` : ""}` : "Happens when the cash handover is confirmed",
-  });
+  add("budget", w.budget, closed ? "done" : "todo", closed ? joined(w.budgetDone, input.recordedAt && formatDateTime(input.recordedAt)) : w.budgetLater, closed ? input.recordedAt : null);
   return steps;
 }

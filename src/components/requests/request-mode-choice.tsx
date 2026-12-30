@@ -18,9 +18,9 @@ export function RequestModeChoice({ onChoose }: { onChoose: (mode: RequestMode) 
     onChoose(mode);
   };
   return (
-    <div className="grid gap-3">
+    <div className="@container"><div className="grid grid-cols-1 gap-3 @lg:grid-cols-2">
       <ChoiceCard icon={<Mic />} name={m.voiceName} hint={m.voiceHint} badge={last === "voice" ? m.lastUsed : undefined} marked={last === "voice"} onClick={() => pick("voice")} />
       <ChoiceCard icon={<PencilLine />} name={m.formName} hint={m.formHint} badge={last === "form" ? m.lastUsed : undefined} marked={last === "form"} onClick={() => pick("form")} />
-    </div>
+    </div></div>
   );
 }

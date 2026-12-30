@@ -15,11 +15,11 @@ export type Tone = "neutral" | "waiting" | "info" | "success" | "danger" | "done
 
 const TONES: Record<Tone, { classes: string; icon: LucideIcon }> = {
   neutral: { classes: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200", icon: CircleDashed },
-  waiting: { classes: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100", icon: Clock },
+  waiting: { classes: "bg-amber-100 text-amber-900 dark:bg-wait-soft dark:text-wait", icon: Clock },
   info: { classes: "bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-100", icon: Hourglass },
-  success: { classes: "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100", icon: CircleCheck },
-  danger: { classes: "bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-100", icon: CircleAlert },
-  done: { classes: "bg-teal-100 text-teal-900 dark:bg-teal-950 dark:text-teal-100", icon: CircleCheck },
+  success: { classes: "bg-emerald-100 text-emerald-900 dark:bg-good-soft dark:text-good", icon: CircleCheck },
+  danger: { classes: "bg-red-100 text-red-900 dark:bg-late-soft dark:text-late", icon: CircleAlert },
+  done: { classes: "bg-teal-100 text-teal-900 dark:bg-good-soft dark:text-good", icon: CircleCheck },
 };
 
 export function StatusPill({

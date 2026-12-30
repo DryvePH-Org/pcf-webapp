@@ -61,7 +61,7 @@ export function CostDialog({
     <div className={cn("space-y-1.5", key === "particulars" && "sm:col-span-2")}>
       <Label htmlFor={`quick-${key}-${line.id}`}>{label}</Label>
       {input}
-      {note && !line.checked ? <p className="rounded-md bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-100">⚠ {note}</p> : null}
+      {note && !line.checked ? <p className="rounded-md bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900 dark:bg-wait-soft dark:text-wait">⚠ {note}</p> : null}
       {missing.includes(key) ? <p className="text-xs font-medium text-destructive">{m.needed}</p> : null}
       {extra}
     </div>
@@ -134,7 +134,7 @@ export function CostDialog({
                 <Textarea id={`quick-particulars-${line.id}`} rows={2} maxLength={300} value={line.particulars} aria-invalid={missing.includes("particulars")} onChange={(event) => onChange("particulars", event.target.value)} />,
                 line.unsure.particulars && line.particulars.trim() !== "" && m.unsureWhat,
                 found ? (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-amber-100 px-3 py-2 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100" role="status">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-amber-100 px-3 py-2 text-sm text-amber-950 dark:bg-wait-soft dark:text-wait" role="status">
                     <span>{m.plateIn(found)}</span>
                     <Button type="button" size="sm" variant="outline" onClick={() => onMovePlate(found)}>{m.movePlate}</Button>
                   </div>

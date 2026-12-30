@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { adminClient, assertSafeTarget, cleanTestData, clientFor, cookiesFor } from "./helpers";
+import { adminClient, assertSafeTarget, cleanTestData, clientFor, cookiesFor, openPerson } from "./helpers";
 
 test.skip(
   process.env.E2E_AUTHENTICATED !== "true",
@@ -37,7 +37,7 @@ test.describe("user management: passwords and removing a user (desktop)", () => 
     await page.goto("/admin/users");
     await page.getByRole("button", { name: "New user" }).click();
     await page.getByLabel("Full name").fill(NAME);
-    await page.getByLabel("Email").fill(EMAIL);
+    await page.getByLabel("Email", { exact: true }).fill(EMAIL);
     const password = page.getByLabel("Password", { exact: true });
     const confirm = page.getByLabel("Confirm password");
 
@@ -66,7 +66,7 @@ test.describe("user management: passwords and removing a user (desktop)", () => 
 
     await page.getByRole("button", { name: "Create user" }).click();
     await expect(page.getByText(`Account created for ${NAME}`)).toBeVisible();
-    await expect(page.locator("tr", { hasText: EMAIL })).toBeVisible();
+    await expect(page.locator("main li", { hasText: EMAIL })).toBeVisible();
     expect(await authUserId(EMAIL)).not.toBeNull();
     await context.close();
   });
@@ -76,7 +76,7 @@ test.describe("user management: passwords and removing a user (desktop)", () => 
     await context.addCookies(await cookiesFor("admin", baseURL!));
     const page = await context.newPage();
     await page.goto("/admin/users");
-    await page.locator("tr", { hasText: EMAIL }).getByRole("button", { name: "Reset password" }).click();
+    await (await openPerson(page, EMAIL)).getByRole("button", { name: "Reset password" }).click();
     await page.getByLabel("New password", { exact: true }).fill("Another-Strong-1");
     await page.getByLabel("Confirm new password").fill("Another-Strong-2");
     await expect(page.getByText("The two passwords don't match yet.")).toBeVisible();
@@ -93,12 +93,13 @@ test.describe("user management: passwords and removing a user (desktop)", () => 
     await context.addCookies(await cookiesFor("admin", baseURL!));
     const page = await context.newPage();
     await page.goto("/admin/users");
-    await page.locator("tr", { hasText: EMAIL }).getByRole("button", { name: "Remove" }).click();
+    await (await openPerson(page, EMAIL)).getByRole("button", { name: "Remove" }).click();
     await expect(page.getByText("Remove this user?")).toBeVisible();
     await expect(page.getByText(/cannot be undone/)).toBeVisible();
     await page.getByRole("dialog").getByRole("button", { name: "Remove user" }).click();
-    await expect(page.getByText(`${NAME} was removed`)).toBeVisible();
-    await expect(page.locator("tr", { hasText: EMAIL })).toHaveCount(0);
+    // the app's record and the sign-in account both go: about 5 seconds on a busy laptop
+    await expect(page.getByText(`${NAME} was removed`)).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator("main li", { hasText: EMAIL })).toHaveCount(0);
     expect((await adminClient().from("profiles").select("id").eq("full_name", NAME)).data).toHaveLength(0);
     expect(await authUserId(EMAIL)).toBeNull();
     await context.close();
@@ -116,18 +117,18 @@ test.describe("user management: passwords and removing a user (desktop)", () => 
     const page = await context.newPage();
     await page.goto("/admin/users");
 
-    await page.locator("tr", { hasText: "custodian@pcf.local" }).getByRole("button", { name: "Remove" }).click();
+    await (await openPerson(page, "custodian@pcf.local")).getByRole("button", { name: "Remove" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Remove user" }).click();
-    await expect(page.getByText(/still holds/)).toBeVisible();
-    await expect(page.locator("tr", { hasText: "custodian@pcf.local" })).toHaveCount(1);
+    await expect(page.getByText(/still holds/)).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator("main li", { hasText: "custodian@pcf.local" })).toHaveCount(1);
 
-    await page.locator("tr", { hasText: "accounting@pcf.local" }).getByRole("button", { name: "Remove" }).click();
+    await (await openPerson(page, "accounting@pcf.local")).getByRole("button", { name: "Remove" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Remove user" }).click();
-    await expect(page.getByText(/has records in the system/)).toBeVisible();
-    await expect(page.locator("tr", { hasText: "accounting@pcf.local" })).toHaveCount(1);
+    await expect(page.getByText(/has records in the system/)).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator("main li", { hasText: "accounting@pcf.local" })).toHaveCount(1);
     expect(await authUserId("accounting@pcf.local")).not.toBeNull();
     // nobody can remove their own account: there is no button on their own row
-    await expect(page.locator("tr", { hasText: "admin@pcf.local" }).getByRole("button", { name: "Remove" })).toHaveCount(0);
+    await expect((await openPerson(page, "admin@pcf.local")).getByRole("button", { name: "Remove" })).toHaveCount(0);
     await context.close();
   });
 });

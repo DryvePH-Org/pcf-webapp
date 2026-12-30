@@ -1,38 +1,32 @@
-import { PhoneCollapse } from "@/components/shared/phone-collapse";
-import { SheetEditsPanel } from "@/components/accounting/sheet-edits-panel";
-import { SpendingCharts } from "@/components/accounting/spending-charts";
-import Link from "next/link";
-import { Files, FileSpreadsheet, Settings2, ArrowDown } from "lucide-react";
-import { requireUser } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
-import {
-  loadAccountingFilters,
-  loadAccountingReport,
-} from "@/lib/accounting-data";
-import { accountingUrl } from "@/lib/accounting";
-import type { Workbook, SheetTab } from "@/lib/sheets/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { WorkflowDatabase } from "@/lib/workflow";
-import { daysAgoIso, formatDate } from "@/lib/dates";
+import { CalendarDays, Files, FileSpreadsheet, Flag, ListChecks, ReceiptText, Settings2, Tags, Wallet } from "lucide-react";
+import Link from "next/link";
+
+import { AccountingPrint } from "@/components/accounting/accounting-print";
+import { ExpenseLines } from "@/components/accounting/expense-lines";
+import { AccountingExportButton } from "@/components/accounting/export-button";
+import { AccountingFilterForm } from "@/components/accounting/filters";
+import { SheetEditsPanel } from "@/components/accounting/sheet-edits-panel";
+import { WorkbookBalances } from "@/components/accounting/workbook-balances";
 import { PageHeader } from "@/components/layout/page-header";
 import { PrintButton } from "@/components/layout/print-button";
-import { AccountingFilterForm } from "@/components/accounting/filters";
-import { AccountingExportButton } from "@/components/accounting/export-button";
-import { WorkbookOverview } from "@/components/accounting/workbook-overview";
+import { Callout } from "@/components/shared/callout";
+import { AmountBars, GlanceCard, GlanceGrid, HeroCard, HowItWorks, LinkRows, mainButton, MonthBars, Nothing, onHero, onHeroQuiet, sideButton, topButtons } from "@/components/shared/glance";
 import { RolloverRetry } from "@/components/sheets/rollover-retry";
-import { MoneyText } from "@/components/shared/money-text";
-import { ResponsiveList } from "@/components/shared/responsive-list";
-import { EmptyState } from "@/components/shared/empty-state";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-} from "@/components/ui/card";
+import { getMessages } from "@/i18n/server";
+import { accountingUrl, type AccountingFilters } from "@/lib/accounting";
+import { loadAccountingFilters, loadAccountingReport } from "@/lib/accounting-data";
+import { requireUser } from "@/lib/auth";
+import { daysAgoIso, formatDate, formatMonth } from "@/lib/dates";
+import { formatPHP, formatPHPBig } from "@/lib/money";
+import { sheetProblem } from "@/lib/sheets/book-status";
+import { isBookOpen } from "@/lib/sheets/open-books";
+import { readAge } from "@/lib/sheets/read-age";
+import type { SheetTab, Workbook } from "@/lib/sheets/types";
+import { createClient } from "@/lib/supabase/server";
+import { cn } from "@/lib/utils";
+import type { WorkflowDatabase } from "@/lib/workflow";
 
 export default async function AccountingPage({
   searchParams,
@@ -41,15 +35,16 @@ export default async function AccountingPage({
 }) {
   const viewer = await requireUser("/accounting");
   const params = await searchParams;
-  const db = await createClient();
-  const [normalized, workbooks, profiles, databaseFunds] = await Promise.all([
+  const [db, messages] = await Promise.all([createClient(), getMessages()]);
+  const w = messages.accounting;
+  const [normalized, workbooks, profiles, funds] = await Promise.all([
     loadAccountingFilters(params),
     db.from("sheet_workbooks").select("*").order("name"),
     db.from("profiles").select("id,full_name,role,also_custodian").order("full_name"),
-    // funds that keep their ledger in the app only have no workbook; they are listed as "fund:<id>"
-    (db as unknown as SupabaseClient<WorkflowDatabase>).from("funds").select("id,name").eq("sheet_ledger", false).order("name"),
+    // a fund with no workbook is listed as "fund:<id>"
+    (db as unknown as SupabaseClient<WorkflowDatabase>).from("funds").select("id,name,sheet_ledger").order("name"),
   ]);
-  if (workbooks.error || profiles.error || databaseFunds.error)
+  if (workbooks.error || profiles.error || funds.error)
     throw new Error("Could not load the Accounting dashboard.");
   // hand edits in the sheet that the app followed or could not follow: the last 30 days, and anything still open
   const sinceEdits = daysAgoIso(30);
@@ -61,11 +56,6 @@ export default async function AccountingPage({
     .limit(30);
   const { filters, error } = normalized;
   const books = workbooks.data as Workbook[];
-  // every place records can belong to: the sheet workbooks, and the database-only funds
-  const bookOptions = [
-    ...books.map((book) => ({ id: book.id, name: book.name, catalog: book.catalog as unknown as SheetTab[] })),
-    ...(databaseFunds.data ?? []).map((fund) => ({ id: `fund:${fund.id}`, name: fund.name, catalog: [] as SheetTab[] })),
-  ];
   const people = new Map(
     profiles.data.map((person) => [person.id, person.full_name]),
   );
@@ -79,22 +69,10 @@ export default async function AccountingPage({
   );
   if (error)
     return (
-      <div className="space-y-6">
-        <PageHeader
-          title="Accounting"
-          description="Combined PCF records across all Google workbooks."
-        />
-        <Alert variant="destructive">
-          <AlertTitle>Check the filters</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-        <Button
-          variant="outline"
-          nativeButton={false}
-          render={<Link href="/accounting" />}
-        >
-          Reset filters
-        </Button>
+      <div className="space-y-5">
+        <PageHeader title={w.title} description={w.description} />
+        <Callout tone="danger" title={w.find.wrong}>{error}</Callout>
+        <Button variant="outline" className="h-11" nativeButton={false} render={<Link href="/accounting" />}>{w.find.reset}</Button>
       </div>
     );
   const report = await loadAccountingReport(filters);
@@ -111,448 +89,212 @@ export default async function AccountingPage({
   const pending = await pendingQuery;
   if (pending.error)
     throw new Error("Could not read the replenishment markers.");
-  const periodLabel =
-    filters.date_status === "missing"
-      ? "Entries without valid dates"
-      : filters.period === "all"
-        ? "All history"
-        : `${filters.from ? formatDate(filters.from) : "Beginning"} – ${filters.to ? formatDate(filters.to) : "Latest"}`;
+  // every place records can belong to: the sheet workbooks, the funds with no sheet, and any other fund with records here
+  const bookOptions = [
+    ...books.map((book) => ({ id: book.id, name: book.name, catalog: book.catalog as unknown as SheetTab[] })),
+    ...(funds.data ?? [])
+      .filter((fund) => !fund.sheet_ledger || filters.book === `fund:${fund.id}` || report.by_workbook.some((item) => item.book_id === `fund:${fund.id}`))
+      .map((fund) => ({ id: `fund:${fund.id}`, name: fund.name, catalog: [] as SheetTab[] })),
+  ];
+  const period = (missing: string, all: string, from: string, to: string) =>
+    filters.date_status === "missing" ? missing : filters.period === "all" ? all : `${filters.from ? formatDate(filters.from) : from} – ${filters.to ? formatDate(filters.to) : to}`;
+  const periodLabel = period(w.find.missingDates, w.find.periods.all, w.find.beginning, w.find.latest);
   const selectedBook = bookOptions.find((book) => book.id === filters.book);
-  // A record from the app opens its liquidation; one from the sheet copy opens its row in the sheet.
-  const rowLink = (row: (typeof report.rows)[number]) =>
-    row.liquidation_id
-      ? `/liquidations/${row.liquidation_id}`
-      : `https://docs.google.com/spreadsheets/d/${row.spreadsheet_id}/edit#gid=${row.sheet_id}&range=A${row.source_row}`;
-  const rowLabel = (row: (typeof report.rows)[number]) =>
-    row.liquidation_id ? `${row.sheet_name} · entry ${row.source_row}` : `${row.sheet_name} · row ${row.source_row}`;
-  const lastPage = Math.max(1, Math.ceil(report.totals.expense_count / 50));
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Accounting"
-        description="Expense records and sheet balances across every PCF workbook."
-        actions={
+  const { totals } = report;
+  const lastPage = Math.max(1, Math.ceil(totals.expense_count / 50));
+  const url = (changes: Partial<AccountingFilters>) => accountingUrl(filters, { page: 1, ...changes });
+
+  // the filters in use, each with a way to take it off
+  const f = w.find;
+  const without = (key: keyof AccountingFilters, label: string) => ({ key, label, href: url({ [key]: typeof filters[key] === "boolean" ? false : "" }) });
+  const active = [
+    ...(filters.q ? [without("q", `“${filters.q}”`)] : []),
+    ...(filters.custodian ? [without("custodian", filters.custodian === "unassigned" ? f.unassigned : `${f.custodian}: ${people.get(filters.custodian) ?? ""}`)] : []),
+    ...(filters.tab ? [without("tab", `${f.tab}: ${selectedBook?.catalog.find((tab) => String(tab.sheetId) === filters.tab)?.title ?? filters.tab}`)] : []),
+    ...(filters.category ? [without("category", filters.category)] : []),
+    ...(filters.classification ? [without("classification", filters.classification === "other" ? f.otherClass : filters.classification)] : []),
+    ...(["company", "person", "supplier", "plate", "tin"] as const).flatMap((key) => (filters[key] ? [without(key, `${f[key]}: ${filters[key]}`)] : [])),
+    ...(filters.receipt ? [without("receipt", `${f.receipt}: ${f.receipts[filters.receipt]}`)] : []),
+    ...(filters.date_status ? [without("date_status", f.missingDates)] : []),
+    ...(filters.repeats ? [without("repeats", f.repeats)] : []),
+  ];
+
+  const edits = sheetEdits.data ?? [];
+  const stale = scopedBooks.filter((book) => isBookOpen(book.id) && book.enabled && !book.refresh_until && (readAge(book.last_synced_at).stale || sheetProblem(book.sync_error)?.kind === "failed")).length;
+  const checks = ([
+    { key: "markers", count: pending.count ?? 0, href: "#markers", late: true },
+    { key: "edits", count: edits.filter((edit) => !edit.applied && !edit.resolved_at).length, href: "#sheet-edits" },
+    { key: "sheets", count: stale, href: "#workbooks" },
+    { key: "tags", count: totals.missing_tags, href: url({ classification: "other" }) },
+    { key: "dates", count: report.undated_scope, href: url({ period: "all", date_status: "missing" }) },
+    { key: "receipts", count: totals.missing_receipt_numbers, href: url({ receipt: "missing" }), quiet: true },
+  ] as const)
+    .filter((row) => row.count > 0)
+    .map((row) => ({ ...row, label: w.checks[row.key][0], note: w.checks[row.key][1] }));
+
+  const amount = Number(totals.amount), ce = Number(totals.ce_amount), nce = Number(totals.nce_amount);
+  const others = Math.round((amount - ce - nce) * 100) / 100;
+  const many = report.by_month.length > 6;
+  const compact = new Intl.NumberFormat("en-PH", { ...(many ? {} : { style: "currency", currency: "PHP" }), notation: "compact", maximumFractionDigits: 1 });
+
+  const charts = (
+    <GlanceGrid early>
+      <GlanceCard icon={Wallet} title={w.byWorkbook} hint={w.byWorkbookHint} width="split">
+        {report.by_workbook.length ? (
+          <AmountBars rows={report.by_workbook.map((item) => ({ key: item.book_id, label: bookOptions.find((book) => book.id === item.book_id)?.name ?? item.book_id, note: w.entries(item.count), amount: Number(item.amount), href: url({ book: item.book_id, tab: "" }) }))} />
+        ) : <Nothing>{w.noSpending}</Nothing>}
+      </GlanceCard>
+      <GlanceCard icon={CalendarDays} title={w.byMonth} hint={w.byMonthHint} width="split">
+        {report.by_month.length ? (
           <>
-            <Button
-              variant="outline"
-              nativeButton={false}
-              render={<Link href="/accounting/workbooks" />}
-            >
-              <Settings2 />
-              Workbook assignments
-            </Button>
-            <Button
-              variant="outline"
-              nativeButton={false}
-              render={<Link href="/accounting/export" />}
-            >
-              <FileSpreadsheet />
-              Excel ledger export
-            </Button>
-            <PrintButton />
+            <MonthBars
+              bars={report.by_month.map((item) => ({
+                label: formatMonth(item.month).slice(0, 3),
+                value: Number(item.amount),
+                text: compact.format(Number(item.amount)),
+                href: url({ period: "month", month: item.month, date_status: "" }),
+                title: `${formatMonth(item.month)}: ${formatPHP(item.amount)}, ${w.entries(item.count)}`,
+              }))}
+            />
+            <details className="text-sm">
+              <summary className="cursor-pointer text-muted-foreground">{w.byMonthExact}</summary>
+              <ul className="mt-2 grid gap-1">
+                {report.by_month.map((item) => (
+                  <li key={item.month} className="flex flex-wrap justify-between gap-2">
+                    <Link className="tap-link font-medium underline-offset-4 hover:underline" href={url({ period: "month", month: item.month, date_status: "" })}>{formatMonth(item.month)}</Link>
+                    <span className="tabular-nums">{formatPHP(item.amount)}</span>
+                  </li>
+                ))}
+              </ul>
+            </details>
           </>
-        }
-      />
-      <Alert>
-        <AlertTitle>
-          {filters.source === "sheet" ? "Showing the Google Sheet copy" : "Showing the app's own records"}
-        </AlertTitle>
-        <AlertDescription>
-          {filters.source === "sheet" ? (
-            <>
-              <span className="max-sm:hidden">These figures come from the copy of the sheet that Grokbot brings back after each approved liquidation, so they can be behind or include rows typed by hand.{" "}</span>
-              <Link className="tap-link underline" href={accountingUrl(filters, { source: "database", tab: "", page: 1 })}>Show the app&apos;s records</Link>
-            </>
-          ) : (
-            <>
-              <span className="max-sm:hidden">Every approved liquidation, as soon as it is approved. Nothing waits for the Google Sheet, and funds with no sheet are included. Each entry opens its liquidation.{" "}</span>
-              <Link className="tap-link underline" href={accountingUrl(filters, { source: "sheet", page: 1 })}>Compare with the Google Sheet copy</Link>
-            </>
-          )}
-        </AlertDescription>
-      </Alert>
-      <AccountingFilterForm
-        key={JSON.stringify(filters)}
-        filters={filters}
-        books={bookOptions}
-        custodians={profiles.data
-          .filter(
-            (person) =>
-              person.role === "custodian" ||
-              person.also_custodian ||
-              books.some((book) => book.custodian_id === person.id),
-          )
-          .map((person) => ({ id: person.id, name: person.full_name }))}
-        categories={report.categories}
-        companies={report.companies}
-      />
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <p className="font-medium">
-            {selectedBook?.name ?? "All workbooks"} ·{" "}
-            {filters.custodian === "unassigned"
-              ? "Unassigned workbooks"
-              : people.get(filters.custodian) || "All custodians"}
-          </p>
-          <p className="text-sm text-muted-foreground">{periodLabel}</p>
-        </div>
-      </div>
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <Card className="border-t-4 border-t-blue-500 bg-blue-50/60 dark:bg-blue-950/20">
-          <CardHeader>
-            <CardDescription>Total recorded spending</CardDescription>
-            <CardTitle className="text-lg break-words sm:text-2xl">
-              <MoneyText value={report.totals.amount} />
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground max-sm:hidden">
-            OUT amounts across every matching entry
-          </CardContent>
-        </Card>
-        <Card className="border-t-4 border-t-violet-500 bg-violet-50/60 dark:bg-violet-950/20">
-          <CardHeader>
-            <CardDescription>Expense entries</CardDescription>
-            <CardTitle className="text-lg break-words tabular-nums sm:text-2xl">
-              {report.totals.expense_count.toLocaleString()}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground max-sm:hidden">
-            {report.totals.vouchers} voucher references ·{" "}
-            {report.totals.suppliers} suppliers
-          </CardContent>
-        </Card>
-        <Card className="border-t-4 border-t-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/20">
-          <CardHeader>
-            <CardDescription>CE expenses</CardDescription>
-            <CardTitle className="text-lg break-words sm:text-2xl">
-              <MoneyText value={report.totals.ce_amount} />
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground max-sm:hidden">
-            Exact CE tags from the workbooks
-          </CardContent>
-        </Card>
-        <Card className="border-t-4 border-t-amber-500 bg-amber-50/60 dark:bg-amber-950/20">
-          <CardHeader>
-            <CardDescription>NCE expenses</CardDescription>
-            <CardTitle className="text-lg break-words sm:text-2xl">
-              <MoneyText value={report.totals.nce_amount} />
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground max-sm:hidden">
-            Exact NCE tags from the workbooks
-          </CardContent>
-        </Card>
-      </div>
-      {report.totals.missing_receipt_numbers ||
-      report.totals.missing_tags ||
-      report.undated_scope ? (
-        <Alert>
-          <AlertTitle>Records to check</AlertTitle>
-          <AlertDescription>
-            <div className="flex flex-wrap gap-x-5 gap-y-2">
-              {report.totals.missing_receipt_numbers ? (
-                <Link
-                  className="tap-link underline"
-                  href={accountingUrl(filters, { receipt: "missing", page: 1 })}
-                >
-                  {report.totals.missing_receipt_numbers} entries without
-                  receipt numbers
-                </Link>
-              ) : null}
-              {report.totals.missing_tags ? (
-                <span>{report.totals.missing_tags} entries without tags</span>
-              ) : null}
-              {report.undated_scope ? (
-                <Link
-                  className="tap-link underline"
-                  href={accountingUrl(filters, {
-                    period: "all",
-                    date_status: "missing",
-                    page: 1,
-                  })}
-                >
-                  {report.undated_scope} undated entries in this search scope
-                </Link>
-              ) : null}
-            </div>
-          </AlertDescription>
-        </Alert>
+        ) : <Nothing>{w.noDated}</Nothing>}
+      </GlanceCard>
+      {report.by_category.length ? (
+        <GlanceCard icon={Tags} title={w.byTag} hint={w.byTagHint} width="all">
+          <div className="@container"><div className="@3xl:[&_ul]:grid-cols-2 @3xl:[&_ul]:gap-x-8">
+            <AmountBars rows={report.by_category.map((item) => ({ key: item.label, label: item.label === "Unclassified" ? w.unclassified : item.label, note: w.entries(item.count), amount: Number(item.amount), second: item.label.startsWith("NCE"), href: item.label === "Unclassified" ? undefined : url({ category: item.label }) }))} />
+          </div></div>
+        </GlanceCard>
       ) : null}
-      <SheetEditsPanel edits={sheetEdits.data ?? []} />
-      <PhoneCollapse anchor="breakdowns" title="Spending breakdowns" hint="By workbook, by month and by expense tag">
-        <SpendingCharts report={report} books={bookOptions} filters={filters} />
-      </PhoneCollapse>
-      <nav
-        aria-label="Accounting sections"
-        className="flex flex-wrap gap-2 max-sm:hidden print:hidden"
-      >
-        {[
-          ["expenses", "Expense records"],
-          ["workbooks", "Workbook balances"],
-          ["breakdowns", "Spending breakdowns"],
-        ].map(([id, label]) => (
-          <Button
-            key={id}
-            size="sm"
-            variant="outline"
-            nativeButton={false}
-            render={<a href={`#${id}`} />}
-          >
-            <ArrowDown />
-            {label}
-          </Button>
-        ))}
-      </nav>
-      <section id="expenses" className="scroll-mt-20 space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-semibold">Expense records</h2>
-            <p className="text-sm text-muted-foreground">
-              {report.totals.expense_count} matching entries · Page{" "}
-              {filters.page} of {lastPage}
-            </p>
-          </div>
-          <div className="print:hidden">
-            <AccountingExportButton
-              disabled={!report.totals.expense_count}
-              url={accountingUrl(filters, {}, "/api/accounting/export")}
-            />
-          </div>
-        </div>
+    </GlanceGrid>
+  );
+  const records = (
+    <section id="expenses" className="scroll-mt-20">
+      <GlanceCard icon={ReceiptText} title={w.records} hint={w.recordsHint(totals.expense_count, filters.page, lastPage)} width="all">
         {report.hidden_copies ? (
-          <p className="text-sm text-muted-foreground">
-            {report.hidden_copies} exact copies across tabs hidden.{" "}
-            <Link
-              className="tap-link underline"
-              href={accountingUrl(filters, { repeats: true, page: 1 })}
-            >
-              Include source copies
-            </Link>
-          </p>
+          <p className="text-sm text-muted-foreground">{w.copiesHidden(report.hidden_copies)} <Link className="tap-link font-semibold text-brand-text underline-offset-4 hover:underline" href={url({ repeats: true })}>{w.copiesShow}</Link></p>
         ) : null}
-        <ResponsiveList
-          rows={report.rows}
-          getRowKey={(row) =>
-            `${row.book_id}:${row.sheet_id}:${row.source_row}`
-          }
-          columns={[
-            {
-              key: "source",
-              header: "Source",
-              cell: (row) => (
-                <div className="space-y-1">
-                  <a
-                    className="font-medium underline underline-offset-4"
-                    target="_blank"
-                    rel="noreferrer"
-                    href={rowLink(row)}
-                  >
-                    {row.workbook_name}
-                  </a>
-                  <p className="max-w-40 whitespace-normal text-xs text-muted-foreground">
-                    {rowLabel(row)}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {row.custodian_name ?? "Unassigned"}
-                  </p>
-                </div>
-              ),
-            },
-            {
-              key: "date",
-              header: "Date / documents",
-              cell: (row) => (
-                <div className="space-y-1">
-                  <p className="whitespace-nowrap">
-                    {row.expense_date
-                      ? formatDate(row.expense_date)
-                      : "Date missing"}
-                  </p>
-                  <p className="font-mono text-xs">
-                    {row.voucher || "Voucher not recorded"}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Receipt {row.receipt_number || "not recorded"}
-                  </p>
-                </div>
-              ),
-            },
-            {
-              key: "particulars",
-              header: "Particulars / tag",
-              className: "min-w-48 max-w-sm whitespace-normal",
-              cell: (row) => (
-                <div className="space-y-2">
-                  <p className="whitespace-pre-wrap">{row.particulars}</p>
-                  <Badge variant="outline">
-                    {row.category || "Unclassified"}
-                  </Badge>
-                  <p className="text-xs text-muted-foreground">
-                    {row.company}
-                    {row.plate ? ` · ${row.plate}` : ""}
-                  </p>
-                </div>
-              ),
-            },
-            {
-              key: "supplier",
-              header: "People / supplier",
-              cell: (row) => (
-                <div className="max-w-48 space-y-1 whitespace-normal">
-                  <p>{row.person || "Person not recorded"}</p>
-                  <p className="text-sm text-muted-foreground">
-                    {row.supplier || "Supplier not recorded"}
-                  </p>
-                  {row.tin ? (
-                    <p className="text-xs text-muted-foreground">
-                      TIN {row.tin}
-                    </p>
-                  ) : null}
-                  {row.address ? (
-                    <details className="text-xs">
-                      <summary className="cursor-pointer text-muted-foreground">
-                        Supplier address
-                      </summary>
-                      {row.address}
-                    </details>
-                  ) : null}
-                </div>
-              ),
-            },
-            {
-              key: "amount",
-              header: "Amount",
-              headerClassName: "text-right",
-              className: "text-right whitespace-nowrap",
-              cell: (row) => <MoneyText value={row.amount} />,
-            },
-          ]}
-          renderCard={(row) => (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex flex-wrap justify-between gap-2">
-                  <span className="min-w-0 break-words font-mono">
-                    {row.voucher || "Expense"}
-                  </span>
-                  <MoneyText value={row.amount} className="whitespace-nowrap" />
-                </CardTitle>
-                <CardDescription>
-                  {row.expense_date
-                    ? formatDate(row.expense_date)
-                    : "Date missing"}{" "}
-                  · {row.category || "Unclassified"}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <p className="break-words whitespace-pre-wrap">
-                  {row.particulars}
-                </p>
-                <dl className="grid grid-cols-2 gap-3 text-sm">
-                  {[
-                    ["Point person", row.person],
-                    ["Supplier", row.supplier],
-                    ["Receipt number", row.receipt_number],
-                    ["Plate", row.plate],
-                    ["TIN", row.tin],
-                    ["Company", row.company],
-                  ].map(([label, value]) => (
-                    <div key={label} className="min-w-0">
-                      <dt className="text-xs text-muted-foreground">{label}</dt>
-                      <dd className="break-words">{value || "—"}</dd>
-                    </div>
-                  ))}
-                </dl>
-                <a
-                  className="block break-words text-sm underline underline-offset-4"
-                  target="_blank"
-                  rel="noreferrer"
-                  href={rowLink(row)}
-                >
-                  {row.workbook_name} · {rowLabel(row)}
-                </a>
-                <p className="text-xs text-muted-foreground">
-                  Custodian {row.custodian_name ?? "Unassigned"}
-                </p>
-              </CardContent>
-            </Card>
-          )}
-          empty={
-            <EmptyState
-              icon={Files}
-              title="No matching expenses"
-              description="Change the period or the filters."
-            />
+        {report.rows.length ? <ExpenseLines rows={report.rows} w={w} /> : <Nothing icon={Files}>{w.noRecords}</Nothing>}
+        {lastPage > 1 ? (
+          <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
+            {filters.page > 1 ? <Button variant="outline" nativeButton={false} render={<Link href={`${url({ page: filters.page - 1 })}#expenses`} />}>{w.newer}</Button> : <span />}
+            <span className="tabular-nums">{messages.replenishments.pageOf(filters.page, lastPage)}</span>
+            {filters.page < lastPage ? <Button variant="outline" nativeButton={false} render={<Link href={`${url({ page: filters.page + 1 })}#expenses`} />}>{w.older}</Button> : <span />}
+          </div>
+        ) : null}
+      </GlanceCard>
+    </section>
+  );
+
+  return (
+    <>
+      <div className="space-y-5 print:hidden">
+        <PageHeader
+          title={w.title}
+          description={w.description}
+          actions={
+            <div className={topButtons}>
+              <Button variant="outline" nativeButton={false} render={<Link href="/accounting/workbooks" />}><Settings2 />{w.assignments}</Button>
+              <PrintButton />
+            </div>
           }
         />
-        <div className="flex justify-between gap-3 print:hidden">
-          {filters.page > 1 ? (
-            <Button
-              variant="outline"
-              nativeButton={false}
-              render={
-                <Link
-                  href={accountingUrl(filters, { page: filters.page - 1 })}
-                />
-              }
-            >
-              Previous
-            </Button>
-          ) : (
-            <span />
-          )}
-          {filters.page < lastPage ? (
-            <Button
-              variant="outline"
-              nativeButton={false}
-              render={
-                <Link
-                  href={accountingUrl(filters, { page: filters.page + 1 })}
-                />
-              }
-            >
-              Next
-            </Button>
-          ) : null}
+        <div className="space-y-3">
+          <AccountingFilterForm
+            key={JSON.stringify(filters)}
+            filters={filters}
+            books={bookOptions}
+            custodians={profiles.data
+              .filter((person) => person.role === "custodian" || person.also_custodian || books.some((book) => book.custodian_id === person.id))
+              .map((person) => ({ id: person.id, name: person.full_name }))}
+            categories={report.categories}
+            companies={report.companies}
+            periodLabel={periodLabel}
+            active={active}
+          />
+          <p className="text-sm text-muted-foreground">
+            {filters.source === "sheet" ? <><b className="font-semibold text-wait">{w.sheetCopy}.</b> {w.sheetCopySay}</> : `${w.appRecords}.`}{" "}
+            <Link className="tap-link font-semibold text-brand-text underline-offset-4 hover:underline" href={filters.source === "sheet" ? url({ source: "database", tab: "" }) : url({ source: "sheet" })}>
+              {filters.source === "sheet" ? w.sheetCopyLink : w.appRecordsLink}
+            </Link>
+          </p>
         </div>
-        <p className="text-xs text-muted-foreground">
-          Totals cover all matching entries. Printing shows this page. CSV
-          exports all filtered entries. Consolidation hides exact copies across
-          sheet tabs only when a dated voucher or receipt reference matches.
-          Repeated lines within one tab are retained.
-        </p>
-      </section>
-      <section id="workbooks" className="scroll-mt-20">
-        <PhoneCollapse anchor="workbooks" title="Workbook balances" hint="Ledger balance and cash on hand of each workbook">
-          <WorkbookOverview books={scopedBooks} people={people} report={report} canRead={viewer.role === "admin" || viewer.role === "accounting"} />
-        </PhoneCollapse>
-      </section>
-      {pending.data.length ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Replenishment markers not written yet</CardTitle>
-            <CardDescription>
-              {pending.count} approved {pending.count === 1 ? "replenishment is" : "replenishments are"} waiting for the green marker in the Google Sheet. Until it is written, new liquidations of the same fund wait.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {pending.data.map((item) => (
-              <div key={item.id} className="space-y-2 border-t pt-3">
-                <Link
-                  className="tap-link text-sm underline"
-                  href={`/replenishments/${item.replenishment_id}`}
-                >
-                  {item.target_name ?? "Open the replenishment"}
-                </Link>
-                <p className="text-sm text-muted-foreground">
-                  {item.error ?? "Grokbot has not finished it yet."}
-                </p>
-                <RolloverRetry id={item.replenishment_id} />
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      ) : null}
-    </div>
+
+        <GlanceGrid early>
+          <HeroCard
+            width="main"
+            ring={{ percent: amount > 0 ? (ce / amount) * 100 : 0, big: amount > 0 ? `${Math.round((ce / amount) * 100)}%` : "0", small: "CE" }}
+            title={totals.expense_count ? w.spent(formatPHPBig(amount)) : w.noneSpent}
+            say={
+              totals.expense_count ? (
+                <>
+                  <span className="block">{selectedBook?.name ?? f.allWorkbooks} · {periodLabel}</span>
+                  <span className="block">{w.counts(totals.expense_count, totals.vouchers, totals.suppliers)}</span>
+                </>
+              ) : w.noneSpentSay
+            }
+            chips={totals.expense_count ? [`CE ${formatPHPBig(ce)}`, `NCE ${formatPHPBig(nce)}`, ...(others > 0 ? [`${w.other} ${formatPHPBig(others)}`] : [])] : []}
+          >
+            <AccountingExportButton className={cn("max-sm:w-full", mainButton, onHero)} disabled={!totals.expense_count} url={accountingUrl(filters, {}, "/api/accounting/export")} />
+            <Button variant="outline" className={cn(sideButton, "h-13", onHeroQuiet)} nativeButton={false} render={<Link href="/accounting/export" />}><FileSpreadsheet />{w.excel}</Button>
+          </HeroCard>
+          <GlanceCard icon={ListChecks} title={w.check} hint={checks.length ? w.checkHint : w.checkNoneSay} width="side">
+            {checks.length ? <LinkRows rows={checks} /> : <Nothing>{w.checkNone}</Nothing>}
+          </GlanceCard>
+        </GlanceGrid>
+
+        {/* someone looking for an expense sees what was found first */}
+        {active.length ? <>{records}{charts}</> : <>{charts}{records}</>}
+
+        <section id="workbooks" className="scroll-mt-20">
+          <WorkbookBalances books={scopedBooks} people={people} report={report} w={w} canRead={viewer.role === "admin" || viewer.role === "accounting"} />
+        </section>
+
+        <SheetEditsPanel edits={edits} w={w} />
+
+        {pending.data.length ? (
+          <section id="markers" className="scroll-mt-20">
+            <GlanceCard icon={Flag} title={w.markers} hint={w.markersHint(pending.count ?? pending.data.length)} width="all">
+              <ul className="grid gap-2">
+                {pending.data.map((item) => (
+                  <li key={item.id} className="space-y-2 rounded-2xl bg-background p-3.5">
+                    <Link className="tap-link font-semibold text-brand-text underline-offset-4 hover:underline" href={`/replenishments/${item.replenishment_id}`}>{item.target_name ?? w.markerOpen}</Link>
+                    <p className="text-sm text-muted-foreground">{item.error ?? w.markerWait}</p>
+                    <RolloverRetry id={item.replenishment_id} />
+                  </li>
+                ))}
+              </ul>
+            </GlanceCard>
+          </section>
+        ) : null}
+
+        <HowItWorks title={w.how}>
+          <ul className="space-y-2.5">{w.howSteps.map(([name, text]) => <li key={name}><b className="font-semibold">{name}</b> {text}</li>)}</ul>
+        </HowItWorks>
+      </div>
+
+      <div className="hidden print:block">
+        <AccountingPrint
+          report={report}
+          filters={filters}
+          books={bookOptions}
+          workbooks={scopedBooks}
+          people={people}
+          periodLabel={period("Entries without valid dates", "All history", "Beginning", "Latest")}
+          pending={{ count: pending.count, rows: pending.data }}
+        />
+      </div>
+    </>
   );
 }

@@ -10,14 +10,11 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { mainButton } from "@/components/shared/glance";
+import type { Messages } from "@/i18n";
+import { cn } from "@/lib/utils";
 
-const ERROR_MESSAGES = {
-  invalid_credentials: "Unable to sign in. Check your email and password, or contact your administrator.",
-  rate_limited: "Too many attempts. Wait a few minutes and try again.",
-  unavailable: "Sign-in is temporarily unavailable. Try again in a moment.",
-};
-
-export function LoginForm() {
+export function LoginForm({ words: w }: { words: Messages["shell"]["login"] }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useGuardedTransition();
@@ -31,13 +28,13 @@ export function LoginForm() {
           password: String(formData.get("password") ?? ""),
         });
         if (!result.ok) {
-          setError(ERROR_MESSAGES[result.error]);
+          setError(w.errors[result.error]);
           return;
         }
         router.replace("/dashboard");
         router.refresh();
       } catch {
-        setError(ERROR_MESSAGES.unavailable);
+        setError(w.errors.unavailable);
       }
     });
   }
@@ -45,21 +42,21 @@ export function LoginForm() {
   return (
     <form action={onSubmit} className="space-y-5">
       <div className="space-y-2">
-        <Label htmlFor="email">Email</Label>
+        <Label htmlFor="email">{w.email}</Label>
         <Input
           id="email"
           name="email"
           type="email"
           maxLength={254}
           autoComplete="username"
-          placeholder="name@company.com"
+          placeholder={w.placeholder}
           required
           disabled={pending}
-          className="h-11"
+          className="h-14 rounded-2xl bg-card px-4 text-[17px] md:text-[17px]"
         />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="password">Password</Label>
+        <Label htmlFor="password">{w.password}</Label>
         <Input
           id="password"
           name="password"
@@ -68,7 +65,7 @@ export function LoginForm() {
           autoComplete="current-password"
           required
           disabled={pending}
-          className="h-11"
+          className="h-14 rounded-2xl bg-card px-4 text-[17px] md:text-[17px]"
         />
       </div>
       {error ? (
@@ -76,9 +73,9 @@ export function LoginForm() {
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
-      <Button type="submit" className="h-11 w-full" disabled={pending}>
+      <Button type="submit" className={cn(mainButton, "min-h-14 w-full text-lg")} disabled={pending}>
         {pending ? <Loader2 className="animate-spin" /> : <KeyRound />}
-        {pending ? "Signing in..." : "Sign in"}
+        {pending ? w.signingIn : w.signIn}
       </Button>
     </form>
   );

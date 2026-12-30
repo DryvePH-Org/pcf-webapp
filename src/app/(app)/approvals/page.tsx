@@ -1,134 +1,134 @@
-import { ClipboardCheck } from "lucide-react";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { ApprovalsBoard } from "@/components/approvals/approvals-board";
 import { OverdrawQueue, type OverdrawItem } from "@/components/approvals/overdraw-queue";
-import type { ApprovalItem } from "@/components/approvals/types";
+import type { ApprovalItem, WaitingLine } from "@/components/approvals/types";
 import { PageHeader } from "@/components/layout/page-header";
-import { EmptyState } from "@/components/shared/empty-state";
-import { Badge } from "@/components/ui/badge";
+import { HowItWorks } from "@/components/shared/glance";
+import type { Messages } from "@/i18n";
+import { getMessages } from "@/i18n/server";
+import { advanceHref } from "@/lib/advances";
+import { loadAdvances } from "@/lib/advances-data";
+import { approvalAmount, approvalKind, type ApprovalKind } from "@/lib/approvals";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { shortRef } from "@/lib/refs";
+import type { WorkflowDatabase } from "@/lib/workflow";
+
+type Words = Messages["approvals"];
+type Db = Awaited<ReturnType<typeof createClient>>;
+const HOUR = 3_600_000;
 
 export default async function ApprovalsPage() {
   const user = await requireUser("/approvals");
-  const supabase = await createClient();
+  const [supabase, messages] = await Promise.all([createClient(), getMessages()]);
+  const w = messages.approvals;
+  const now = new Date();
 
-  const { data: vouchers, error } = await supabase
-    .from("vouchers")
-    .select(
-      "id, pcv_number, voucher_date, payee, particulars, amount, category_id, fund_id, receipt_path, no_receipt_reason, prepared_by, released_at, submitted_at, status",
-    )
-    .in("status", ["submitted", "released"])
-    .neq("prepared_by", user.id)
-    .order("created_at", { ascending: true });
+  const funds = await supabase.from("funds").select("id, name, per_txn_limit");
+  if (funds.error) throw new Error(funds.error.message);
+  const fundOf = new Map(funds.data.map((fund) => [fund.id, { name: fund.name, limit: Number(fund.per_txn_limit) }]));
 
-  if (error) throw new Error(error.message);
-
-  const [categoriesResult, fundsResult] = await Promise.all([
-    supabase.from("categories").select("id, name"),
-    supabase.from("funds").select("id, name"),
+  const [vouchers, book, replenishments, overdraws] = await Promise.all([
+    loadVouchers(supabase, user.id, fundOf),
+    loadAdvances(),
+    loadReplenishments(supabase, fundOf, now, w),
+    user.role === "admin" ? loadOverdraws(supabase, fundOf, w) : [],
   ]);
-  if (categoriesResult.error) throw new Error(categoriesResult.error.message);
-  if (fundsResult.error) throw new Error(fundsResult.error.message);
 
-  const categoryNames = new Map(
-    categoriesResult.data.map((category) => [category.id, category.name]),
-  );
-  const fundNames = new Map(
-    fundsResult.data.map((fund) => [fund.id, fund.name]),
-  );
-
-  const preparedByIds = [...new Set(vouchers.map((voucher) => voucher.prepared_by))];
-  const preparedByNames = new Map<string, string>();
-  if (preparedByIds.length > 0) {
-    const { data: profiles, error: profileError } = await supabase
-      .from("profiles")
-      .select("id, full_name")
-      .in("id", preparedByIds);
-    if (profileError) throw new Error(profileError.message);
-    for (const profile of profiles) {
-      preparedByNames.set(profile.id, profile.full_name);
-    }
-  }
-
-  const receiptUrls = new Map<string, string | null>();
-  await Promise.all(
-    vouchers.map(async (voucher) => {
-      if (!voucher.receipt_path) {
-        receiptUrls.set(voucher.id, null);
-        return;
-      }
-      const { data: signed } = await supabase.storage
-        .from("receipts")
-        .createSignedUrl(voucher.receipt_path, 3600);
-      receiptUrls.set(voucher.id, signed?.signedUrl ?? null);
-    }),
-  );
-
-  const mapped: ApprovalItem[] = vouchers.map((voucher) => ({
-    kind: voucher.status === "submitted" ? "pre" : "post",
-    submitted_at: voucher.submitted_at,
-    id: voucher.id,
-    pcv_number: voucher.pcv_number,
-    voucher_date: voucher.voucher_date,
-    payee: voucher.payee,
-    particulars: voucher.particulars,
-    amount: String(voucher.amount),
-    category_name: categoryNames.get(voucher.category_id) ?? "—",
-    fund_name: fundNames.get(voucher.fund_id) ?? "—",
-    prepared_by: voucher.prepared_by,
-    prepared_by_name: preparedByNames.get(voucher.prepared_by) ?? "—",
-    released_at: voucher.released_at,
-    receipt_url: receiptUrls.get(voucher.id) ?? null,
-    no_receipt_reason: voucher.no_receipt_reason,
-  }));
-
-  const overdraws = user.role === "admin" ? await loadOverdraws(supabase, fundNames) : [];
-
-  // Requests that block cash come first; each group is oldest first.
-  const waitingSince = (item: ApprovalItem) =>
-    item.kind === "pre" ? item.submitted_at : item.released_at;
-  const items = [...mapped].sort((a, b) => {
-    if (a.kind !== b.kind) return a.kind === "pre" ? -1 : 1;
-    return (waitingSince(a) ?? "").localeCompare(waitingSince(b) ?? "");
+  const waited = (since: string) => {
+    const hours = Math.floor((now.getTime() - new Date(since).getTime()) / HOUR);
+    return { text: hours < 1 ? w.justNow : w.waited(w.time(hours)), late: false };
+  };
+  const advances = book.rows.flatMap((row): WaitingLine[] => {
+    const kind = approvalKind(row);
+    if (!kind) return [];
+    const opensHere = kind === "largeVoucher" && vouchers.some((item) => item.id === row.voucherId);
+    return [{
+      key: row.key, kind, person: row.person, title: row.what, note: [row.person, row.fund, row.ref].filter(Boolean).join(" · "), amount: approvalAmount(row), since: row.since, pill: waited(row.since),
+      ...(opensHere ? { voucherId: row.voucherId! } : { href: advanceHref(row, user.role) }),
+    }];
   });
-  const preCount = items.filter((item) => item.kind === "pre").length;
+  const waiting = [...advances, ...replenishments].sort((a, b) => Number(b.pill.late) - Number(a.pill.late) || a.since.localeCompare(b.since));
+  const kinds = [...new Set(waiting.map((line) => line.kind))] as ApprovalKind[];
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Approvals"
-        description="Large vouchers need your approval before any cash goes out. Smaller ones are already released and just need a review. Oldest first."
-        actions={
-          <Badge variant={preCount > 0 ? "default" : "secondary"}>
-            {preCount > 0
-              ? `${preCount} to approve · ${items.length - preCount} to review`
-              : `${items.length} waiting`}
-          </Badge>
-        }
-      />
-
-      {overdraws.length > 0 ? <OverdrawQueue items={overdraws} /> : null}
-
-      {items.length === 0 && overdraws.length > 0 ? null : items.length === 0 ? (
-        <EmptyState
-          icon={ClipboardCheck}
-          title="Queue clear"
-          description="Large vouchers appear here for approval before release, and released vouchers appear here for review."
-        />
-      ) : (
-        <ApprovalsBoard items={items} viewerId={user.id} />
-      )}
+    <div className="space-y-5">
+      <PageHeader title={w.title} description={w.description} />
+      <ApprovalsBoard waiting={waiting} vouchers={vouchers} extra={overdraws.length} chips={kinds.map((kind) => w.counts[kind](waiting.filter((line) => line.kind === kind).length))}>
+        {overdraws.length ? <OverdrawQueue items={overdraws} /> : null}
+      </ApprovalsBoard>
+      <HowItWorks title={w.how}>
+        <ul className="space-y-3">{w.howSteps.map(([name, text]) => <li key={name}><b className="font-semibold">{name}</b> {text}</li>)}</ul>
+      </HowItWorks>
     </div>
   );
 }
 
-// Payments waiting for an administrator because the fund does not have the cash (oldest first).
-async function loadOverdraws(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  fundNames: Map<string, string>,
-): Promise<OverdrawItem[]> {
+type Funds = Map<string, { name: string; limit: number }>;
+
+/** The vouchers to approve before the cash is released, and the released ones to review, oldest first. */
+async function loadVouchers(supabase: Db, userId: string, fundOf: Funds): Promise<ApprovalItem[]> {
+  const [vouchers, categories] = await Promise.all([
+    supabase
+      .from("vouchers")
+      .select("id, pcv_number, voucher_date, payee, particulars, amount, category_id, fund_id, receipt_path, no_receipt_reason, prepared_by, released_at, submitted_at, status")
+      .in("status", ["submitted", "released"])
+      .neq("prepared_by", userId)
+      .order("created_at", { ascending: true }),
+    supabase.from("categories").select("id, name"),
+  ]);
+  const error = vouchers.error ?? categories.error;
+  if (error || !vouchers.data) throw new Error(error?.message);
+  const preparers = [...new Set(vouchers.data.map((voucher) => voucher.prepared_by))];
+  const paths = vouchers.data.flatMap((voucher) => (voucher.receipt_path ? [voucher.receipt_path] : []));
+  const [people, signed] = await Promise.all([
+    preparers.length ? supabase.from("profiles").select("id, full_name").in("id", preparers) : { data: [], error: null },
+    paths.length ? supabase.storage.from("receipts").createSignedUrls(paths, 3600) : { data: [] },
+  ]);
+  if (people.error) throw new Error(people.error.message);
+  const names = new Map((people.data ?? []).map((person) => [person.id, person.full_name]));
+  const categoryNames = new Map((categories.data ?? []).map((category) => [category.id, category.name]));
+  const urls = new Map((signed.data ?? []).map((file) => [file.path, file.signedUrl]));
+
+  return vouchers.data
+    .map((voucher): ApprovalItem => {
+      const kind = voucher.status === "submitted" ? "pre" : "post";
+      const since = (kind === "pre" ? voucher.submitted_at : voucher.released_at) ?? "";
+      const fund = fundOf.get(voucher.fund_id);
+      const amount = Number(voucher.amount);
+      return {
+        kind, since, id: voucher.id, key: `${voucher.id}:${voucher.status}:${since}`, ref: voucher.pcv_number, payee: voucher.payee, particulars: voucher.particulars, amount,
+        limit: kind === "pre" && fund && amount > fund.limit ? fund.limit : null,
+        category: categoryNames.get(voucher.category_id) ?? "—", fund: fund?.name ?? "—", preparedBy: names.get(voucher.prepared_by) ?? "—", date: voucher.voucher_date,
+        receiptUrl: (voucher.receipt_path && urls.get(voucher.receipt_path)) || null, noReceiptReason: voucher.no_receipt_reason,
+      };
+    })
+    .sort((a, b) => a.since.localeCompare(b.since));
+}
+
+/** The replenishments Accounting has passed: the approver has 24 hours for each. */
+async function loadReplenishments(supabase: Db, fundOf: Funds, now: Date, w: Words): Promise<WaitingLine[]> {
+  const db = supabase as unknown as SupabaseClient<WorkflowDatabase>;
+  const { data, error } = await db.from("replenishments").select("id, request_no, fund_id, total, requested_by, reviewed_at, created_at, approver_due_at").eq("status", "accounting_approved").order("created_at");
+  if (error) throw new Error(error.message);
+  if (!data.length) return [];
+  const people = await supabase.from("profiles").select("id, full_name").in("id", [...new Set(data.flatMap((row) => (row.requested_by ? [row.requested_by] : [])))]);
+  return data.map((row) => {
+    const person = people.data?.find((one) => one.id === row.requested_by)?.full_name ?? "—";
+    const fund = fundOf.get(row.fund_id)?.name ?? "—";
+    const left = row.approver_due_at ? (new Date(row.approver_due_at).getTime() - now.getTime()) / HOUR : null;
+    const since = row.reviewed_at ?? row.created_at;
+    return {
+      key: `p:${row.id}`, kind: "replenishment", person, title: fund, note: [person, row.request_no].join(" · "), amount: Number(row.total), since, href: `/replenishments/${row.id}`,
+      pill: left === null
+        ? { text: w.waited(w.time(Math.floor((now.getTime() - new Date(since).getTime()) / HOUR))), late: false }
+        : left > 0 ? { text: w.dueIn(w.time(Math.floor(left))), late: false } : { text: w.overdue(w.time(Math.floor(-left))), late: true },
+    };
+  });
+}
+
+/** Payments waiting for an administrator because the fund does not have the cash, oldest first. */
+async function loadOverdraws(supabase: Db, fundOf: Funds, w: Words): Promise<OverdrawItem[]> {
   const { data, error } = await supabase
     .from("overdraw_approvals")
     .select("id, kind, fund_id, voucher_id, liquidation_id, amount, cash_on_hand, requested_by, requested_at")
@@ -136,30 +136,25 @@ async function loadOverdraws(
     .order("requested_at", { ascending: true });
   if (error) throw new Error(error.message);
   if (data.length === 0) return [];
-
-  const voucherIds = data.map((row) => row.voucher_id).filter((id): id is string => Boolean(id));
-  const [{ data: vouchers }, { data: people }] = await Promise.all([
-    voucherIds.length
-      ? supabase.from("vouchers").select("id, pcv_number, payee").in("id", voucherIds)
-      : Promise.resolve({ data: [] as { id: string; pcv_number: string; payee: string }[] }),
+  const voucherIds = data.flatMap((row) => (row.voucher_id ? [row.voucher_id] : []));
+  const liquidationIds = data.flatMap((row) => (row.liquidation_id ? [row.liquidation_id] : []));
+  const [vouchers, liquidations, people] = await Promise.all([
+    voucherIds.length ? supabase.from("vouchers").select("id, pcv_number, payee").in("id", voucherIds) : { data: [] },
+    liquidationIds.length ? supabase.from("liquidations").select("id, employee_name").in("id", liquidationIds) : { data: [] },
     supabase.from("profiles").select("id, full_name").in("id", [...new Set(data.map((row) => row.requested_by))]),
   ]);
-
   return data.map((row) => {
-    const voucher = vouchers?.find((v) => v.id === row.voucher_id);
+    const voucher = vouchers.data?.find((one) => one.id === row.voucher_id);
     const release = row.kind === "release";
     return {
       id: row.id,
-      kind: release ? "release" : "reimbursement",
-      fund_name: fundNames.get(row.fund_id) ?? "—",
-      what: release
-        ? `voucher ${voucher?.pcv_number ?? ""} to ${voucher?.payee ?? "—"}`
-        : `reimbursement on liquidation ${shortRef(row.liquidation_id ?? "")}`,
+      fund: fundOf.get(row.fund_id)?.name ?? "—",
+      what: release ? w.below.voucher(voucher?.pcv_number ?? "", voucher?.payee ?? "—") : w.below.reimbursement(liquidations.data?.find((one) => one.id === row.liquidation_id)?.employee_name ?? "—"),
       href: release ? `/vouchers/${row.voucher_id}` : `/liquidations/${row.liquidation_id}`,
       amount: Number(row.amount),
-      cash_on_hand: Number(row.cash_on_hand),
-      requested_by_name: people?.find((p) => p.id === row.requested_by)?.full_name ?? "—",
-      requested_at: row.requested_at,
+      cash: Number(row.cash_on_hand),
+      by: people.data?.find((one) => one.id === row.requested_by)?.full_name ?? "—",
+      at: row.requested_at,
     };
   });
 }

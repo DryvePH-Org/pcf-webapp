@@ -5,12 +5,16 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { WorkflowDatabase } from "@/lib/workflow";
 
-import { positionsInLine, queueState, reportStatus, type QueueStateKey, type ReportKey } from "./queue-view";
+import { sheets as en } from "@/i18n/en/sheets";
+
+import { positionsInLine, queueState, reportStatus, type QueueStateKey, type QueueWords, type ReportKey } from "./queue-view";
 
 export type QueueRow = {
   id: string;
   kind: "liquidation_approved" | "replenishment_approved";
   title: string;
+  /** the liquidation or the replenishment */
+  href: string;
   who: string;
   amount: number;
   fund: string;
@@ -34,7 +38,7 @@ export type QueueHealth = { workbook: string; waiting: number; sending: number; 
 const FINANCIAL = ["liquidation_approved", "replenishment_approved"];
 
 // Every job that moves money to a sheet, for the funds this person may see (an administrator sees them all).
-export async function loadSheetQueue(user: { id: string; role: string }): Promise<{ rows: QueueRow[]; health: QueueHealth[]; checks: SheetCheck[] }> {
+export async function loadSheetQueue(user: { id: string; role: string }, w: QueueWords = en.queue): Promise<{ rows: QueueRow[]; health: QueueHealth[]; checks: SheetCheck[] }> {
   const db = createAdminClient();
   const columns = "id, kind, status, runner_id, started_at, not_before, error, attempts, created_at, updated_at, spreadsheet_id, liquidation_id, replenishment_id";
   const [recent, open] = await Promise.all([
@@ -73,11 +77,12 @@ export async function loadSheetQueue(user: { id: string; role: string }): Promis
     const r = op.replenishment_id ? rep.get(op.replenishment_id) : undefined;
     const fundId = l?.fund_id ?? r?.fund_id;
     if (!fundId || (allowed && !allowed.has(fundId))) continue;
-    const state = queueState(op);
+    const state = queueState(op, undefined, w);
     rows.push({
       id: op.id,
       kind: op.kind as QueueRow["kind"],
-      title: l ? l.pcv_number : r ? `Replenishment ${r.request_no}` : "Unknown",
+      title: l ? l.pcv_number : r ? w.replenishment(r.request_no) : w.unknown,
+      href: op.liquidation_id ? `/liquidations/${op.liquidation_id}` : `/replenishments/${op.replenishment_id}`,
       who: l?.employee_name ?? "",
       amount: Number(l?.total_spent ?? r?.total ?? 0),
       fund: fundName.get(fundId) ?? "",
@@ -85,7 +90,7 @@ export async function loadSheetQueue(user: { id: string; role: string }): Promis
       state: state.key,
       label: state.label,
       detail: state.detail,
-      report: reportStatus(op, bookState.get(op.spreadsheet_id)),
+      report: reportStatus(op, bookState.get(op.spreadsheet_id), undefined, w),
       position: positions.get(op.id) ?? null,
       notBefore: op.not_before,
       attempts: op.attempts,

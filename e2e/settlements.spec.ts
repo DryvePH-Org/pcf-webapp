@@ -44,20 +44,21 @@ test.describe("a custodian is told about cash settlements to do", () => {
     await (await clientFor("admin")).rpc("set_fund_self_approval", { p_fund_id: fundId, p_allowed: false });
   });
 
-  test("the dashboard banner, the menu badge and the settlements page all point at it", async ({ browser, baseURL }) => {
+  test("the home page, the menu badge and the list all point at it", async ({ browser, baseURL }) => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 1000 } });
     await context.addCookies(await cookiesFor("custodian", baseURL!));
     const page = await context.newPage();
     await page.goto("/dashboard");
 
-    await expect(page.getByRole("heading", { name: "1 cash settlement to do" })).toBeVisible();
-    await expect(page.getByText(/Take the change back from/).first()).toBeVisible();
-    await expect(page.getByRole("link", { name: /Cash settlements/ }).first()).toContainText("1");
+    // Home says what to do with how much; the menu entry counts it
+    const todo = page.getByRole("link", { name: /Record cash settlements/ });
+    await expect(todo).toContainText("Cash return ₱");
+    await expect(todo).toContainText("1");
+    await expect(page.getByRole("link", { name: /^Cash advances/ }).getByLabel(/waiting for you/)).toBeVisible();
 
-    await page.locator("a", { hasText: "See all" }).first().click();
-    await expect(page).toHaveURL(/\/settlements$/);
-    await expect(page.getByRole("heading", { name: "To do now (1)" })).toBeVisible();
-    await page.locator("a", { hasText: "Record it" }).first().click();
+    await todo.click();
+    await expect(page).toHaveURL(/\/advances\?stage=settle$/);
+    await page.locator(`a[href="/liquidations/${liquidationId}"]`).first().click();
     await expect(page).toHaveURL(new RegExp(`/liquidations/${liquidationId}$`));
     await expect(page.getByRole("button", { name: "Record cash received back" })).toBeVisible();
   });

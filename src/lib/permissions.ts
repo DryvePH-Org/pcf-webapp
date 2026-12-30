@@ -19,6 +19,7 @@ export const ROLE_LABELS: Record<Role, string> = {
 const ROUTE_RULES: readonly { prefix: string; roles: readonly Role[] }[] = [
   { prefix: "/accounting", roles: ["admin", "accounting"] },
   { prefix: "/funds", roles: ["admin", "accounting"] },
+  { prefix: "/advances", roles: ALL_ROLES },
   { prefix: "/requests", roles: ALL_ROLES },
   { prefix: "/liquidations", roles: ALL_ROLES },
   { prefix: "/sheet-queue", roles: ["admin", "custodian"] },

@@ -12,9 +12,9 @@ export type CalloutTone = "info" | "warning" | "danger" | "success" | "neutral";
 
 const TONES: Record<CalloutTone, { box: string; icon: string; Icon: LucideIcon }> = {
   info: { box: "border-sky-300 bg-sky-50 dark:border-sky-800 dark:bg-sky-950/40", icon: "text-sky-700 dark:text-sky-300", Icon: Info },
-  warning: { box: "border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/40", icon: "text-amber-700 dark:text-amber-300", Icon: TriangleAlert },
-  danger: { box: "border-red-300 bg-red-50 dark:border-red-800 dark:bg-red-950/40", icon: "text-red-700 dark:text-red-300", Icon: CircleAlert },
-  success: { box: "border-emerald-300 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/40", icon: "text-emerald-700 dark:text-emerald-300", Icon: CircleCheck },
+  warning: { box: "border-amber-300 bg-amber-50 dark:border-wait/35 dark:bg-wait-soft", icon: "text-amber-700 dark:text-wait", Icon: TriangleAlert },
+  danger: { box: "border-red-300 bg-red-50 dark:border-late/35 dark:bg-late-soft", icon: "text-red-700 dark:text-late", Icon: CircleAlert },
+  success: { box: "border-emerald-300 bg-emerald-50 dark:border-good/35 dark:bg-good-soft", icon: "text-emerald-700 dark:text-good", Icon: CircleCheck },
   neutral: { box: "border-border bg-muted/50", icon: "text-muted-foreground", Icon: Info },
 };
 

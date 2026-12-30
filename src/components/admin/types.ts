@@ -10,6 +10,7 @@ export type FundRow = {
   custodian_ids: string[];
   custodian_names: string[];
   sheet_ledger: boolean;
+  is_active: boolean;
   expense_tags: string[];
 };
 
@@ -22,6 +23,8 @@ export type CategoryRow = {
   id: string;
   name: string;
   is_active: boolean;
+  /** how many vouchers use it */
+  vouchers: number;
 };
 
 export type UserRow = {

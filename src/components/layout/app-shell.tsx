@@ -10,11 +10,12 @@ import { PetProvider } from "@/components/chewy/pet-context";
 import { LanguagePrompt } from "@/components/layout/language-prompt";
 import { NotificationBell } from "@/components/layout/notification-bell";
 import { BottomTabBar } from "@/components/layout/bottom-tab-bar";
+import { SectionTabs } from "@/components/layout/section-tabs";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { UserMenu } from "@/components/layout/user-menu";
 import { useMessages } from "@/i18n/client";
-import { markNavSeen, refreshNavIndicators } from "@/actions/nav-indicators";
-import { mobileNavFor, navGroupsFor } from "@/lib/navigation";
+import { markNavSeen } from "@/actions/nav-indicators";
+import { mobileNavFor, navFor } from "@/lib/navigation";
 import type { NavIndicators } from "@/lib/nav-indicators";
 import type { Role } from "@/lib/permissions";
 import type { PetSettings } from "@/lib/pet";
@@ -48,7 +49,8 @@ export function AppShell({
 
   const refresh = useCallback(async () => {
     try {
-      setBadges(await refreshNavIndicators());
+      const answer = await fetch("/api/nav-indicators", { cache: "no-store" });
+      if (answer.ok) setBadges((await answer.json()) as NavIndicators);
     } catch {
       // A dropped connection keeps what is shown.
     }
@@ -73,16 +75,16 @@ export function AppShell({
       window.removeEventListener("focus", refresh);
     };
   }, [refresh]);
-  const groups = navGroupsFor(user.role);
+  const items = navFor(user.role);
   const { primary, overflow } = mobileNavFor(user.role);
 
   return (
     <PetProvider initial={user.pet} christmas={christmas}>
     <div className="min-h-svh bg-background print:min-h-0 print:bg-white">
-      <SidebarNav groups={groups} user={user} badges={badges} />
+      <SidebarNav items={items} user={user} badges={badges} />
 
       <div className="flex min-h-svh flex-col lg:pl-64 print:block print:min-h-0 print:pl-0">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-background/95 px-4 backdrop-blur lg:hidden print:hidden">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 bg-background/95 px-4 backdrop-blur lg:hidden print:hidden">
           <Link
             href="/dashboard"
             className="flex min-h-11 items-center gap-2 font-semibold"
@@ -99,7 +101,8 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 py-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:py-10 lg:pb-10 print:max-w-none print:p-0">
+        <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 px-4 py-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:py-7 lg:pb-12 print:max-w-none print:p-0">
+          <SectionTabs role={user.role} badges={badges} />
           {children}
         </main>
       </div>

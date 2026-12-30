@@ -21,7 +21,7 @@ export function FormModeBanner({
     <div
       role="status"
       className={cn(
-        "flex items-start gap-3 rounded-xl bg-primary px-4 py-3 text-primary-foreground print:hidden",
+        "flex items-start gap-3 rounded-xl bg-brand-strong px-4 py-3 text-white print:hidden",
         className,
       )}
     >

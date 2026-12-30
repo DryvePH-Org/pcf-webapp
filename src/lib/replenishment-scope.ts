@@ -1,3 +1,5 @@
+import type { Messages } from "@/i18n";
+import { replenishments } from "@/i18n/en/replenishments";
 import { formatDate } from "@/lib/dates";
 import { formatPHP } from "@/lib/money";
 
@@ -18,30 +20,16 @@ export type ScopeInput = {
 };
 export type Scope = { covers: string; total: string; later: string | null; note: string };
 
-const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
-export function describeScope(input: ScopeInput): Scope {
-  const range =
-    input.firstPcv && input.lastPcv && input.firstPcv !== input.lastPcv ? `${input.firstPcv} to ${input.lastPcv}` : (input.firstPcv ?? "");
-  const dates =
-    input.firstDate && input.lastDate && input.firstDate !== input.lastDate
-      ? `dated ${formatDate(input.firstDate)} to ${formatDate(input.lastDate)}`
-      : input.firstDate
-        ? `dated ${formatDate(input.firstDate)}`
-        : "";
-  const covers = [
-    `This report covers the ${plural(input.entryCount, "expense")} on ${plural(input.voucherCount, "voucher")}`,
-    range ? `(${range}${dates ? `, ${dates}` : ""})` : dates ? `(${dates})` : "",
-    `that were bundled into it when it was prepared on ${formatDate(input.preparedOn)}.`,
-  ]
-    .filter(Boolean)
-    .join(" ");
+// English unless other words are given: the printed copy is always in English.
+export function describeScope(input: ScopeInput, w: Messages["replenishments"]["scope"] = replenishments.scope): Scope {
+  const { firstPcv, lastPcv, firstDate, lastDate, later } = input;
+  const range = firstPcv && lastPcv && firstPcv !== lastPcv ? w.range(firstPcv, lastPcv) : (firstPcv ?? "");
+  const dates = firstDate ? w.dates(formatDate(firstDate), lastDate && lastDate !== firstDate ? formatDate(lastDate) : null) : "";
   return {
-    covers,
-    total: `${formatPHP(input.total)} is the amount this replenishment replaces.`,
-    later: input.later && input.later.count > 0
-      ? `Expenses recorded after that are not in this report: ${plural(input.later.count, "liquidation")} totalling ${formatPHP(input.later.amount)} so far. They count toward the next replenishment.`
-      : null,
-    note: "The Google Sheet and the Accounting page count everything on the ledger, so their totals can be higher than this report.",
+    covers: w.covers(input.entryCount, input.voucherCount, [range, dates].filter(Boolean).join(", "), formatDate(input.preparedOn)),
+    total: w.total(formatPHP(input.total)),
+    later: later && later.count > 0 ? w.later(later.count, formatPHP(later.amount)) : null,
+    note: w.note,
   };
 }

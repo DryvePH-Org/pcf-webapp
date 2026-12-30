@@ -1,13 +1,13 @@
-import { RequestTrail } from "@/components/shared/request-trail";
-import { loadRequestTrail } from "@/lib/request-trail-data";
-import { LiquidationDeadline } from "@/components/liquidations/deadline-indicator";
+import { AdvanceFrame, type Now } from "@/components/advances/advance-frame";
+import { NextAct } from "@/components/advances/next-act";
+import { GlanceCard } from "@/components/shared/glance";
+import { loadAdvanceStory, loadHolders } from "@/lib/advances-data";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { WorkflowDatabase } from "@/lib/workflow";
 import { CustodianReceiptReview } from "@/components/liquidations/custodian-receipt-review";
 import Link from "next/link";
-import { Paperclip } from "lucide-react";
+import { Paperclip, ReceiptText } from "lucide-react";
 import { Callout } from "@/components/shared/callout";
-import { FlowSteps, type FlowStep } from "@/components/shared/flow-steps";
 import { EncodingReport } from "@/components/sheets/encoding-report";
 import { liquidationEncoding } from "@/lib/sheets/encoding";
 import { LiquidationStatusPill } from "@/components/shared/flow-status-pills";
@@ -15,7 +15,6 @@ import { SheetApprovalControl } from "@/components/sheets/approval-control";
 import { sheetsAdmin } from "@/lib/sheets/database";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { PageHeader } from "@/components/layout/page-header";
 import { CsvExportButton } from "@/components/shared/csv-export-button";
 import { LiquidationForm } from "@/components/liquidations/liquidation-form";
 import { QuickLiquidation } from "@/components/liquidations/quick/quick-liquidation";
@@ -33,7 +32,7 @@ import { departmentChoices } from "@/lib/departments";
 import { prefillFromReads, type ReadResult, type ReadState } from "@/lib/receipt-prefill";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { formatPHP } from "@/lib/money";
+import { formatPHP, formatPHPBig } from "@/lib/money";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { LIQUIDATION_LABELS, liquidationDifference } from "@/lib/liquidation";
 import type { Json } from "@/lib/database.types";
@@ -163,33 +162,26 @@ export default async function LiquidationDetailPage({ params, searchParams }: { 
   }
   const nameByCategory = new Map(cats.map(cat => [cat.id, cat.name]));
   const isOwner = user.id === l.owner_id;
-  const settled = Boolean(settlement) || (l.status === "approved" && difference.kind === "none");
-  const steps: FlowStep[] = [
-    { label: m.stepReleased, state: "done" },
-    { label: m.stepFiled, state: l.status === "draft" ? "current" : "done", hint: l.status === "draft" ? m.stepNotSubmitted : undefined },
-    { label: m.stepReview, state: l.status === "submitted" ? "current" : l.status === "flagged" ? "stopped" : l.status === "approved" ? "done" : "todo", hint: l.status === "flagged" ? m.stepNeedsCorrection : undefined },
-    { label: m.stepSettled, state: settled ? "done" : l.status === "approved" ? "current" : "todo", hint: difference.kind === "none" ? m.stepNothingToSettle : undefined },
-  ];
-  const nextStep = () => {
-    if (l.status === "flagged") return <Callout tone="danger" title={isOwner ? m.flaggedOwner : m.flaggedOther}>{l.review_note ? m.note(l.review_note) : m.fixAndResubmit}</Callout>;
-    if (l.status === "draft" && withdrawal.withdrawn_at) return <Callout tone="info" title={isOwner || isFiler ? m.withdrawnMine : m.withdrawnOther}>{withdrawal.withdraw_note ? m.reason(withdrawal.withdraw_note) : null}{isOwner || isFiler ? m.fixAndResubmit : m.reviewAgainAfterSubmit}</Callout>;
-    if (l.status === "draft" && isFiler) return <Callout tone="info" title={m.fillingFor(l.employee_name)}>{m.fillingForBody(l.employee_name.split(/\s+/)[0])} {filerBlocked ? m.fillerBlocked : m.fillerMayReview}</Callout>;
-    if (l.status === "draft" && filedForOwner) return <Callout tone="info" title={isOwner ? m.filledForYou(filing.filed_by_name) : m.filledForOther}>{isOwner ? m.filledForYouBody : m.reviewAfterSubmitted}</Callout>;
+  const [story, holders] = await Promise.all([loadAdvanceStory({ voucherId: l.voucher_id }), loadHolders()]);
+  const w = msgs.advances;
+  const filling = Boolean(editAccess.data);
+  const mine = Boolean(story?.advance.mine);
+  // these steps have more to say than the general words; the settling ones do not
+  const nextStep = (): Now | null => {
+    if (l.status === "flagged") return { title: isOwner ? m.flaggedOwner : m.flaggedOther, body: l.review_note ? m.note(l.review_note) : m.fixAndResubmit, bad: true };
+    if (l.status === "draft" && withdrawal.withdrawn_at) return { title: isOwner || isFiler ? m.withdrawnMine : m.withdrawnOther, body: <>{withdrawal.withdraw_note ? m.reason(withdrawal.withdraw_note) : null}{isOwner || isFiler ? m.fixAndResubmit : m.reviewAgainAfterSubmit}</> };
+    if (l.status === "draft" && isFiler) return { title: m.fillingFor(l.employee_name), body: <>{m.fillingForBody(l.employee_name.split(/\s+/)[0])} {filerBlocked ? m.fillerBlocked : m.fillerMayReview}</> };
+    if (l.status === "draft" && filedForOwner) return { title: isOwner ? m.filledForYou(filing.filed_by_name) : m.filledForOther, body: isOwner ? m.filledForYouBody : m.reviewAfterSubmitted };
     // Quick has its own steps; the plain "draft" note would only push them down
     if (l.status === "draft" && quickMode) return null;
-    if (l.status === "draft") return <Callout tone="info" title={isOwner ? m.draftMine : m.draftOther}>{isOwner ? m.draftMineBody : m.draftOtherBody}</Callout>;
-    if (l.status === "submitted") return canReview ? <Callout tone="warning" title={m.needsReview}>{m.needsReviewBody(databaseOnly)}</Callout> : <Callout tone="info" title={m.waitingReview}>{filerBlocked ? m.waitingReviewFiler : m.waitingReviewBody}</Callout>;
-    if (settled) return <Callout tone="success" title={difference.kind === "none" ? m.fullyReconciled : m.settled}>{difference.kind === "none" ? m.fullyReconciledBody : m.settledBody}</Callout>;
-    if (canApproveReimbursement) return <Callout tone="warning" title={m.reimbursementNeedsYou}>{m.reimbursementNeedsYouBody}</Callout>;
-    if (canSettle) return <Callout tone="warning" title={difference.kind === "return" ? m.nextReturn : m.nextReimburse}>{m.nextSettleBody}</Callout>;
-    if (waitingApproval) return <Callout tone="warning" title={m.waitingApprover}>{m.waitingApproverBody}</Callout>;
-    return <Callout tone="info" title={difference.kind === "return" ? m.waitingReturn : m.waitingReimburse}>{m.waitingSettleBody}</Callout>;
+    if (l.status === "draft" && isOwner) return { title: m.draftMine, body: m.draftMineBody };
+    if (l.status === "submitted") return canReview ? { title: w.now.checkTitle, body: m.needsReviewBody(databaseOnly) } : { title: m.waitingReview, body: filerBlocked ? m.waitingReviewFiler : m.waitingReviewBody };
+    return null;
   };
   const printLines = rows.map(item => ({
     position: item.position, particulars: item.particulars, amount: Number(item.amount),
     receipt: item.receipt_path ? `Attached${(extraByItem.get(item.id) ?? []).length ? ` (+${(extraByItem.get(item.id) ?? []).length} more)` : ""}` : item.no_receipt_reason ? `None: ${item.no_receipt_reason}` : "None",
   }));
-  const trail = await loadRequestTrail(db, { key: "liquidation", id }, msgs.common.trail);
   return <LiquidationPrintProvider pcv={l.pcv_number} name={l.employee_name} pictures={printPictures(rows, extraByItem, receiptRows.data ?? [])}><div className="space-y-6">
     <LiquidationPrintArea><LiquidationPrintSheet
       pcv={l.pcv_number} fund={l.fund_name} statusLabel={LIQUIDATION_LABELS[l.status]} name={l.employee_name}
@@ -201,89 +193,26 @@ export default async function LiquidationDetailPage({ params, searchParams }: { 
       reviewedLine={l.reviewed_at ? `${l.reviewer_name}, ${formatDateTime(l.reviewed_at)}${l.review_note ? `. Note: ${l.review_note}` : ""}` : null}
       settlementNote={settlement ? `${settlement.kind === "return" ? "Cash received back" : "Reimbursement paid"}: ${formatPHP(settlement.amount)} (${formatDateTime(settlement.created_at)})` : null}
     /></LiquidationPrintArea>
-    <div className="space-y-6 print:hidden">
-    <RequestTrail steps={trail} />
-    <div className="print:hidden"><PageHeader title={m.title} description={`${l.pcv_number} · ${l.fund_name}`} actions={<>{quickMode ? null : <><LiquidationPrintButtons /><CsvExportButton filename={`${l.pcv_number}-liquidation.csv`} header={["PCV", "Name", "Department", "Filing date", "Particulars", "Category", "Amount", "Receipt attached", "Missing receipt reason", "Advance", "Total spent", "Return amount", "Reimbursement amount", "Status"]} rows={rows.length ? rows.map(item => [l.pcv_number, l.employee_name, l.department, l.filing_date, item.particulars, flow.flow_version === 2 ? "" : nameByCategory.get(item.category_id) ?? "", item.amount, item.receipt_path ? "Yes" : "No", item.no_receipt_reason ?? "", l.amount_received, l.total_spent, difference.kind === "return" ? difference.amount : "0", difference.kind === "reimbursement" ? difference.amount : "0", LIQUIDATION_LABELS[l.status]]) : [[l.pcv_number, l.employee_name, l.department, l.filing_date, l.unspent_reason ?? "No expenses", "", 0, "No", "", l.amount_received, l.total_spent, difference.amount, "0", LIQUIDATION_LABELS[l.status]]]} /></>}<Link className="tap-link text-sm underline" href="/liquidations">{m.allLiquidations}</Link></>} /></div>
-    {filedForOwner && l.status !== "draft" ? <Callout tone="info" title={m.filedByFor(filing.filed_by_name, l.employee_name)}>{isOwner ? m.filedForYouBody : m.filedForOtherBody}</Callout> : null}
-    {nextStep()}
-    {mayWithdraw ? <WithdrawLiquidation id={id} blocked={withdrawBlocked} /> : null}
-    <LiquidationActions canPrepareApproval={flow.flow_version!==2} id={id} canReview={canReview} canSettle={canSettle} canApproveReimbursement={canApproveReimbursement} amount={difference.amount} kind={difference.kind} />
-    {quickMode ? null : <FlowSteps label={m.progress} steps={steps} />}
-    {user.role === "admin" && l.status !== "draft" ? <LiquidationCorrection id={id} pcv={l.pcv_number} status={LIQUIDATION_LABELS[l.status]} /> : null}
-    {/* While the form below is open for filling in, this read-only report would repeat it (and show the advance as
-        "spent"), so it waits until the liquidation is submitted. */}
-    <section className={`space-y-5 rounded-xl border bg-card p-4 sm:p-6 print:border-black print:bg-white print:text-black${editAccess.data ? " hidden" : ""}`}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="hidden text-xl font-semibold print:block">Liquidation / Reimbursement Form</h1>
-          <h2 className="text-xl font-semibold print:hidden">{m.expenseReport}</h2>
-          <p className="font-mono text-sm text-muted-foreground print:text-black">{l.pcv_number} · {l.fund_name}</p>
-        </div>
-        <LiquidationStatusPill status={l.status} className="print:border print:border-black print:bg-white print:text-black" />
-      </div>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Tile label={m.cashReceived} value={formatPHP(l.amount_received)} />
-        <Tile label={m.actuallySpent} value={formatPHP(l.total_spent)} />
-        <Tile
-          label={difference.kind === "return" ? m.cashToReturn : difference.kind === "reimbursement" ? m.owedToEmployee : m.difference}
-          value={difference.kind === "none" ? m.balanced : formatPHP(difference.amount)}
-          tone={difference.kind === "return" ? "warning" : difference.kind === "reimbursement" ? "info" : "success"}
-        />
-      </div>
-      <LiquidationDeadline releasedAt={voucher.released_at} status={l.status}/>
-      <div className="grid gap-4 sm:grid-cols-3"><Field label={m.name} value={l.employee_name} /><Field label={m.department} value={l.department || m.notEntered} /><Field label={m.filingDate} value={formatDate(l.filing_date)} /></div>
-      <div className="space-y-3">
-        <h3 className="text-sm font-semibold">{m.expenses(rows.length)}</h3>
-        {rows.length === 0 ? <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">{m.noExpenses} {l.unspent_reason ? "" : m.advanceNotSpent}</p> : null}
-        {rows.map(item => (
-          <div key={item.id} className="break-inside-avoid space-y-2 rounded-lg border p-3 sm:p-4">
-            <div className="flex items-start justify-between gap-3">
-              <p className="min-w-0 font-medium"><span className="text-muted-foreground">{item.position}.</span> {item.particulars}</p>
-              <span className="font-semibold whitespace-nowrap tabular-nums">{formatPHP(item.amount)}</span>
-            </div>
-            {flow.flow_version!==2 ? <p className="text-sm text-muted-foreground print:text-black">{nameByCategory.get(item.category_id) ?? "—"}</p> : null}
-            {item.receipt_path ? (
-              urls.has(item.receipt_path)
-                ? <a href={urls.get(item.receipt_path)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-800 underline underline-offset-4"><Paperclip className="size-4" aria-hidden />{m.viewReceipt}</a>
-                : <p className="text-sm font-medium text-destructive">{m.receiptUnavailable}</p>
-            ) : (
-              <p className="rounded-md bg-amber-50 px-2.5 py-1.5 text-sm text-amber-900 print:bg-white print:text-black"><span className="font-semibold">{m.noReceipt}</span> {item.no_receipt_reason || m.noAttachment}</p>
-            )}
-            {(extraByItem.get(item.id) ?? []).length ? (
-              <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                {(extraByItem.get(item.id) ?? []).map((path, index) => urls.has(path)
-                  ? <a key={path} href={urls.get(path)} target="_blank" rel="noreferrer" className="tap-link inline-flex items-center gap-1.5 font-medium text-emerald-800 underline underline-offset-4"><Paperclip className="size-4" aria-hidden />{m.picture(index + 2)}</a>
-                  : <span key={path} className="font-medium text-destructive">{m.pictureUnavailable(index + 2)}</span>)}
-              </div>
-            ) : null}
-          </div>
-        ))}
-      </div>
-      {l.unspent_reason ? <Field label={m.whyNotSpent} value={l.unspent_reason} /> : null}
-      {l.reviewed_at ? <div className="space-y-2 border-t pt-3"><Field label={m.custodianReview} value={`${l.reviewer_name} · ${formatDateTime(l.reviewed_at)}${l.reviewed_by === l.owner_id ? m.selfApproved : ""}`} />{l.review_note ? <Field label={m.reviewNote} value={l.review_note} /> : null}</div> : null}
-      {l.status === "approved" ? (
-        <div id="settlement" className="scroll-mt-20 space-y-2 border-t pt-3">
-          <h3 className="font-semibold">{m.cashSettlement}</h3>
-          {settlement ? (
-            <>
-              <p>{settlement.kind === "return" ? m.cashReceivedBack : m.reimbursementPaid}: <strong>{formatPHP(settlement.amount)}</strong></p>
-              <p className="text-sm text-muted-foreground">{m.recordedBy(settlement.recorder_name, formatDateTime(settlement.created_at))}</p>
-              {settlement.note ? <p>{settlement.note}</p> : null}
-            </>
-          ) : (
-            <p>{difference.kind === "none" ? m.noTransferNeeded : m.pendingSettlement(difference.kind === "return")}</p>
-          )}
-          {voucher.voucher_status === "rejected" ? <p className="text-sm font-medium text-destructive">{m.voucherFlagged}</p> : null}
-          {waitingApproval ? <p className="text-sm font-medium text-amber-800">{m.approverMustApprove(l.total_spent > voucher.per_txn_limit ? formatPHP(voucher.per_txn_limit) : null)}</p> : null}
-          {l.reimbursement_approved_at ? <p className="text-sm">{m.additionalApproved(formatDateTime(l.reimbursement_approved_at))}</p> : null}
-        </div>
-      ) : null}
-    </section>
+      <AdvanceFrame
+        story={story}
+        holders={holders}
+        isRequester={user.role === "requester"}
+        w={w}
+        here={{ paper: "liquidation", title: m.title, line: `${l.employee_name} · ${l.fund_name} · ${l.pcv_number}` }}
+        buttons={<>{quickMode ? null : <><LiquidationPrintButtons /><CsvExportButton filename={`${l.pcv_number}-liquidation.csv`} header={["PCV", "Name", "Department", "Filing date", "Particulars", "Category", "Amount", "Receipt attached", "Missing receipt reason", "Advance", "Total spent", "Return amount", "Reimbursement amount", "Status"]} rows={rows.length ? rows.map(item => [l.pcv_number, l.employee_name, l.department, l.filing_date, item.particulars, flow.flow_version === 2 ? "" : nameByCategory.get(item.category_id) ?? "", item.amount, item.receipt_path ? "Yes" : "No", item.no_receipt_reason ?? "", l.amount_received, l.total_spent, difference.kind === "return" ? difference.amount : "0", difference.kind === "reimbursement" ? difference.amount : "0", LIQUIDATION_LABELS[l.status]]) : [[l.pcv_number, l.employee_name, l.department, l.filing_date, l.unspent_reason ?? "No expenses", "", 0, "No", "", l.amount_received, l.total_spent, difference.amount, "0", LIQUIDATION_LABELS[l.status]]]} /></>}</>}
+        filling={filling}
+        now={nextStep()}
+        act={<>
+          <LiquidationActions canPrepareApproval={flow.flow_version!==2} id={id} canReview={canReview} canSettle={canSettle} canApproveReimbursement={canApproveReimbursement} amount={difference.amount} kind={difference.kind} solid={mine} />
+          {mayWithdraw ? <WithdrawLiquidation id={id} blocked={withdrawBlocked} /> : null}
+          {story ? <NextAct story={story} here="liquidation" lastMode={user.liquidationMode ?? null} w={w} keepGoing={msgs.home.keepGoing} /> : null}
+        </>}
+        notes={filedForOwner && l.status !== "draft" ? <Callout tone="info" title={m.filedByFor(filing.filed_by_name, l.employee_name)}>{isOwner ? m.filedForYouBody : m.filedForOtherBody}</Callout> : null}
+        below={<>
     {editAccess.data && quickMode ? <QuickLiquidation key={`${l.id}:${l.status}:${flow.receipt_review_revision}`} departments={departments} received={Number(l.amount_received).toFixed(2)} reads={quickReads} photoUrls={Object.fromEntries(urls)} initial={{ id: l.id, department: l.department || lastDepartment, filing_date: l.filing_date, unspent_reason: l.unspent_reason ?? "", items: (l.department || flow.receipt_review_revision > 0) ? rows.map(item => ({ id: item.id, sheet_details: { plate: (item.sheet_details as Record<string, string> | null)?.plate ?? "", expense_date: (item.sheet_details as Record<string, string> | null)?.expense_date ?? "" }, particulars: item.particulars, amount: Number(item.amount).toFixed(2), category_id: item.category_id, receipt_path: item.receipt_path ?? "", extra_photos: extraByItem.get(item.id) ?? [], no_receipt_reason: item.no_receipt_reason ?? "" })) : [] }} /> : null}
     {editAccess.data && !quickMode ? <><SwitchToQuick id={l.id} /><LiquidationForm departments={departments} key={`${l.id}:${l.status}:${flow.receipt_review_revision}`} received={Number(l.amount_received).toFixed(2)} initial={{ id: l.id, department: l.department || lastDepartment, filing_date: l.filing_date, unspent_reason: l.unspent_reason ?? "", items: rows.map(item => ({ id: item.id, sheet_details: {plate:(item.sheet_details as Record<string,string>|null)?.plate??''}, particulars: item.particulars, amount: (l.department || flow.receipt_review_revision > 0) ? Number(item.amount).toFixed(2) : "", category_id: item.category_id, receipt_path: item.receipt_path ?? "", extra_photos: extraByItem.get(item.id) ?? [], no_receipt_reason: item.no_receipt_reason ?? "" })) }} /></> : null}
     {sheetJob && encoding ? (
       <EncodingReport
-        title="Google Sheets"
         kind="liquidation"
         info={encoding}
         workbook={typeof sheetSummary?.workbook === "string" ? sheetSummary.workbook : undefined}
@@ -297,13 +226,66 @@ export default async function LiquidationDetailPage({ params, searchParams }: { 
     {canReview && flow.flow_version===2 ? <CustodianReceiptReview key={`${id}:${flow.receipt_review_revision}`} id={id} revision={flow.receipt_review_revision} total={Number(l.total_spent)} advance={Number(l.amount_received)} filingDate={l.filing_date} tags={tagOptions.data??[]} urls={Object.fromEntries(urls)} aiReady={Boolean(process.env.GROQ_API_KEY)} reviewSaved={flow.receipt_reviewed_by===user.id} reviewedByOther={Boolean(flow.receipt_reviewed_by)&&flow.receipt_reviewed_by!==user.id} requested={rows.map(item=>({particulars:item.particulars,amount:String(item.amount)}))} companies={companies} databaseOnly={databaseOnly}
       initial={prefilled.lines} readNotes={prefilled.notes} pictures={picturesByPath} /> : null}
     {receiptRows.data?.length ? <section className="space-y-3 rounded-xl border p-4"><h2 className="font-semibold">{m.receiptEntries}</h2>{receiptRows.data.map(row=><div key={row.id} className="space-y-1 border-t pt-3 text-sm"><p>{row.supplier} · {row.tag} · {formatDate(row.expense_date)}</p><p>{row.particulars} · {formatPHP(row.amount)}</p><p>{m.tin} {row.tin} · {m.plate} {row.plate||'—'} · {m.receipt} {row.receipt_number||'—'}</p><p className="text-muted-foreground">{row.receipt_path ? m.receiptVerified : m.reviewedWithoutReceipt}</p></div>)}</section>:null}
-    <section className="space-y-3 print:hidden"><h2 className="font-semibold">{m.history}</h2><p className="text-sm text-muted-foreground">{m.historyBody(historyPage)}</p>{(revisions.data ?? []).map(r => <details key={r.id} className="rounded-lg border p-3"><summary className="cursor-pointer text-sm">{m.submission(r.revision)} · {statusLabel(r.status)} · {formatDateTime(r.created_at)}</summary><div className="mt-3 space-y-3">{r.review_note ? <p>{r.review_note}</p> : null}{snapshotItems(r.payload).map((item, index) => <div key={index}><p>{item.particulars} · {formatPHP(item.amount)}</p>{item.receipt_path ? (urls.has(item.receipt_path) ? <a href={urls.get(item.receipt_path)} target="_blank" rel="noreferrer" className="tap-link text-sm underline">{m.submittedReceipt}</a> : <p className="text-sm text-destructive">{m.submittedReceiptUnavailable}</p>) : <p className="text-sm">{m.noReceiptReason(item.no_receipt_reason)}</p>}</div>)}</div></details>)}<div className="flex justify-between">{historyPage > 1 ? <Link className="tap-link underline" href={`?history=${historyPage - 1}`}>{m.previousSubmissions}</Link> : <span />}{historyPage * 10 < (revisions.count ?? 0) ? <Link className="tap-link underline" href={`?history=${historyPage + 1}`}>{m.olderSubmissions}</Link> : null}</div></section>
-    </div>
+    {user.role === "admin" && l.status !== "draft" ? <LiquidationCorrection id={id} pcv={l.pcv_number} status={LIQUIDATION_LABELS[l.status]} /> : null}
+        </>}
+        history={(revisions.count ?? 0) === 0 ? null :
+    <section className="space-y-3 border-t pt-4"><h3 className="text-[15px] font-semibold">{m.history}</h3><p className="text-sm text-muted-foreground">{m.historyBody(historyPage)}</p>{(revisions.data ?? []).map(r => <details key={r.id} className="rounded-lg border p-3"><summary className="cursor-pointer text-sm">{m.submission(r.revision)} · {statusLabel(r.status)} · {formatDateTime(r.created_at)}</summary><div className="mt-3 space-y-3">{r.review_note ? <p>{r.review_note}</p> : null}{snapshotItems(r.payload).map((item, index) => <div key={index}><p>{item.particulars} · {formatPHP(item.amount)}</p>{item.receipt_path ? (urls.has(item.receipt_path) ? <a href={urls.get(item.receipt_path)} target="_blank" rel="noreferrer" className="tap-link text-sm underline">{m.submittedReceipt}</a> : <p className="text-sm text-destructive">{m.submittedReceiptUnavailable}</p>) : <p className="text-sm">{m.noReceiptReason(item.no_receipt_reason)}</p>}</div>)}</div></details>)}<div className="flex justify-between">{historyPage > 1 ? <Link className="tap-link underline" href={`?history=${historyPage - 1}`}>{m.previousSubmissions}</Link> : <span />}{historyPage * 10 < (revisions.count ?? 0) ? <Link className="tap-link underline" href={`?history=${historyPage + 1}`}>{m.olderSubmissions}</Link> : null}</div></section>
+        }
+      >
+        {/* While the form is open for filling in, this report would repeat it (and show the advance as "spent"), so it
+            waits until the receipts are sent. */}
+        {filling ? null : <GlanceCard icon={ReceiptText} title={m.expenseReport} hint={`${l.pcv_number} · ${l.fund_name}`} width="all" value={formatPHPBig(l.total_spent)}>
+      <div><LiquidationStatusPill status={l.status} /></div>
+      <div className="grid grid-cols-2 gap-4"><Field label={m.department} value={l.department || m.notEntered} /><Field label={m.filingDate} value={formatDate(l.filing_date)} /></div>
+      <div className="space-y-3">
+        <h3 className="text-sm font-semibold">{m.expenses(rows.length)}</h3>
+        {rows.length === 0 ? <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">{m.noExpenses} {l.unspent_reason ? "" : m.advanceNotSpent}</p> : null}
+        {rows.map(item => (
+          <div key={item.id} className="break-inside-avoid space-y-2 rounded-lg border p-3 sm:p-4">
+            <div className="flex items-start justify-between gap-3">
+              <p className="min-w-0 font-medium"><span className="text-muted-foreground">{item.position}.</span> {item.particulars}</p>
+              <span className="font-semibold whitespace-nowrap tabular-nums">{formatPHP(item.amount)}</span>
+            </div>
+            {flow.flow_version!==2 ? <p className="text-sm text-muted-foreground print:text-black">{nameByCategory.get(item.category_id) ?? "—"}</p> : null}
+            {item.receipt_path ? (
+              urls.has(item.receipt_path)
+                ? <a href={urls.get(item.receipt_path)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-800 dark:text-good underline underline-offset-4"><Paperclip className="size-4" aria-hidden />{m.viewReceipt}</a>
+                : <p className="text-sm font-medium text-destructive">{m.receiptUnavailable}</p>
+            ) : (
+              <p className="rounded-md bg-amber-50 dark:bg-wait-soft px-2.5 py-1.5 text-sm text-amber-900 dark:text-wait print:bg-white print:text-black"><span className="font-semibold">{m.noReceipt}</span> {item.no_receipt_reason || m.noAttachment}</p>
+            )}
+            {(extraByItem.get(item.id) ?? []).length ? (
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                {(extraByItem.get(item.id) ?? []).map((path, index) => urls.has(path)
+                  ? <a key={path} href={urls.get(path)} target="_blank" rel="noreferrer" className="tap-link inline-flex items-center gap-1.5 font-medium text-emerald-800 dark:text-good underline underline-offset-4"><Paperclip className="size-4" aria-hidden />{m.picture(index + 2)}</a>
+                  : <span key={path} className="font-medium text-destructive">{m.pictureUnavailable(index + 2)}</span>)}
+              </div>
+            ) : null}
+          </div>
+        ))}
+      </div>
+      {l.unspent_reason ? <Field label={m.whyNotSpent} value={l.unspent_reason} /> : null}
+      {l.reviewed_at ? <div className="space-y-2 border-t pt-3"><Field label={m.custodianReview} value={`${l.reviewer_name} · ${formatDateTime(l.reviewed_at)}${l.reviewed_by === l.owner_id ? m.selfApproved : ""}`} />{l.review_note ? <Field label={m.reviewNote} value={l.review_note} /> : null}</div> : null}
+      {l.status === "approved" && (settlement || waitingApproval || l.reimbursement_approved_at || voucher.voucher_status === "rejected") ? (
+        <div id="settlement" className="scroll-mt-20 space-y-2 border-t pt-3">
+          <h3 className="font-semibold">{m.cashSettlement}</h3>
+          {settlement ? (
+            <>
+              <p>{settlement.kind === "return" ? m.cashReceivedBack : m.reimbursementPaid}: <strong>{formatPHP(settlement.amount)}</strong></p>
+              <p className="text-sm text-muted-foreground">{m.recordedBy(settlement.recorder_name, formatDateTime(settlement.created_at))}</p>
+              {settlement.note ? <p>{settlement.note}</p> : null}
+            </>
+          ) : (
+            <p>{difference.kind === "none" ? m.noTransferNeeded : m.pendingSettlement(difference.kind === "return")}</p>
+          )}
+          {voucher.voucher_status === "rejected" ? <p className="text-sm font-medium text-destructive">{m.voucherFlagged}</p> : null}
+          {waitingApproval ? <p className="text-sm font-medium text-amber-800 dark:text-wait">{m.approverMustApprove(l.total_spent > voucher.per_txn_limit ? formatPHP(voucher.per_txn_limit) : null)}</p> : null}
+          {l.reimbursement_approved_at ? <p className="text-sm">{m.additionalApproved(formatDateTime(l.reimbursement_approved_at))}</p> : null}
+        </div>
+      ) : null}
+    </GlanceCard>}
+      </AdvanceFrame>
   </div></LiquidationPrintProvider>;
-}
-function Tile({ label, value, tone }: { label: string; value: string; tone?: "warning" | "info" | "success" }) {
-  const box = tone === "warning" ? "bg-amber-50 text-amber-950" : tone === "info" ? "bg-sky-50 text-sky-950" : tone === "success" ? "bg-emerald-50 text-emerald-950" : "bg-muted/60";
-  return <div className={`rounded-lg p-4 print:border print:border-black print:bg-white print:text-black ${box}`}><p className="text-[13px] font-medium opacity-80">{label}</p><p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p></div>;
 }
 function Field({ label, value }: { label: string; value: string }) { return <div className="min-w-0"><p className="text-[13px] font-medium text-muted-foreground print:text-black">{label}</p><p className="mt-1 whitespace-pre-wrap break-words font-medium">{value}</p></div>; }
 function snapshotItems(payload: Json) {

@@ -1,84 +1,46 @@
 "use client";
 
 import { useState } from "react";
-import { useGuardedTransition } from "@/lib/use-single-flight";
 import { useRouter } from "next/navigation";
-import { CircleCheck, Lock, Send, XCircle } from "lucide-react";
+import { CircleCheck, HandCoins, Send, XCircle } from "lucide-react";
 import { toast } from "sonner";
-import { celebrate } from "@/components/chewy/celebrate";
 
-import {
-  approveReplenishment,
-  closeReplenishment,
-  reviewReplenishment,
-  submitReplenishment,
-} from "@/actions/replenishments";
+import { approveReplenishment, closeReplenishment, reviewReplenishment, submitReplenishment } from "@/actions/replenishments";
+import { celebrate } from "@/components/chewy/celebrate";
 import { HandoverDialog } from "@/components/replenishments/handover-dialog";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { mainButton, onHero, onHeroQuiet, sideButton } from "@/components/shared/glance";
 import { ReasonDialog } from "@/components/shared/reason-dialog";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { useMessages } from "@/i18n/client";
 import type { ActionResult } from "@/lib/action-result";
-import { canPerform, type Role } from "@/lib/permissions";
-import type { ReplenishmentStatus } from "@/lib/replenishment-status";
+import type { Turn } from "@/lib/replenishment-turn";
+import { useGuardedTransition } from "@/lib/use-single-flight";
+import { cn } from "@/lib/utils";
 
 type DialogKind = "submit" | "approve" | "reject" | "close";
 
-export function ReplenishmentActions({
-  replenishment,
-  today,
-  viewer,
-}: {
-  replenishment: {
-    id: string;
-    status: ReplenishmentStatus;
-    requested_by: string | null;
-    reviewed_by?: string | null;
-    approver_id?: string | null;
-    total: string;
-    created_at: string;
-    // the approver's 24 hours: "Due in 5 h" or "Overdue 3 h"
-    deadline?: string | null;
-  };
+/** The buttons of one replenishment, on the card that says what to do now. */
+export function ReplenishmentActions({ id, total, prepared, today, turn, children }: {
+  id: string;
+  total: string;
+  /** the day it was prepared */
+  prepared: string;
   // today in Manila, worked out on the server (the handover day cannot be later than this)
   today: string;
-  viewer: { id: string; role: Role };
+  turn: Turn;
+  /** more buttons at the end */
+  children?: React.ReactNode;
 }) {
+  const w = useMessages().replenishments.act;
   const router = useRouter();
   const [dialog, setDialog] = useState<DialogKind | null>(null);
   const [pending, startTransition] = useGuardedTransition();
-
-  const canSubmit =
-    replenishment.status === "draft" &&
-    canPerform(viewer.role, "replenishment.submit") &&
-    (viewer.role === "admin" || replenishment.requested_by === viewer.id);
-  const canReview =
-    replenishment.status === "submitted" &&
-    canPerform(viewer.role, "replenishment.review");
-  const isApproverStage = replenishment.status === "accounting_approved";
-  const canApproveStage =
-    isApproverStage &&
-    ["admin", "approver"].includes(viewer.role) &&
-    ![replenishment.requested_by, replenishment.reviewed_by].includes(
-      viewer.id,
-    );
-  const canRejectApproved =
-    ["approved", "accounting_approved"].includes(replenishment.status) &&
-    canPerform(viewer.role, "replenishment.review");
-  const canClose =
-    replenishment.status === "approved" &&
-    canPerform(viewer.role, "replenishment.close") &&
-    Boolean(replenishment.approver_id);
-
   const close = () => setDialog(null);
+  const main = cn(mainButton, turn.mine && onHero);
+  const side = cn(sideButton, turn.mine && onHeroQuiet);
 
-  function run(action: () => Promise<ActionResult>, successMessage: string) {
+  function run(action: () => Promise<ActionResult>, done: string) {
     startTransition(async () => {
       try {
         const result = await action();
@@ -86,198 +48,68 @@ export function ReplenishmentActions({
           toast.error(result.error);
           return;
         }
-        celebrate(successMessage);
+        celebrate(done);
         close();
         router.refresh();
       } catch (error) {
-        toast.error(
-          error instanceof Error ? error.message : "Something went wrong.",
-        );
+        toast.error(error instanceof Error ? error.message : w.failed);
       }
     });
   }
 
-  if (
-    !canSubmit &&
-    !canReview &&
-    !canClose &&
-    !canRejectApproved &&
-    !canApproveStage
-  )
-    return null;
+  const deciding = turn.review || turn.approve;
+  if (!turn.mine && !turn.takeBack && !turn.edit) return null;
 
   return (
     <>
-      <Card>
-        <CardHeader>
-          <CardTitle>Actions</CardTitle>
-          <CardDescription>
-            {describeState(replenishment.status)}
-            {replenishment.deadline ? (
-              <span className={`ml-2 inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${replenishment.deadline.startsWith("Overdue") ? "bg-destructive/10 text-destructive" : "bg-amber-500/15 text-amber-700 dark:text-amber-400"}`}>
-                Approver: {replenishment.deadline}
-              </span>
-            ) : null}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-wrap gap-2">
-          {canSubmit ? (
-            <Button disabled={pending} onClick={() => setDialog("submit")}>
-              <Send />
-              Submit to accounting
-            </Button>
-          ) : null}
-
-          {canReview || canApproveStage ? (
-            <>
-              <Button disabled={pending} onClick={() => setDialog("approve")}>
-                <CircleCheck />
-                Approve
-              </Button>
-              <Button
-                variant="outline"
-                disabled={pending}
-                onClick={() => setDialog("reject")}
-              >
-                <XCircle />
-                Reject
-              </Button>
-            </>
-          ) : null}
-
-          {canRejectApproved ? (
-            <Button
-              variant="outline"
-              disabled={pending}
-              onClick={() => setDialog("reject")}
-            >
-              Reject and release vouchers
-            </Button>
-          ) : null}
-          {canClose ? (
-            <Button disabled={pending} onClick={() => setDialog("close")}>
-              <Lock />
-              Confirm cash handed to custodian
-            </Button>
-          ) : null}
-        </CardContent>
-      </Card>
+      <div className="flex flex-wrap items-center gap-2">
+        {turn.submit ? <Button className={main} disabled={pending} onClick={() => setDialog("submit")}><Send />{w.submit}</Button> : null}
+        {deciding ? <Button className={main} disabled={pending} onClick={() => setDialog("approve")}><CircleCheck />{w.approve}</Button> : null}
+        {turn.handOver ? <Button className={main} disabled={pending} onClick={() => setDialog("close")}><HandCoins />{w.handOver}</Button> : null}
+        {deciding ? (
+          <Button variant="outline" className={side} disabled={pending} onClick={() => setDialog("reject")}><XCircle />{w.reject}</Button>
+        ) : turn.takeBack ? (
+          <Button variant="outline" className={side} disabled={pending} onClick={() => setDialog("reject")}>{w.takeBack}</Button>
+        ) : null}
+        {children}
+      </div>
 
       {dialog === "submit" ? (
-        <ConfirmDialog
-          open
-          onOpenChange={(open) => {
-            if (!open) close();
-          }}
-          title="Submit this replenishment?"
-          description="Accounting will review the request and its vouchers. You cannot add or remove vouchers after submitting."
-          confirmLabel="Submit"
-          pending={pending}
-          onConfirm={() =>
-            run(
-              () => submitReplenishment(replenishment.id),
-              "Replenishment submitted.",
-            )
-          }
-        />
+        <ConfirmDialog open onOpenChange={(open) => !open && close()} title={w.submitTitle} description={w.submitBody} confirmLabel={w.submitDo} pending={pending} onConfirm={() => run(() => submitReplenishment(id), w.submitted)} />
       ) : null}
-
       {dialog === "approve" ? (
         <ConfirmDialog
           open
-          onOpenChange={(open) => {
-            if (!open) close();
-          }}
-          title="Approve this replenishment?"
-          description={
-            isApproverStage
-              ? "Authorize Accounting to hand the cash to the custodian. Cash changes only when Accounting confirms handover."
-              : "Send the reviewed request and vouchers to an independent Approver. Every replenishment requires this approval."
-          }
-          confirmLabel="Approve"
+          onOpenChange={(open) => !open && close()}
+          title={w.approveTitle}
+          description={turn.approve ? w.approveBody : w.reviewBody}
+          confirmLabel={w.approve}
           pending={pending}
           onConfirm={() =>
             run(
-              () =>
-                isApproverStage
-                  ? approveReplenishment(replenishment.id, true)
-                  : reviewReplenishment({
-                      replenishment_id: replenishment.id,
-                      approve: true,
-                      note: "",
-                    }),
-              isApproverStage
-                ? "Approved for Accounting cash handover."
-                : "Accounting review saved. Sent to Approver.",
+              () => (turn.approve ? approveReplenishment(id, true) : reviewReplenishment({ replenishment_id: id, approve: true, note: "" })),
+              turn.approve ? w.approved : w.reviewed,
             )
           }
         />
       ) : null}
-
       {dialog === "reject" ? (
         <ReasonDialog
           open
-          onOpenChange={(open) => {
-            if (!open) close();
-          }}
-          title="Reject this replenishment"
-          description="The vouchers go back to the pool so they can be bundled into a new request. Tell the custodian what needs to change."
-          label="Reason for rejecting"
-          placeholder="Example: totals do not match the attached receipts."
-          confirmLabel="Reject replenishment"
+          onOpenChange={(open) => !open && close()}
+          title={w.rejectTitle}
+          description={w.rejectBody}
+          label={w.rejectAsk}
+          placeholder={w.rejectExample}
+          confirmLabel={w.rejectDo}
           destructive
           pending={pending}
-          onSubmit={(note) =>
-            run(
-              () =>
-                canApproveStage
-                  ? approveReplenishment(replenishment.id, false, note)
-                  : reviewReplenishment({
-                      replenishment_id: replenishment.id,
-                      approve: false,
-                      note,
-                    }),
-              "Replenishment rejected. Vouchers returned to the pool.",
-            )
-          }
+          onSubmit={(note) => run(() => (turn.approve ? approveReplenishment(id, false, note) : reviewReplenishment({ replenishment_id: id, approve: false, note })), w.rejected)}
         />
       ) : null}
-
       {dialog === "close" ? (
-        <HandoverDialog
-          open
-          onOpenChange={(open) => {
-            if (!open) close();
-          }}
-          total={replenishment.total}
-          today={today}
-          prepared={replenishment.created_at.slice(0, 10)}
-          pending={pending}
-          onSubmit={(input) =>
-            run(
-              () => closeReplenishment(replenishment.id, input),
-              "Replenishment closed. The fund is restored.",
-            )
-          }
-        />
+        <HandoverDialog open onOpenChange={(open) => !open && close()} total={total} today={today} prepared={prepared} pending={pending} onSubmit={(input) => run(() => closeReplenishment(id, input), w.closed)} />
       ) : null}
     </>
   );
-}
-
-function describeState(status: ReplenishmentStatus) {
-  switch (status) {
-    case "draft":
-      return "Prepared before requests went straight to Accounting. Submit it to send it to Accounting.";
-    case "submitted":
-      return "Waiting for accounting to review this request.";
-    case "accounting_approved":
-      return "Accounting reviewed the vouchers. Waiting for independent Approver approval.";
-    case "approved":
-      return "Approver approved. Accounting must confirm the actual cash handover.";
-    case "rejected":
-      return "Rejected. The vouchers were returned to the pool.";
-    case "closed":
-      return "Closed. The fund has been restored.";
-  }
 }

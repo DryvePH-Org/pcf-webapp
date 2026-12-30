@@ -111,6 +111,11 @@ export function ChewyPet({ role, badges, bubble = "above", canBeBig = false, cla
   const floor = useRef<HTMLDivElement>(null);
   const walker = useRef<HTMLDivElement>(null);
   const [x, setX] = useState(0);
+  // where it stands now, for the timers
+  const standing = useRef(0);
+  useEffect(() => {
+    standing.current = x;
+  }, [x]);
   const [walkMs, setWalkMs] = useState(0);
   const [facingLeft, setFacingLeft] = useState(false);
   // what Chewy is busy with right now (a stroll, a yawn, a hop); null when it just sits
@@ -365,18 +370,18 @@ export function ChewyPet({ role, badges, bubble = "above", canBeBig = false, cla
       if (!pastime) return sit();
       const room = Math.max(0, (floor.current?.clientWidth ?? 0) - px);
       if (pastime === "walk" && room >= 12) {
-        setX((from) => {
-          const to = Math.round(Math.random() * room);
-          const ms = Math.max(600, Math.abs(to - from) * 28);
-          setFacingLeft(to < from);
-          setWalkMs(ms);
-          setActivity("walk");
-          timer = window.setTimeout(() => {
-            setActivity(null);
-            sit();
-          }, ms);
-          return to;
-        });
+        // Set outside of setX: React may run what is given to setX twice, and each extra timer would start one more pet life.
+        const from = standing.current;
+        const to = Math.round(Math.random() * room);
+        const ms = Math.max(600, Math.abs(to - from) * 28);
+        setX(to);
+        setFacingLeft(to < from);
+        setWalkMs(ms);
+        setActivity("walk");
+        timer = window.setTimeout(() => {
+          setActivity(null);
+          sit();
+        }, ms);
         return;
       }
       const busy: ChewyMood = pastime === "walk" ? "look" : pastime;

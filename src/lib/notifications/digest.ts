@@ -45,7 +45,7 @@ export function digestItemsFor(role: Role, stats: DigestStats): Item[] {
     stats.readyToRelease > 0 &&
     items.push({
       text: `${plural(stats.readyToRelease, "approved voucher")} ready for you to release the cash`,
-      path: "/vouchers",
+      path: "/advances",
     });
   const review = () =>
     stats.pendingReviews > 0 &&
@@ -59,13 +59,13 @@ export function digestItemsFor(role: Role, stats: DigestStats): Item[] {
     stats.flagged > 0 &&
     items.push({
       text: `${plural(stats.flagged, "flagged voucher")} still unresolved`,
-      path: "/vouchers?status=rejected",
+      path: "/advances?show=flagged",
     });
   const drafts = () =>
     stats.drafts > 0 &&
     items.push({
       text: `${plural(stats.drafts, "draft voucher")} not yet released`,
-      path: "/vouchers?status=draft",
+      path: "/advances?stage=ready",
     });
   const requests = () => {
     if (stats.submittedRequests > 0) {
@@ -237,15 +237,15 @@ export function personalItems(userId: string, role: Role, data: Personal): Item[
     return reviewers.ids.includes(userId) || (reviewers.fallbackToAdmin && role === "admin");
   };
   const requests = data.requests.filter((row) => mine(row.fund_id, row.requester_id)).length;
-  if (requests > 0) items.push({ text: `${plural(requests, "budget request")} waiting for your review`, path: "/requests?status=submitted" });
+  if (requests > 0) items.push({ text: `${plural(requests, "budget request")} waiting for your review`, path: "/advances?stage=asked" });
   const liquidations = data.liquidations.filter((row) => row.status === "submitted" && mine(row.fund_id, row.owner_id)).length;
-  if (liquidations > 0) items.push({ text: `${plural(liquidations, "liquidation")} waiting for your review`, path: "/liquidations?status=submitted" });
+  if (liquidations > 0) items.push({ text: `${plural(liquidations, "liquidation")} waiting for your review`, path: "/advances?stage=check" });
   const flagged = data.liquidations.filter((row) => row.status === "flagged" && row.owner_id === userId).length;
-  if (flagged > 0) items.push({ text: `${plural(flagged, "liquidation")} sent back for your corrections`, path: "/liquidations?status=flagged" });
+  if (flagged > 0) items.push({ text: `${plural(flagged, "liquidation")} sent back for your corrections`, path: "/advances?stage=out" });
   for (const row of data.due.filter((entry) => entry.owner_id === userId)) {
     items.push({
       text: row.overdue ? `Your liquidation for ${row.pcv_number} is overdue` : `Your liquidation for ${row.pcv_number} is due ${new Date(row.due_at).toLocaleString("en-PH", { timeZone: "Asia/Manila", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`,
-      path: "/requests",
+      path: "/advances",
     });
   }
   return items;

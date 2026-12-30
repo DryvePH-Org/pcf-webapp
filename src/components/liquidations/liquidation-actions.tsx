@@ -10,8 +10,10 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { mainButton, onHero, onHeroQuiet, sideButton } from "@/components/shared/glance";
 import { ReasonDialog } from "@/components/shared/reason-dialog";
-export function LiquidationActions({ id, canReview, canPrepareApproval = true, canApproveReimbursement, canSettle, kind, amount }: { id: string; canReview: boolean; canPrepareApproval?: boolean; canApproveReimbursement: boolean; canSettle: boolean; kind: string; amount: string }) {
+import { cn } from "@/lib/utils";
+export function LiquidationActions({ id, canReview, canPrepareApproval = true, canApproveReimbursement, canSettle, kind, amount, solid = false }: { id: string; canReview: boolean; canPrepareApproval?: boolean; canApproveReimbursement: boolean; canSettle: boolean; kind: string; amount: string; /** they sit on the solid card */ solid?: boolean }) {
   const router = useRouter();
   const [dialog, setDialog] = useState<"approve" | "flag" | "settle" | "reimburse" | null>(null);
   const [pending, setPending, isBusy] = usePending();
@@ -27,22 +29,19 @@ export function LiquidationActions({ id, canReview, canPrepareApproval = true, c
     } catch { toast.error("Could not complete the action. Try again."); }
     finally { setPending(false); }
   }
+  if (!canReview && !canSettle && !canApproveReimbursement) return null;
+  const main = cn(mainButton, solid && onHero);
+  const quiet = cn(sideButton, solid && onHeroQuiet);
   return <div className="space-y-3 print:hidden">
-    {canSettle ? <div className="space-y-2"><Label htmlFor="settlement-note">Settlement note (optional)</Label><Textarea id="settlement-note" maxLength={300} value={note} onChange={e => setNote(e.target.value)} disabled={pending} /></div> : null}
-    {canReview ? <section aria-label="Custodian review actions" className="space-y-3 rounded-xl border-2 border-amber-400 bg-amber-50 p-4 dark:border-amber-700 dark:bg-amber-950/40">
-      <div>
-        <h2 className="text-base font-semibold">Your review: choose what to do</h2>
-        <p className="text-sm text-muted-foreground">{canPrepareApproval ? "Approve this liquidation, or send it back so the employee can fix it." : "Check the receipts, save your review, then approve. Or send it back so the employee can fix it."}</p>
-      </div>
-      <div className="flex flex-wrap items-center gap-3">
-        {canPrepareApproval ? <SheetApprovalControl id={id}/> : <Button className="h-12 px-5 text-base" nativeButton={false} render={<a href="#receipt-review" />}>Review receipts and approve</Button>}
-        <Button disabled={pending} variant="destructive" className="h-12 px-5 text-base font-semibold" onClick={() => setDialog("flag")}>Flag for correction</Button>
-      </div>
+    {canSettle ? <div className="space-y-2"><Label htmlFor="settlement-note">Settlement note (optional)</Label><Textarea id="settlement-note" className={cn("min-h-11", solid && "bg-white text-[#121614] dark:bg-white")} rows={1} maxLength={300} value={note} onChange={e => setNote(e.target.value)} disabled={pending} /></div> : null}
+    {canReview ? <section aria-label="Custodian review actions" className="flex flex-wrap items-start gap-2">
+      {canPrepareApproval ? <SheetApprovalControl id={id} className={main} /> : <Button className={main} nativeButton={false} render={<a href="#receipt-review" />}>Review receipts and approve</Button>}
+      <Button disabled={pending} variant={solid ? "outline" : "destructive"} className={quiet} onClick={() => setDialog("flag")}>Flag for correction</Button>
     </section> : null}
-    <div className="flex flex-wrap gap-2">
-      {canApproveReimbursement ? <Button disabled={pending} className="h-11" onClick={() => setDialog("reimburse")}>Approve additional reimbursement</Button> : null}
-      {canSettle ? <Button disabled={pending} className="h-11" onClick={() => setDialog("settle")}>{kind === "return" ? "Record cash received back" : "Record reimbursement paid"}</Button> : null}
-    </div>
+    {canApproveReimbursement || canSettle ? <div className="flex flex-wrap gap-2">
+      {canApproveReimbursement ? <Button disabled={pending} className={main} onClick={() => setDialog("reimburse")}>Approve additional reimbursement</Button> : null}
+      {canSettle ? <Button disabled={pending} className={main} onClick={() => setDialog("settle")}>{kind === "return" ? "Record cash received back" : "Record reimbursement paid"}</Button> : null}
+    </div> : null}
     <ConfirmDialog open={dialog !== null && dialog !== "flag"} onOpenChange={open => { if (!open) setDialog(null); }} title={dialog === "settle" ? "Confirm actual cash movement" : dialog === "reimburse" ? "Approve additional reimbursement?" : "Approve liquidation?"} description={dialog === "settle" ? `Confirm ${formatPHP(amount)} has actually been ${kind === "return" ? "received back into the fund" : "paid to the employee"}. This changes expected cash and cannot be recorded twice.` : dialog === "reimburse" ? "This authorizes the additional payment. Cash changes only when a custodian records payment." : "Confirm that expenses and supporting documents match. This approval does not change cash."} confirmLabel={dialog === "settle" ? "Confirm cash recorded" : "Approve"} pending={pending} onConfirm={() => void perform(dialog ?? "approve")} />
     <ReasonDialog open={dialog === "flag"} onOpenChange={open => { if (!open) setDialog(null); }} title="Flag liquidation" description="Explain what the employee must correct." label="Reason" confirmLabel="Flag for correction" pending={pending} onSubmit={reason => void perform("flag", reason)} />
   </div>;

@@ -13,7 +13,7 @@ export function NavPills({ indicator }: { indicator?: NavIndicator }) {
     <span className="ml-auto flex items-center gap-1">
       {indicator.seen > 0 ? (
         <span
-          className="inline-flex min-w-5 items-center justify-center rounded-full bg-sky-600 px-1.5 text-xs font-semibold text-white"
+          className="inline-flex min-w-5 items-center justify-center rounded-full bg-sky-700 px-1.5 text-xs font-bold text-white"
           aria-label={m.newToSee(indicator.seen)}
         >
           {indicator.seen}
@@ -21,7 +21,7 @@ export function NavPills({ indicator }: { indicator?: NavIndicator }) {
       ) : null}
       {indicator.action > 0 ? (
         <span
-          className="inline-flex min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 text-xs font-semibold text-amber-950"
+          className="inline-flex min-w-5 items-center justify-center rounded-full bg-amber-700 px-1.5 text-xs font-bold text-white"
           aria-label={m.waitingForYou(indicator.action)}
         >
           {indicator.action}
@@ -38,7 +38,7 @@ export function NavDot({ indicator, className }: { indicator?: NavIndicator; cla
   const action = indicator.action > 0;
   return (
     <span
-      className={cn("size-2.5 rounded-full", action ? "bg-amber-500" : "bg-sky-600", className)}
+      className={cn("size-2.5 rounded-full", action ? "bg-amber-600" : "bg-sky-600", className)}
       aria-label={action ? m.dotWaiting : m.dotNew}
     />
   );

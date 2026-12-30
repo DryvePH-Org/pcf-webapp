@@ -1,18 +1,38 @@
+import type { ApprovalKind } from "@/lib/approvals";
+
+/** One voucher to decide on, opened on the page itself. */
 export type ApprovalItem = {
-  // "pre": approve before any cash is released; "post": cash is out, review it.
+  // "pre" waits for approval before cash is released; "post" is a released voucher waiting for review.
   kind: "pre" | "post";
-  submitted_at: string | null;
+  /** changes when it comes back a second time */
+  key: string;
   id: string;
-  pcv_number: string;
-  voucher_date: string;
+  ref: string;
   payee: string;
   particulars: string;
-  amount: string;
-  category_name: string;
-  fund_name: string;
-  prepared_by: string;
-  prepared_by_name: string;
-  released_at: string | null;
-  receipt_url: string | null;
-  no_receipt_reason: string | null;
+  amount: number;
+  /** only when the amount is above it */
+  limit: number | null;
+  category: string;
+  fund: string;
+  preparedBy: string;
+  date: string;
+  /** when it was submitted, or when the cash was released */
+  since: string;
+  receiptUrl: string | null;
+  noReceiptReason: string | null;
+};
+
+/** One line of what waits. A voucher opens here; the others open their own page, where their buttons are on top. */
+export type WaitingLine = {
+  key: string;
+  kind: ApprovalKind;
+  person: string;
+  title: string;
+  note: string;
+  amount: number;
+  since: string;
+  pill: { text: string; late: boolean };
+  href?: string;
+  voucherId?: string;
 };

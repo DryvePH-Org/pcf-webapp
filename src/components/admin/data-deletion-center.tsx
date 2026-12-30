@@ -3,7 +3,7 @@
 import { Callout } from "@/components/shared/callout";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Eye, Loader2, RefreshCw, Trash2 } from "lucide-react";
+import { AlertTriangle, Eye, ListFilter, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { previewDeletion, executeDeletion, retryDeletionFiles } from "@/actions/data-deletion";
 import { deletionPhrase, type DeletionFilters, type DeletionPreview } from "@/lib/deletion";
@@ -11,20 +11,19 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/layout/page-header";
+import { Fold, GlanceCard, mainButton } from "@/components/shared/glance";
 import { OptionSelect } from "@/components/shared/option-select";
 import { ResponsiveDialog } from "@/components/shared/responsive-dialog";
+import { useMessages } from "@/i18n/client";
+import { cn } from "@/lib/utils";
 
 const initial: DeletionFilters = { mode: "receipts", fund: "", custodian: "", from: "", to: "", test: false };
-const modes = [
-  { value: "receipts", label: "Liquidation receipts only" },
-  { value: "photos", label: "Voucher attachments and photos only" },
-  { value: "transactions", label: "Transactions and linked files" },
-  { value: "reset", label: "Reset all app data" },
-];
+const MODES = ["receipts", "photos", "transactions", "reset"] as const;
 
 export function DataDeletionCenter({ funds, custodians }: { funds: { id: string; name: string }[]; custodians: { id: string; name: string }[] }) {
+  const words = useMessages().settings;
+  const w = words.data;
   const router = useRouter();
   const [filters, setFilters] = useState(initial);
   const [preview, setPreview] = useState<DeletionPreview | null>(null);
@@ -46,7 +45,7 @@ export function DataDeletionCenter({ funds, custodians }: { funds: { id: string;
       const result = await previewDeletion(filters);
       if (result.ok) { setPreview(result.preview); setConfirmation(""); }
       else setError(result.error);
-    } catch { setError("Could not prepare preview. Try again."); }
+    } catch { setError(w.previewFailed); }
     finally { working.current = false; setBusy(null); }
   }
   async function remove() {
@@ -56,10 +55,10 @@ export function DataDeletionCenter({ funds, custodians }: { funds: { id: string;
     try {
       const result = await executeDeletion(preview.id, confirmation);
       if (result.ok) {
-        setMessage(result.message); toast.success("Deletion completed");
+        setMessage(result.message); toast.success(w.completed);
         setPreview(null); setConfirmation(""); router.refresh();
       } else setError(result.message);
-    } catch { setError("Could not confirm completion. Retry the same preview safely."); }
+    } catch { setError(w.unsure); }
     finally { working.current = false; setBusy(null); }
   }
   async function cleanup() {
@@ -67,50 +66,85 @@ export function DataDeletionCenter({ funds, custodians }: { funds: { id: string;
     setBusy("cleanup"); setError("");
     try {
       const result = await retryDeletionFiles();
-      if (result.ok) { setMessage(result.message); toast.success("File cleanup checked"); }
-      else setError(result.message);
-    } catch { setError("Cleanup unavailable. Retry later."); }
+      if (result.ok) { setMessage(result.message); toast.success(w.cleaned); }
+      else toast.error(result.message);
+    } catch { toast.error(w.cleanupFailed); }
     finally { working.current = false; setBusy(null); }
   }
 
-  return <div className="space-y-6">
-    <PageHeader title="Data deletion center" description="Choose what to remove, review the affected records, and confirm deletion." />
-    <Callout tone="danger" icon={AlertTriangle} title="Danger zone: deleting cannot be undone">Deleted app data cannot be recovered here. User accounts, Google workbook contents, and the audit trail are kept. You will see exactly what will be removed and must type a confirmation phrase before anything is deleted.</Callout>
-    {error && !preview ? <Alert variant="destructive"><AlertTitle>Could not complete the request</AlertTitle><AlertDescription>{error}</AlertDescription></Alert> : null}
-    {message ? <Alert role="status"><AlertTitle>Update complete</AlertTitle><AlertDescription>{message}</AlertDescription></Alert> : null}
-    <Card>
-      <CardHeader><CardTitle>Choose data to delete</CardTitle><CardDescription>Filters narrow the scope before you review and confirm.</CardDescription></CardHeader>
-      <CardContent>
-        <fieldset disabled={busy !== null} className="space-y-5">
-          <div className="space-y-2"><Label htmlFor="deletion-mode">Delete type</Label><OptionSelect id="deletion-mode" options={modes} value={filters.mode} onValueChange={value => change(value === "reset" ? { ...initial, mode: "reset" } : { mode: value as DeletionFilters["mode"] })} disabled={busy !== null} /></div>
-          {reset ? <Alert><AlertTitle>What a full reset removes</AlertTitle><AlertDescription>Transactions, uploaded receipts and photos, funds, categories, notification history, and the Accounting sheet cache. Workbook mappings remain, but fund assignments are cleared and automation is disabled until reassigned. Refresh can import Google history again.</AlertDescription></Alert> : <>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="min-w-0 space-y-2"><Label htmlFor="deletion-fund">Fund</Label><OptionSelect id="deletion-fund" options={[{ value: "", label: "All funds" }, ...funds.map(fund => ({ value: fund.id, label: fund.name }))]} value={filters.fund} onValueChange={fund => change({ fund })} disabled={busy !== null} /></div>
-              <div className="min-w-0 space-y-2"><Label htmlFor="deletion-custodian">Assigned custodian</Label><OptionSelect id="deletion-custodian" options={[{ value: "", label: "All custodians" }, ...custodians.map(person => ({ value: person.id, label: person.name }))]} value={filters.custodian} onValueChange={custodian => change({ custodian })} disabled={busy !== null} /></div>
-              <div className="space-y-2"><Label htmlFor="deletion-from">Created from (Manila)</Label><Input id="deletion-from" type="date" value={filters.from} onChange={event => change({ from: event.target.value })} /></div>
-              <div className="space-y-2"><Label htmlFor="deletion-to">Created through (Manila)</Label><Input id="deletion-to" type="date" value={filters.to} min={filters.from || undefined} onChange={event => change({ to: event.target.value })} /></div>
+  const phrase = deletionPhrase(filters.mode);
+  const counts: [keyof typeof w.counts, number][] = preview
+    ? [["files", preview.plan.files.length], ...(records ? ([["vouchers", preview.plan.vouchers.length], ["liquidations", preview.plan.liquidations.length], ["requests", preview.plan.requests.length], ["replenishments", preview.plan.replenishments.length], ["funds", preview.plan.funds], ["categories", preview.plan.categories]] as [keyof typeof w.counts, number][]) : [])]
+    : [];
+  const field = "min-w-0 space-y-1.5 [&_[data-slot=select-trigger]]:h-12 [&_input]:h-12";
+
+  return (
+    <div className="space-y-5">
+      <PageHeader title={w.title} description={w.description} />
+      <Callout tone="danger" icon={AlertTriangle} title={w.danger}>{w.dangerSay}</Callout>
+      {message ? <Alert role="status"><AlertTitle>{w.done}</AlertTitle><AlertDescription>{message}</AlertDescription></Alert> : null}
+
+      <fieldset disabled={busy !== null} className="min-w-0 space-y-4">
+        <GlanceCard icon={Trash2} title={w.what} hint={w.whatHint} width="all">
+          <div role="radiogroup" aria-label={w.what} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {MODES.map((mode) => {
+              const on = filters.mode === mode;
+              const [name, say] = w.modes[mode];
+              return (
+                <label key={mode} className={cn("flex min-h-12 cursor-pointer gap-3 rounded-2xl p-3.5 has-focus-visible:ring-3 has-focus-visible:ring-ring/50", on ? (mode === "reset" ? "bg-late-soft" : "bg-brand-soft") : "bg-background hover:bg-accent")}>
+                  <input type="radio" name="deletion-mode" value={mode} checked={on} onChange={() => change(mode === "reset" ? { ...initial, mode } : { mode })} className="mt-0.5 size-5 shrink-0 accent-primary outline-none" />
+                  <span className="min-w-0">
+                    <span className={cn("block text-[15px] leading-snug font-semibold", mode === "reset" && "text-late")}>{name}</span>
+                    <span className="block text-[13px] leading-snug text-muted-foreground">{say}</span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </GlanceCard>
+
+        <GlanceCard icon={reset ? AlertTriangle : ListFilter} title={reset ? w.resetTitle : w.which} hint={reset ? w.modes.reset[1] : w.whichHint} width="all">
+          {reset ? <p className="text-[15px] leading-relaxed">{w.resetSay}</p> : (
+            <>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <div className={field}><Label htmlFor="deletion-fund">{w.fund}</Label><OptionSelect id="deletion-fund" options={[{ value: "", label: w.allFunds }, ...funds.map((fund) => ({ value: fund.id, label: fund.name }))]} value={filters.fund} onValueChange={(fund) => change({ fund })} disabled={busy !== null} /></div>
+                <div className={field}><Label htmlFor="deletion-custodian">{w.custodian}</Label><OptionSelect id="deletion-custodian" options={[{ value: "", label: w.allCustodians }, ...custodians.map((person) => ({ value: person.id, label: person.name }))]} value={filters.custodian} onValueChange={(custodian) => change({ custodian })} disabled={busy !== null} /></div>
+                <div className={field}><Label htmlFor="deletion-from">{w.from}</Label><Input id="deletion-from" type="date" value={filters.from} onChange={(event) => change({ from: event.target.value })} /></div>
+                <div className={field}><Label htmlFor="deletion-to">{w.to}</Label><Input id="deletion-to" type="date" value={filters.to} min={filters.from || undefined} onChange={(event) => change({ to: event.target.value })} /></div>
+              </div>
+              <Label className="flex min-h-11 items-center gap-3 text-[15px] leading-snug font-normal"><input type="checkbox" className="size-5 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-ring" checked={filters.test} onChange={(event) => change({ test: event.target.checked })} />{w.test}</Label>
+              <p className="text-[13px] leading-snug text-muted-foreground">{w.note}</p>
+            </>
+          )}
+          {/* beside the button that was pressed: at the top of the page a phone would not show it */}
+          {error && !preview ? <Alert variant="destructive"><AlertTitle>{w.problem}</AlertTitle><AlertDescription>{error}</AlertDescription></Alert> : null}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <Button type="button" className={mainButton} disabled={busy !== null} onClick={() => void prepare()}>{busy === "preview" ? <Loader2 className="animate-spin" /> : <Eye />}{busy === "preview" ? w.previewing : w.preview}</Button>
+            <p className="text-[13px] text-muted-foreground">{w.previewSay}</p>
+          </div>
+        </GlanceCard>
+      </fieldset>
+
+      <Fold icon={RefreshCw} title={w.cleanup} hint={w.cleanupHint}>
+        <Button variant="outline" type="button" className="h-12 px-5 text-[15px] max-sm:w-full" disabled={busy !== null} onClick={() => void cleanup()}><RefreshCw className={busy === "cleanup" ? "animate-spin" : undefined} />{busy === "cleanup" ? w.cleaning : w.cleanupButton}</Button>
+      </Fold>
+
+      <ResponsiveDialog open={preview !== null} onOpenChange={(open) => { if (!open && busy !== "delete") { setPreview(null); setConfirmation(""); setError(""); } }} title={w.review} description={w.reviewSay}>
+        {preview ? (
+          <div className="min-w-0 space-y-5">
+            {error ? <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert> : null}
+            <dl className="grid grid-cols-2 gap-2">
+              {counts.map(([key, count]) => <div key={key} className={cn("rounded-2xl p-3", count ? "bg-late-soft" : "bg-background")}><dt className="text-[13px] leading-snug text-muted-foreground">{w.counts[key]}</dt><dd className={cn("text-xl font-bold tabular-nums", count ? "text-late" : "text-muted-foreground")}>{count.toLocaleString("en-PH")}</dd></div>)}
+            </dl>
+            <p className="text-sm">{records ? w.alsoGone : w.recordsStay}</p>
+            <div className="space-y-1.5"><Label htmlFor="deletion-confirmation">{w.type(phrase)}</Label><Input id="deletion-confirmation" className="h-12 text-base" autoComplete="off" spellCheck={false} maxLength={30} value={confirmation} disabled={busy !== null} onChange={(event) => setConfirmation(event.target.value)} /><p className="text-[13px] text-muted-foreground">{w.typeSay}</p></div>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button variant="outline" className="h-12 px-5 text-[15px]" disabled={busy !== null} onClick={() => { setPreview(null); setError(""); }}>{words.cancel}</Button>
+              <Button variant="destructive" className="h-auto min-h-12 max-w-full px-5 py-2.5 text-[15px] whitespace-normal" disabled={busy !== null || confirmation !== phrase} onClick={() => void remove()}>{busy === "delete" ? <Loader2 className="animate-spin" /> : <Trash2 />}{busy === "delete" ? w.deleting : reset ? w.deleteAll : w.deleteSelected}</Button>
             </div>
-            <Label className="flex min-h-11 items-center gap-3"><input type="checkbox" className="size-4 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-ring" checked={filters.test} onChange={event => change({ test: event.target.checked })} />Test records only: funds whose name starts with E2E TEST</Label>
-            <p className="text-sm text-muted-foreground">Dates use the parent voucher’s creation date. Custodian filters include funds currently assigned to that custodian. Removing transactions recalculates app balances; filters cannot split a replenishment cycle.</p>
-          </>}
-        </fieldset>
-      </CardContent>
-      <CardFooter className="justify-end"><Button type="button" disabled={busy !== null} onClick={() => void prepare()}>{busy === "preview" ? <Loader2 className="animate-spin" /> : <Eye />}{busy === "preview" ? "Preparing preview…" : "Preview deletion"}</Button></CardFooter>
-    </Card>
-    <Card>
-      <CardHeader><CardTitle>Pending file cleanup</CardTitle><CardDescription>If file removal was interrupted, retry it without repeating the record deletion.</CardDescription></CardHeader>
-      <CardFooter className="justify-end"><Button variant="outline" type="button" disabled={busy !== null} onClick={() => void cleanup()}><RefreshCw className={busy === "cleanup" ? "animate-spin" : undefined} />{busy === "cleanup" ? "Cleaning up…" : "Retry pending file cleanup"}</Button></CardFooter>
-    </Card>
-    <ResponsiveDialog open={preview !== null} onOpenChange={open => { if (!open && busy !== "delete") { setPreview(null); setConfirmation(""); setError(""); } }} title="Review deletion" description="Review the scope below. This preview expires in 10 minutes.">
-      {preview ? <div className="space-y-5">
-        {error ? <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert> : null}
-        <dl className="grid grid-cols-2 gap-4 rounded-lg bg-muted p-4 text-sm">
-          {[['Uploaded files', preview.plan.files.length], ...(records ? [['Vouchers', preview.plan.vouchers.length], ['Liquidations', preview.plan.liquidations.length], ['Budget requests', preview.plan.requests.length], ['Replenishments', preview.plan.replenishments.length], ['Funds', preview.plan.funds], ['Categories', preview.plan.categories]] : [])].map(([label, count]) => <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="mt-1 font-semibold tabular-nums">{count}</dd></div>)}
-        </dl>
-        <p className="text-sm text-muted-foreground">{records ? "Linked lines, revisions, cash settlements, and sync reports will also be removed." : "Financial records stay. Attachment links are cleared and marked as removed by an administrator."}</p>
-        <div className="space-y-2"><Label htmlFor="deletion-confirmation">Type {deletionPhrase(filters.mode)}</Label><Input id="deletion-confirmation" autoComplete="off" spellCheck={false} maxLength={30} value={confirmation} disabled={busy !== null} onChange={event => setConfirmation(event.target.value)} /><p className="text-xs text-muted-foreground">The text must match exactly. This action cannot be undone.</p></div>
-        <div className="-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end"><Button variant="outline" disabled={busy !== null} onClick={() => { setPreview(null); setError(""); }}>Cancel</Button><Button variant="destructive" disabled={busy !== null || confirmation !== deletionPhrase(filters.mode)} onClick={() => void remove()}>{busy === "delete" ? <Loader2 className="animate-spin" /> : <Trash2 />}{busy === "delete" ? "Deleting…" : `Permanently delete ${reset ? "all app data" : "selected data"}`}</Button></div>
-      </div> : null}
-    </ResponsiveDialog>
-  </div>;
+          </div>
+        ) : null}
+      </ResponsiveDialog>
+    </div>
+  );
 }

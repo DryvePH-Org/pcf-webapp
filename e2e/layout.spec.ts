@@ -9,12 +9,11 @@ test.skip(
 
 const PAGES = [
   "/dashboard",
-  "/vouchers",
+  "/advances",
   "/approvals",
   "/replenishments",
   "/audit",
-  "/requests",
-  "/liquidations",
+  "/advances?stage=past",
   "/accounting",
   "/admin/sheets",
   "/admin/data",

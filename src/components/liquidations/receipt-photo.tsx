@@ -65,7 +65,7 @@ export function ReceiptPhoto({
           </span>
         ) : attached ? (
           <>
-            <span className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700 dark:text-emerald-400" role="status">
+            <span className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700 dark:text-good" role="status">
               <span aria-hidden="true">✓</span> Photo attached
             </span>
             {url ? (
@@ -92,7 +92,7 @@ export function ReceiptPhoto({
         )}
       </div>
       {failed ? (
-        <p className="flex items-center gap-1.5 text-sm font-medium text-red-700 dark:text-red-300">
+        <p className="flex items-center gap-1.5 text-sm font-medium text-red-700 dark:text-late">
           <CircleAlert aria-hidden="true" className="size-4" /> {failed}
         </p>
       ) : null}

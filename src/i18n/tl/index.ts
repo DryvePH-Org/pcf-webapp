@@ -1,10 +1,20 @@
 import type { PartialMessages } from "@/i18n";
 import { account } from "@/i18n/tl/account";
+import { accounting } from "@/i18n/tl/accounting";
+import { advances } from "@/i18n/tl/advances";
+import { approvals } from "@/i18n/tl/approvals";
+import { audit } from "@/i18n/tl/audit";
 import { common } from "@/i18n/tl/common";
 import { dashboard } from "@/i18n/tl/dashboard";
+import { funds } from "@/i18n/tl/funds";
+import { home } from "@/i18n/tl/home";
 import { liquidation } from "@/i18n/tl/liquidation";
 import { quick } from "@/i18n/tl/quick";
+import { replenishments } from "@/i18n/tl/replenishments";
 import { requests } from "@/i18n/tl/requests";
+import { settings } from "@/i18n/tl/settings";
+import { sheets } from "@/i18n/tl/sheets";
 import { shell } from "@/i18n/tl/shell";
+import { vouchers } from "@/i18n/tl/vouchers";
 
-export const tl: PartialMessages = { account, common, dashboard, liquidation, quick, requests, shell };
+export const tl: PartialMessages = { account, accounting, advances, approvals, audit, common, dashboard, funds, home, liquidation, quick, replenishments, requests, settings, sheets, shell, vouchers };

@@ -205,7 +205,7 @@ export function LiquidationPrintButtons() {
             <p className="text-muted-foreground">{m.noPictures}</p>
           )}
           {separate.length ? (
-            <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-50">
+            <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-950 dark:border-wait/35 dark:bg-wait-soft dark:text-wait">
               <p className="font-medium">{m.separateTitle}</p>
               <ul>
                 {separate.map((file) => (

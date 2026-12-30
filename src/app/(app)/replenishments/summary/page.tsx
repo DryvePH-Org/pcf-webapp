@@ -1,15 +1,16 @@
 import Link from "next/link";
-import { FileSpreadsheet } from "lucide-react";
+import { ArrowLeft, FileSpreadsheet } from "lucide-react";
 
 import { PageHeader } from "@/components/layout/page-header";
 import { PrintButton } from "@/components/layout/print-button";
-import { AccountSummaryView, ChoiceLinks } from "@/components/replenishments/account-summary-view";
+import { AccountSummaryCard, AccountSummaryView, ChoiceLinks } from "@/components/replenishments/account-summary-view";
 import { Callout } from "@/components/shared/callout";
 import { CsvExportButton } from "@/components/shared/csv-export-button";
 import { EmptyState } from "@/components/shared/empty-state";
+import { topButtons } from "@/components/shared/glance";
 import { ReadSheetButton } from "@/components/sheets/read-sheet-button";
 import { SheetProblem } from "@/components/sheets/sheet-problem";
-import { Button } from "@/components/ui/button";
+import { getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
 import { formatDateTime } from "@/lib/dates";
 import { isGrokbotBook } from "@/lib/grokbot/targets";
@@ -26,6 +27,8 @@ const url = (fund: string, choice: string) => `/replenishments/summary?${new URL
 export default async function AccountSummaryPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const viewer = await requireUser("/replenishments");
   const params = await searchParams;
+  const messages = (await getMessages()).replenishments;
+  const w = messages.sum;
 
   // Only the funds this person may see; their sheets are then read with the server's own access.
   const funds = await (await createClient()).from("funds").select("id, name").order("name");
@@ -42,13 +45,17 @@ export default async function AccountSummaryPage({ searchParams }: { searchParam
   const selected = options.find((option) => option.fund.id === params.fund) ?? options[0];
 
   const back = (
-    <Button variant="outline" nativeButton={false} render={<Link href="/replenishments" />}>Back</Button>
+    <Link href="/replenishments" className="tap-link inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold text-brand-text underline-offset-4 hover:underline print:hidden">
+      <ArrowLeft className="size-4" aria-hidden />
+      {messages.back}
+    </Link>
   );
   if (!selected)
     return (
-      <div className="space-y-6">
-        <PageHeader title="Summary of accounts" actions={back} />
-        <EmptyState icon={FileSpreadsheet} title="No fund sheet to show" description="The summary appears for funds that keep their ledger in a Google Sheet." />
+      <div className="space-y-5">
+        {back}
+        <PageHeader title={messages.summary} />
+        <EmptyState icon={FileSpreadsheet} title={w.none} description={w.noneSay} />
       </div>
     );
 
@@ -70,50 +77,52 @@ export default async function AccountSummaryPage({ searchParams }: { searchParam
   const canRead = (viewer.role === "admin" || viewer.role === "accounting") && isGrokbotBook(book.id);
   const age = readAge(book.last_synced_at);
 
+  const nameOf = (label: string) => w.labels[label] ?? label;
+
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Summary of accounts"
-        description="What was spent per account: for the current fund, one replenishment, or the whole sheet tab."
-        actions={
-          <>
+    <>
+      {/* on paper: the form as it always was */}
+      <div className="hidden space-y-6 print:block">
+        <PageHeader title="Summary of accounts" description="What was spent per account: for the current fund, one replenishment, or the whole sheet tab." />
+        <AccountSummaryView
+          fundName={fund.name}
+          summary={summary}
+          latest={latest}
+          readLabel={book.last_synced_at ? `From the sheet as read on ${formatDateTime(book.last_synced_at)}` : "The sheet has not been read yet"}
+        />
+      </div>
+
+      <div className="space-y-4 print:hidden">
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-3">
             {back}
-            <PrintButton />
-            <CsvExportButton
-              key={`${fund.id}:${summary.id}`}
-              filename={`summary-${book.id}-${summary.label.replace("#", "").replace(/\s+/g, "-").toLowerCase()}.csv`}
-              header={["Fund", "Summary for", "Account", "Entries", "Amount"]}
-              rows={summary.accounts.map((account) => [fund.name, summary.label, account.tag, account.count, account.amount.toFixed(2)])}
-            />
-          </>
-        }
-      />
-      {options.length > 1 ? (
-        <ChoiceLinks title="Fund" links={options.map((option) => ({ id: option.fund.id, label: option.fund.name, href: url(option.fund.id, CURRENT), active: option.fund.id === fund.id }))} />
-      ) : null}
-      <ChoiceLinks title="Summary for" links={summaries.map((entry) => ({ id: entry.id, label: entry.label, href: url(fund.id, entry.id), active: entry.id === summary.id }))} />
-      {!markersKnown ? (
-        <Callout tone="info" title="Only the whole tab for now">
-          The app has not read where the green markers are in this sheet yet. The current fund and each replenishment appear after the next read of the sheet.
-        </Callout>
-      ) : missing ? (
-        <Callout tone="warning" title={`Replenishment #${asked} is not in the sheet's current tab`}>
-          Showing the current fund instead. A replenishment is listed once its green marker is in the sheet and the app has read it.
-        </Callout>
-      ) : null}
-      <AccountSummaryView
-        fundName={fund.name}
-        summary={summary}
-        latest={latest}
-        readLabel={book.last_synced_at ? `From the sheet as read on ${formatDateTime(book.last_synced_at)}` : "The sheet has not been read yet"}
-      />
-      <div className="space-y-3 print:hidden">
-        <SheetProblem syncError={book.sync_error} />
-        {age.stale ? (
-          <p className="text-sm text-amber-700 dark:text-amber-400">{age.label}. Edits made by hand in the sheet since then are not in this summary yet.</p>
+            <div className={topButtons}>
+              <PrintButton />
+              <CsvExportButton
+                key={`${fund.id}:${summary.id}`}
+                label={messages.exportCsv}
+                filename={`summary-${book.id}-${summary.label.replace("#", "").replace(/\s+/g, "-").toLowerCase()}.csv`}
+                header={["Fund", "Summary for", "Account", "Entries", "Amount"]}
+                rows={summary.accounts.map((account) => [fund.name, summary.label, account.tag, account.count, account.amount.toFixed(2)])}
+              />
+            </div>
+          </div>
+          <PageHeader title={messages.summary} description={w.description} />
+        </div>
+        {options.length > 1 ? (
+          <ChoiceLinks title={w.fund} links={options.map((option) => ({ id: option.fund.id, label: option.fund.name, href: url(option.fund.id, CURRENT), active: option.fund.id === fund.id }))} />
         ) : null}
+        <ChoiceLinks title={w.choose} links={summaries.map((entry) => ({ id: entry.id, label: nameOf(entry.label), href: url(fund.id, entry.id), active: entry.id === summary.id }))} />
+        {!markersKnown ? (
+          <Callout tone="info" title={w.onlyWhole}>{w.onlyWholeBody}</Callout>
+        ) : missing ? (
+          <Callout tone="warning" title={w.missing(asked)}>{w.missingBody}</Callout>
+        ) : null}
+        <AccountSummaryCard title={`${fund.name} · ${nameOf(summary.label)}`} summary={summary} latest={latest} read={book.last_synced_at ? w.readOn(formatDateTime(book.last_synced_at)) : w.notRead} w={messages} />
+        <SheetProblem syncError={book.sync_error} />
+        {age.stale ? <p className="text-sm text-wait">{age.label}. {w.stale}</p> : null}
         {canRead ? <ReadSheetButton book={book.id} /> : null}
       </div>
-    </div>
+    </>
   );
 }

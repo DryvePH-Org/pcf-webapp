@@ -32,13 +32,8 @@ import { ReasonDialog } from "@/components/shared/reason-dialog";
 import { ResponsiveDialog } from "@/components/shared/responsive-dialog";
 import { ReceiptUploader } from "@/components/vouchers/receipt-uploader";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { cn } from "@/lib/utils";
+import { mainButton, onHero, onHeroQuiet, sideButton } from "@/components/shared/glance";
 import type { ActionResult } from "@/lib/action-result";
 import { formatPHP } from "@/lib/money";
 import { canPerform, type Role } from "@/lib/permissions";
@@ -58,6 +53,7 @@ type DialogKind =
 export function VoucherActions({
   voucher,
   viewer,
+  solid = false,
 }: {
   voucher: {
     id: string;
@@ -75,6 +71,8 @@ export function VoucherActions({
     replenishment_id: string | null;
   };
   viewer: { id: string; role: Role };
+  /** they sit on the solid card */
+  solid?: boolean;
 }) {
   const router = useRouter();
   const [dialog, setDialog] = useState<DialogKind | null>(null);
@@ -151,20 +149,17 @@ export function VoucherActions({
     canVoid;
 
   if (!hasActions) return null;
+  const main = cn("order-first", mainButton, solid && onHero);
+  const quiet = cn(sideButton, solid && onHeroQuiet);
 
   return (
     <>
-      <Card>
-        <CardHeader>
-          <CardTitle>Actions</CardTitle>
-          <CardDescription>
-            {describeState(voucher, { preApproved, own })}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
+      <div className="space-y-3">
+        {(isDraft && voucher.needs_approval) || isReleased ? <p className={cn("text-sm", !solid && "text-muted-foreground")}>{describeState(voucher, { preApproved, own })}</p> : null}
           <div className="flex flex-wrap gap-2">
             {canSubmit ? (
               <Button
+                className={main}
                 disabled={!hasProof || pending}
                 title={
                   hasProof
@@ -180,6 +175,7 @@ export function VoucherActions({
 
             {canEdit ? (
               <Button
+                className={quiet}
                 variant="outline"
                 nativeButton={false}
                 render={<Link href={`/vouchers/${voucher.id}/edit`} />}
@@ -191,6 +187,7 @@ export function VoucherActions({
 
             {canRelease ? (
               <Button
+                className={main}
                 disabled={!hasProof || pending}
                 title={
                   hasProof
@@ -205,7 +202,7 @@ export function VoucherActions({
             ) : null}
 
             {canApprove ? (
-              <Button disabled={pending} onClick={() => setDialog("approve")}>
+              <Button className={main} disabled={pending} onClick={() => setDialog("approve")}>
                 <CircleCheck />
                 Approve
               </Button>
@@ -213,6 +210,7 @@ export function VoucherActions({
 
             {canReturn ? (
               <Button
+                className={quiet}
                 variant="outline"
                 disabled={pending}
                 onClick={() => setDialog("return")}
@@ -224,6 +222,7 @@ export function VoucherActions({
 
             {canFlag ? (
               <Button
+                className={quiet}
                 variant="outline"
                 disabled={pending}
                 onClick={() => setDialog("flag")}
@@ -235,6 +234,7 @@ export function VoucherActions({
 
             {canAttach ? (
               <Button
+                className={quiet}
                 variant="outline"
                 disabled={pending}
                 onClick={() => setDialog("receipt")}
@@ -246,6 +246,7 @@ export function VoucherActions({
 
             {canAttach && !voucher.receipt_path ? (
               <Button
+                className={quiet}
                 variant="outline"
                 disabled={pending}
                 onClick={() => setDialog("reason")}
@@ -259,7 +260,8 @@ export function VoucherActions({
 
             {canVoid ? (
               <Button
-                variant="destructive"
+                className={quiet}
+                variant={solid ? "outline" : "destructive"}
                 disabled={pending}
                 onClick={() => setDialog("void")}
               >
@@ -270,13 +272,12 @@ export function VoucherActions({
           </div>
 
           {(canRelease || canSubmit) && !hasProof ? (
-            <p className="text-xs text-amber-700 dark:text-amber-400">
+            <p className="text-sm font-medium">
               This voucher needs a receipt photo or a written no-receipt reason
               before it can be {canSubmit ? "submitted" : "released"}.
             </p>
           ) : null}
-        </CardContent>
-      </Card>
+      </div>
 
       {dialog === "release" ? (
         <ConfirmDialog

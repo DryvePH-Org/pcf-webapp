@@ -3,12 +3,14 @@ import "server-only";
 import { cache } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { OLD_LISTS } from "@/lib/advances";
+import { loadAdvances } from "@/lib/advances-data";
+import { countApprovals } from "@/lib/approvals-data";
 import { getCurrentUser } from "@/lib/auth";
 import { loadSheetQueue } from "@/lib/grokbot/queue-data";
 import { readAge } from "@/lib/sheets/read-age";
 import { isBookOpen } from "@/lib/sheets/open-books";
 import { canAccessRoute, canPerform } from "@/lib/permissions";
-import { settlementBadgeCount } from "@/lib/settlements-due";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { WorkflowDatabase } from "@/lib/workflow";
@@ -22,10 +24,12 @@ export type NavIndicators = Record<string, NavIndicator>;
 // Notifications that only need to be seen. An "action" one is covered by the live counts below instead.
 export const SEEN_TONES = ["info", "success", "alert"] as const;
 
-// The menu page a notification link belongs to: "/requests/abc?x=1" is under "/requests".
+// The menu page a notification link belongs to: "/requests/abc?x=1" is under "/advances".
 export function navHrefFor(linkPath: string | null, hrefs: readonly string[]): string | null {
   if (!linkPath) return null;
   const path = linkPath.split("?")[0];
+  // one advance is under its request, its voucher or its receipts; all of them are in the one list
+  if (hrefs.includes("/advances") && OLD_LISTS.some((old) => path === old || path.startsWith(`${old}/`))) return "/advances";
   let best: string | null = null;
   for (const href of hrefs) {
     if ((path === href || path.startsWith(`${href}/`)) && (!best || href.length > best.length)) best = href;
@@ -43,8 +47,6 @@ export const loadNavIndicators = cache(async (): Promise<NavIndicators> => {
   if (!user) return {};
   const db = (await createClient()) as unknown as SupabaseClient<WorkflowDatabase>;
   const isAdmin = user.role === "admin";
-  const seesCash = user.role === "custodian" || isAdmin;
-  const reviewer = canPerform(user.role, "request.review");
   const canApprove = canPerform(user.role, "voucher.approve");
   const canAccounting = canPerform(user.role, "replenishment.review");
   const head = { count: "exact", head: true } as const;
@@ -54,55 +56,19 @@ export const loadNavIndicators = cache(async (): Promise<NavIndicators> => {
     if (canAccessRoute(user.role, href)) actions[href] = work.catch(() => 0);
   };
 
-  add("/settlements", settlementBadgeCount());
-
-  // Vouchers to finish, release or fix (the same lists as the dashboard).
-  if (seesCash) {
-    let drafts = db.from("vouchers").select("id", head).or("status.eq.draft,and(status.eq.approved,released_at.is.null)");
-    if (!isAdmin) drafts = drafts.eq("prepared_by", user.id);
-    add("/vouchers", Promise.all([count(drafts), count(db.from("vouchers").select("id", head).eq("status", "rejected"))]).then(([a, b]) => a + b));
-  }
+  // Every advance that needs this person, whatever its step: the same list the page opens with.
+  add("/advances", loadAdvances().then(({ rows }) => rows.filter((row) => row.mine).length));
 
   if (canApprove) {
-    add("/approvals", count(db.from("vouchers").select("id", head).in("status", ["submitted", "released"]).neq("prepared_by", user.id)));
+    // the decisions people wait for; released vouchers to look at are on the page, but nobody waits for them
+    add("/approvals", countApprovals(user.role));
   }
 
   if (canAccounting || canApprove) {
-    add("/replenishments", count(db.from("replenishments").select("id", head).eq("status", "submitted")));
+    // Accounting checks the new ones and hands over the approved ones; the approver has those Accounting passed.
+    const stages = [...(canAccounting ? ["submitted" as const, "approved" as const] : []), ...(canApprove ? ["accounting_approved" as const] : [])];
+    add("/replenishments", count(db.from("replenishments").select("id", head).in("status", stages)));
   }
-
-  // Budget requests: the ones to review, the large ones to approve, and own requests nobody needs to wait on.
-  add(
-    "/requests",
-    Promise.all([
-      reviewer ? count(db.from("budget_requests").select("id", head).eq("status", "submitted").neq("requester_id", user.id)) : 0,
-      user.role === "approver" || isAdmin
-        ? count(db.from("budget_requests").select("id", head).eq("status", "awaiting_approver").neq("requester_id", user.id).neq("reviewed_by", user.id))
-        : 0,
-    ]).then(([a, b]) => a + b),
-  );
-
-  // Liquidations: own ones to finish or fix, and submitted ones to review.
-  add(
-    "/liquidations",
-    (async () => {
-      const own = await count(db.from("liquidations").select("id", head).eq("owner_id", user.id).in("status", ["flagged", "draft"]));
-      if (!reviewer) return own;
-      if (user.role !== "approver") {
-        return own + (await count(db.from("liquidations").select("id", head).eq("status", "submitted").neq("owner_id", user.id)));
-      }
-      // an approver reviews the submitted ones in the funds they act in
-      const waiting = await db.from("liquidations").select("fund_id").eq("status", "submitted").neq("owner_id", user.id).limit(500);
-      const fundIds = [...new Set((waiting.data ?? []).map((row) => row.fund_id))];
-      const acts = new Set<string>();
-      await Promise.all(
-        fundIds.map(async (fundId) => {
-          if ((await db.rpc("approver_acts_in", { p_fund: fundId })).data === true) acts.add(fundId);
-        }),
-      );
-      return own + (waiting.data ?? []).filter((row) => acts.has(row.fund_id)).length;
-    })(),
-  );
 
   // Jobs the bot could not finish, and numbers in the sheet that do not agree with the app.
   add(
@@ -153,4 +119,4 @@ export const loadNavIndicators = cache(async (): Promise<NavIndicators> => {
 });
 
 // Pages that can carry news even when they have no work counter of their own.
-const NAV_NEWS_PAGES = ["/dashboard", "/requests", "/vouchers", "/liquidations", "/settlements", "/approvals", "/replenishments", "/sheet-queue", "/accounting", "/funds", "/audit"];
+const NAV_NEWS_PAGES = ["/dashboard", "/advances", "/approvals", "/replenishments", "/sheet-queue", "/accounting", "/funds", "/audit"];

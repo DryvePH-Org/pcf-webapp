@@ -9,7 +9,7 @@ import {
   type Action,
   type Role,
 } from '@/lib/permissions';
-import { isNavActive, mobileNavFor, navGroupsFor } from '@/lib/navigation';
+import { isItemActive, isNavActive, itemIndicator, mobileNavFor, navFor, navPagesFor, sectionTabsFor } from '@/lib/navigation';
 
 describe('canAccessRoute', () => {
   it.each<[Role, string, boolean]>([
@@ -136,34 +136,54 @@ describe('ROLE_LABELS', () => {
 describe('navigation', () => {
   it('only exposes routes the role can access', () => {
     for (const role of ALL_ROLES) {
-      for (const group of navGroupsFor(role)) {
-        for (const item of group.items) {
-          expect(canAccessRoute(role, item.href)).toBe(true);
-        }
+      for (const item of navFor(role)) {
+        expect(canAccessRoute(role, item.href)).toBe(true);
+        for (const page of item.pages) expect(canAccessRoute(role, page.href)).toBe(true);
       }
     }
   });
 
-  it('lists administration only for admins', () => {
-    expect(navGroupsFor('admin').map((group) => group.label)).toEqual([
-      'Operations',
-      'Administration',
-    ]);
-    for (const role of ALL_ROLES.filter((candidate) => candidate !== 'admin')) {
-      expect(navGroupsFor(role).map((group) => group.label)).toEqual([
-        'Operations',
-      ]);
+  it('keeps every page a role may open within reach of its menu', () => {
+    const pages = [
+      '/dashboard', '/advances', '/approvals', '/replenishments',
+      '/sheet-queue', '/accounting', '/funds', '/audit', '/admin/users', '/admin/funds', '/admin/categories', '/admin/sheets',
+      '/admin/notifications', '/admin/telegram', '/admin/receipt-backup', '/admin/data',
+    ];
+    for (const role of ALL_ROLES) {
+      expect([...navPagesFor(role)].sort()).toEqual(pages.filter((page) => canAccessRoute(role, page)).sort());
     }
   });
 
-  it('splits mobile tabs into at most four primary items', () => {
+  it('shows settings only to admins', () => {
+    for (const role of ALL_ROLES) {
+      expect(navFor(role).some((item) => item.id === 'settings')).toBe(role === 'admin');
+    }
+  });
+
+  it('fits the bottom bar of a phone and puts the rest under More', () => {
     for (const role of ALL_ROLES) {
       const { primary, overflow } = mobileNavFor(role);
-      expect(primary.length).toBeLessThanOrEqual(4);
-      expect(primary.length + overflow.length).toBe(
-        navGroupsFor(role).flatMap((group) => group.items).length,
-      );
+      expect(primary.length + (overflow.length ? 1 : 0)).toBeLessThanOrEqual(5);
+      expect([...primary, ...overflow]).toEqual(navFor(role));
     }
+  });
+
+  it('shows the tabs of an entry on its list pages only', () => {
+    expect(sectionTabsFor('admin', '/admin/users')?.id).toBe('settings');
+    expect(sectionTabsFor('admin', '/admin/users/123')).toBeNull();
+    expect(sectionTabsFor('custodian', '/advances')).toBeNull();
+  });
+
+  it('keeps Cash advances marked on the page of a request, a voucher and its receipts', () => {
+    const advances = navFor('custodian').find((item) => item.id === 'advances')!;
+    for (const path of ['/advances', '/requests/1', '/requests/new', '/vouchers/1', '/liquidations/1']) expect(isItemActive(path, advances)).toBe(true);
+    expect(isItemActive('/replenishments', advances)).toBe(false);
+  });
+
+  it('adds up what waits under an entry', () => {
+    const funds = navFor('admin').find((item) => item.id === 'funds')!;
+    expect(itemIndicator(funds, { '/funds': { action: 2, seen: 0 }, '/admin/funds': { action: 1, seen: 3 }, '/replenishments': { action: 9, seen: 9 } })).toEqual({ action: 3, seen: 3 });
+    expect(itemIndicator(funds, {})).toBeUndefined();
   });
 
   it('marks a nav item active for its own route and children', () => {

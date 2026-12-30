@@ -74,7 +74,7 @@ test.describe("the sheet queue page (desktop)", () => {
     await custodian.goto("/sheet-queue");
     await expect(custodian.getByRole("heading", { name: "Sheet queue" })).toBeVisible();
     await expect(custodian.getByText("Needs attention").first()).toBeVisible();
-    await expect(custodian.getByRole("link", { name: "Sheet queue" }).first()).toBeVisible();
+    await expect(custodian.getByRole("link", { name: /^Sheet queue/ }).first()).toBeVisible();
 
     const accounting = await pageAs(browser, "accounting", baseURL!);
     await accounting.goto("/sheet-queue");

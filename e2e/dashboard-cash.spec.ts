@@ -54,12 +54,13 @@ test.describe("the dashboard shows the cash after pending settlements (desktop)"
     const page = await context.newPage();
     await page.goto("/dashboard");
     const recorded = fundAmount - 900;
+    const card = page.getByRole("region", { name: "Main Petty Cash" });
     // The card is short: the cash to compare with the count, and one line on whether anything needs a look.
-    await expect(page.getByText("Cash you should be holding").first()).toBeVisible();
-    await expect(page.getByText(peso(recorded + 300)).first()).toBeVisible();
+    await expect(card.getByText("Cash you should be holding")).toBeVisible();
+    await expect(card.getByText(peso(recorded + 300).replace(/\.00$/, "")).first()).toBeVisible();
     await expect(page.getByText("Cash recorded in the app")).toBeHidden();
     // The full explanation opens on click.
-    await page.getByRole("button", { name: "See details" }).first().click();
+    await card.getByRole("button", { name: "See details" }).click();
     const details = page.getByRole("dialog");
     await expect(details.getByText("Cash recorded in the app").first()).toBeVisible();
     await expect(details.getByText(peso(recorded)).first()).toBeVisible();

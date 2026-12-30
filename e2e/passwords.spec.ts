@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 
-import { adminClient, assertSafeTarget, cookiesFor, testEmail } from "./helpers";
+import { adminClient, assertSafeTarget, cookiesFor, openPerson, testEmail } from "./helpers";
 
 test.skip(
   process.env.E2E_AUTHENTICATED !== "true",
@@ -71,7 +71,7 @@ test.describe("passwords (desktop)", () => {
     const page = await context.newPage();
     await page.goto("/admin/users");
 
-    const row = page.getByRole("row", { name: /PCF Approver/ });
+    const row = await openPerson(page, "PCF Approver");
     await row.getByRole("button", { name: "Reset password" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("button", { name: "Generate a strong one" }).click();

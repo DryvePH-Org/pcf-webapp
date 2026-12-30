@@ -9,6 +9,7 @@ import { removeReplenishmentVouchers } from "@/actions/replenishments";
 import { ResponsiveDialog } from "@/components/shared/responsive-dialog";
 import { VoucherChecklist, checkedTotal, type ChecklistVoucher } from "@/components/replenishments/voucher-checklist";
 import { Button } from "@/components/ui/button";
+import { useMessages } from "@/i18n/client";
 import { usePending } from "@/lib/use-single-flight";
 import { formatPHP } from "@/lib/money";
 
@@ -16,10 +17,13 @@ import { formatPHP } from "@/lib/money";
 export function RemoveVouchersButton({
   replenishmentId,
   vouchers,
+  className,
 }: {
   replenishmentId: string;
   vouchers: ChecklistVoucher[];
+  className?: string;
 }) {
+  const { remove: w, act } = useMessages().replenishments;
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [checked, setChecked] = useState<string[]>([]);
@@ -37,12 +41,12 @@ export function RemoveVouchersButton({
         setError(result.error);
         return;
       }
-      toast.success("Vouchers taken out. Accounting sees the new total; they wait for the next replenishment.");
+      toast.success(w.done);
       setOpen(false);
       setChecked([]);
       router.refresh();
     } catch (removeError) {
-      setError(removeError instanceof Error ? removeError.message : "Something went wrong.");
+      setError(removeError instanceof Error ? removeError.message : act.failed);
     } finally {
       setPending(false);
     }
@@ -50,9 +54,9 @@ export function RemoveVouchersButton({
 
   return (
     <>
-      <Button type="button" variant="outline" onClick={() => setOpen(true)} disabled={vouchers.length < 2}>
+      <Button type="button" variant="outline" className={className} onClick={() => setOpen(true)} disabled={vouchers.length < 2}>
         <ListMinus />
-        Take vouchers out
+        {w.button}
       </Button>
       {open ? (
         <ResponsiveDialog
@@ -60,31 +64,31 @@ export function RemoveVouchersButton({
           onOpenChange={(next) => {
             if (!next && !pending) setOpen(false);
           }}
-          title="Take vouchers out of this request"
-          description="Tick the vouchers this replenishment does not refill. They go back to the pool and wait for the next replenishment. The request stays with Accounting with the new total."
+          title={w.title}
+          description={w.body}
         >
           <VoucherChecklist
             vouchers={vouchers}
             checked={checked}
             onChange={setChecked}
             disabled={pending}
-            totalLabel="Taking out"
+            totalLabel={w.total}
           />
           <p className="flex justify-between text-sm">
-            <span>This request after</span>
+            <span>{w.after}</span>
             <span className="font-medium tabular-nums">{formatPHP(remaining)}</span>
           </p>
           {error ? <p className="text-xs text-destructive">{error}</p> : null}
           <div className="-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end">
             <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={pending}>
-              Cancel
+              {act.cancel}
             </Button>
             <Button
               type="button"
               onClick={remove}
               disabled={pending || checked.length === 0 || checked.length === vouchers.length}
             >
-              {pending ? "Taking out..." : `Take out ${checked.length || ""}`.trim()}
+              {pending ? w.doing : w.do(checked.length)}
             </Button>
           </div>
         </ResponsiveDialog>

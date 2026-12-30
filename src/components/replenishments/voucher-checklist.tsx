@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { useMessages } from "@/i18n/client";
 import { formatPHP, parseMoney } from "@/lib/money";
 
 export type ChecklistVoucher = {
@@ -32,27 +33,28 @@ export function VoucherChecklist({
   disabled?: boolean;
   totalLabel: string;
 }) {
+  const w = useMessages().replenishments.list;
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <span>
-          {checked.length} of {vouchers.length} {vouchers.length === 1 ? "voucher" : "vouchers"}
+          {w.chosen(checked.length, vouchers.length)}
         </span>
         <span className="flex gap-1">
           <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => onChange(vouchers.map((voucher) => voucher.id))}>
-            All
+            {w.all}
           </Button>
           <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => onChange([])}>
-            None
+            {w.none}
           </Button>
         </span>
       </div>
       <div className="max-h-72 space-y-1 overflow-y-auto">
         {vouchers.map((voucher) => (
-          <label key={voucher.id} className="flex min-h-11 items-center gap-3 rounded-md border px-3 py-1 text-sm">
+          <label key={voucher.id} className="flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl bg-background px-3 py-1.5 text-sm hover:bg-accent has-checked:bg-brand-soft">
             <input
               type="checkbox"
-              className="size-4"
+              className="size-5 accent-brand-strong"
               disabled={disabled}
               checked={checked.includes(voucher.id)}
               onChange={(event) =>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { cn } from "@/lib/utils";
 import { usePending } from "@/lib/use-single-flight";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -19,13 +20,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useMessages } from "@/i18n/client";
 import { formatPHP } from "@/lib/money";
 
 export function NewReplenishmentButton({
   funds,
+  className,
 }: {
   funds: ReplenishmentFundOption[];
+  className?: string;
 }) {
+  const messages = useMessages().replenishments;
+  const { create: w, act } = messages;
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [fundId, setFundId] = useState(funds[0]?.fund_id ?? "");
@@ -65,9 +71,7 @@ export function NewReplenishmentButton({
 
   const items = funds.map((fund) => ({
     value: fund.fund_id,
-    label: `${fund.fund_name} · ${fund.voucher_count} ${
-      fund.voucher_count === 1 ? "voucher" : "vouchers"
-    } · ${formatPHP(fund.total)}`,
+    label: `${fund.fund_name} · ${messages.vouchers(fund.voucher_count)} · ${formatPHP(fund.total)}`,
   }));
 
   async function create() {
@@ -83,8 +87,8 @@ export function NewReplenishmentButton({
       }
       toast.success(
         result.added
-          ? "Vouchers added to the request waiting for Accounting."
-          : "Replenishment sent to Accounting.",
+          ? w.added
+          : w.sent,
       );
       leaving = true;
       setOpen(false);
@@ -93,7 +97,7 @@ export function NewReplenishmentButton({
       setError(
         createError instanceof Error
           ? createError.message
-          : "Something went wrong.",
+          : act.failed,
       );
     } finally {
       if (!leaving) setPending(false);
@@ -103,6 +107,8 @@ export function NewReplenishmentButton({
   return (
     <>
       <Button
+        size="xl"
+        className={cn("max-sm:w-full", className)}
         onClick={() => {
           setVouchers(null);
           setOpenRequestNo(null);
@@ -112,12 +118,12 @@ export function NewReplenishmentButton({
         disabled={funds.length === 0}
         title={
           funds.length === 0
-            ? "No approved, settled liquidations are ready for replenishment."
+            ? w.none
             : undefined
         }
       >
         <Plus />
-        New replenishment
+        {w.button}
       </Button>
 
       {open ? (
@@ -126,11 +132,11 @@ export function NewReplenishmentButton({
           onOpenChange={(next) => {
             if (!next) setOpen(false);
           }}
-          title="New replenishment"
-          description="Tick the vouchers this replenishment refills: the ones the cash you are asking for covers. Unticked vouchers wait for the next replenishment. Only approved, settled liquidations are listed, up to 100. The total uses actual expenses. The request goes to Accounting at once. Cash changes only when Accounting confirms the handover."
+          title={w.title}
+          description={w.body}
         >
           <div className="space-y-2">
-            <Label htmlFor="replenishment-fund">Fund</Label>
+            <Label htmlFor="replenishment-fund">{w.fund}</Label>
             <Select
               value={fundId}
               onValueChange={(value) => {
@@ -147,7 +153,7 @@ export function NewReplenishmentButton({
                 className="w-full"
                 aria-invalid={Boolean(error)}
               >
-                <SelectValue placeholder="Select a fund" />
+                <SelectValue placeholder={w.pick} />
               </SelectTrigger>
               <SelectContent>
                 {items.map((item) => (
@@ -160,19 +166,19 @@ export function NewReplenishmentButton({
             {error ? <p className="text-xs text-destructive">{error}</p> : null}
           </div>
           {openRequestNo ? (
-            <p className="rounded-md border bg-muted/50 p-3 text-sm">
-              {openRequestNo} is still waiting for Accounting. The vouchers you tick are added to it, and its total goes up.
+            <p className="rounded-2xl bg-wait-soft p-3 text-sm text-wait">
+              {w.joins(openRequestNo)}
             </p>
           ) : null}
           {vouchers === null ? (
-            <p className="text-sm text-muted-foreground">Loading the vouchers...</p>
+            <p className="text-sm text-muted-foreground">{w.loading}</p>
           ) : (
             <VoucherChecklist
               vouchers={vouchers}
               checked={checked}
               onChange={setChecked}
               disabled={pending}
-              totalLabel="This replenishment"
+              totalLabel={w.total}
             />
           )}
           <div className="-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end">
@@ -182,7 +188,7 @@ export function NewReplenishmentButton({
               onClick={() => setOpen(false)}
               disabled={pending}
             >
-              Cancel
+              {act.cancel}
             </Button>
             <Button
               type="button"
@@ -190,10 +196,10 @@ export function NewReplenishmentButton({
               disabled={pending || !fundId || checked.length === 0}
             >
               {pending
-                ? "Sending..."
+                ? w.sending
                 : openRequestNo
-                  ? `Add to ${openRequestNo}`
-                  : "Send to Accounting"}
+                  ? w.addTo(openRequestNo)
+                  : w.send}
             </Button>
           </div>
         </ResponsiveDialog>

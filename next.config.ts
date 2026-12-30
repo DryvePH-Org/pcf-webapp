@@ -28,6 +28,8 @@ const nextConfig: NextConfig = {
       "./docs/GROKBOT_DOCS_ROUTINE.md", "./docs/GROKBOT_ADMIN_BANK_ROUTINE.md", "./docs/GROKBOT_SELLING_ROUTINE.md"],
   },
   poweredByHeader: false,
+  // the practice copy (scripts/practice.mjs) is shown to people: no developer button over the page
+  ...(process.env.PRACTICE ? { devIndicators: false as const } : {}),
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

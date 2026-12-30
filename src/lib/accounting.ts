@@ -175,3 +175,8 @@ export function accountingUrl(
   }
   return `${path}?${params}`;
 }
+/** Where a record comes from: its liquidation in the app, or its row in the Google Sheet. */
+export const rowSource = (row: AccountingRow) =>
+  row.liquidation_id
+    ? `/liquidations/${row.liquidation_id}`
+    : `https://docs.google.com/spreadsheets/d/${row.spreadsheet_id}/edit#gid=${row.sheet_id}&range=A${row.source_row}`;

@@ -11,14 +11,15 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ResponsiveDialog } from "@/components/shared/responsive-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useMessages } from "@/i18n/client";
 import { formatPHP, parseMoney } from "@/lib/money";
 import {
   fundFormSchema,
   type FundFormValues,
 } from "@/lib/validators/fund";
+import { cn } from "@/lib/utils";
 
 const emptyValues: FundFormValues = {
   name: "",
@@ -44,6 +45,7 @@ export function FundFormDialog({
   custodians: CustodianOption[];
   onSaved: () => void;
 }) {
+  const w = useMessages().funds.form;
   const form = useForm<FundFormValues>({
     resolver: zodResolver(fundFormSchema),
     defaultValues: fund
@@ -70,12 +72,15 @@ export function FundFormDialog({
     if (isBusy()) return;
     setSubmitting(true);
     setServerError(null);
-    const result = await saveFund({
-      ...values,
-      id: fund?.id,
-      confirmAmountChange: confirmed,
-    });
-    setSubmitting(false);
+    let result: Awaited<ReturnType<typeof saveFund>>;
+    try {
+      result = await saveFund({ ...values, id: fund?.id, confirmAmountChange: confirmed });
+    } catch {
+      setServerError(w.failed);
+      return;
+    } finally {
+      setSubmitting(false);
+    }
 
     if (!result.ok) {
       setServerError(result.error);
@@ -105,205 +110,117 @@ export function FundFormDialog({
   }
 
   const errors = form.formState.errors;
-  const keepsSheet = useWatch({ control: form.control, name: "sheet_ledger" });
+  const [keepsSheet, amountNow, lowNow] = useWatch({ control: form.control, name: ["sheet_ledger", "amount", "low_balance_pct"] });
+  const amountTyped = parseMoney(amountNow);
+  const lowAt = amountTyped !== null && amountTyped > 0 && lowNow >= 1 && lowNow <= 100 ? formatPHP(Math.round((amountTyped * lowNow) / 100) / 100) : null;
+
+  // what is wrong with a field, or else one line about it
+  const under = (key: keyof FundFormValues, say?: string | null) => {
+    const wrong = errors[key]?.message;
+    if (wrong) return <p id={`fund-${key}-say`} className="text-[13px] leading-snug text-destructive">{w.errors[wrong] ?? wrong}</p>;
+    return say ? <p id={`fund-${key}-say`} className="text-[13px] leading-snug text-muted-foreground">{say}</p> : null;
+  };
+  const field = (key: "name" | "amount" | "per_txn_limit" | "approval_threshold" | "low_balance_pct") => ({ className: "h-12 text-base md:text-[15px]", "aria-invalid": Boolean(errors[key]), "aria-describedby": `fund-${key}-say` });
+  const tick = "mt-0.5 size-5 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-ring";
 
   return (
     <>
       <ResponsiveDialog
         open={open && !confirmOpen}
         onOpenChange={onOpenChange}
-        title={fund ? "Edit fund" : "New fund"}
-        description={
-          fund
-            ? "Update the fund settings. Changing the amount recalculates expected cash."
-            : "Create a petty cash fund and assign its custodian."
-        }
+        title={fund ? w.editTitle : w.newTitle}
+        description={fund ? w.editSay : w.newSay}
       >
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
           <div className="space-y-2">
-            <Label htmlFor="fund-name">Fund name</Label>
-            <Input
-              id="fund-name"
- maxLength={80}
-              {...form.register("name")}
-              placeholder="Main Petty Cash"
-              aria-invalid={Boolean(errors.name)}
-            />
-            {errors.name ? (
-              <p className="text-xs text-destructive">{errors.name.message}</p>
-            ) : null}
+            <Label htmlFor="fund-name">{w.name}</Label>
+            <Input id="fund-name" maxLength={80} placeholder="Main Petty Cash" {...form.register("name")} {...field("name")} />
+            {under("name")}
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="fund-amount">Fund amount</Label>
-              <Input
-                id="fund-amount"
- maxLength={13}
-                inputMode="decimal"
-                placeholder="10000.00"
-                {...form.register("amount")}
-                aria-invalid={Boolean(errors.amount)}
-              />
-              {errors.amount ? (
-                <p className="text-xs text-destructive">
-                  {errors.amount.message}
-                </p>
-              ) : null}
+              <Label htmlFor="fund-amount">{w.amount}</Label>
+              <Input id="fund-amount" maxLength={13} inputMode="decimal" placeholder="10000.00" {...form.register("amount")} {...field("amount")} />
+              {under("amount")}
             </div>
-
             <div className="space-y-2">
-              <Label htmlFor="fund-limit">Per-transaction limit</Label>
-              <Input
-                id="fund-limit"
- maxLength={13}
-                inputMode="decimal"
-                placeholder="1000.00"
-                {...form.register("per_txn_limit")}
-                aria-invalid={Boolean(errors.per_txn_limit)}
-              />
-              {errors.per_txn_limit ? (
-                <p className="text-xs text-destructive">
-                  {errors.per_txn_limit.message}
-                </p>
-              ) : null}
+              <Label htmlFor="fund-low">{w.low}</Label>
+              <Input id="fund-low" type="number" min={1} max={100} inputMode="numeric" {...form.register("low_balance_pct", { valueAsNumber: true })} {...field("low_balance_pct")} />
+              {under("low_balance_pct", lowAt ? w.lowSay(lowAt) : null)}
             </div>
-
             <div className="space-y-2">
-              <Label htmlFor="fund-approval">Approval needed from</Label>
-              <Input
-                id="fund-approval"
- maxLength={13}
-                inputMode="decimal"
-                placeholder="3000.00"
-                {...form.register("approval_threshold")}
-                aria-invalid={Boolean(errors.approval_threshold)}
-              />
-              {errors.approval_threshold ? (
-                <p className="text-xs text-destructive">
-                  {errors.approval_threshold.message}
-                </p>
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  Vouchers at or above this amount need an approver&apos;s OK
-                  before cash is released. Smaller ones are released first and
-                  reviewed after.
-                </p>
-              )}
+              <Label htmlFor="fund-limit">{w.limit}</Label>
+              <Input id="fund-limit" maxLength={13} inputMode="decimal" placeholder="1000.00" {...form.register("per_txn_limit")} {...field("per_txn_limit")} />
+              {under("per_txn_limit", w.limitSay)}
             </div>
-
             <div className="space-y-2">
-              <Label htmlFor="fund-low">Low-balance alert (%)</Label>
-              <Input
-                id="fund-low"
-                type="number"
-                min={1}
-                max={100}
-                inputMode="numeric"
-                {...form.register("low_balance_pct", {
-                  valueAsNumber: true,
-                })}
-                aria-invalid={Boolean(errors.low_balance_pct)}
-              />
-              {errors.low_balance_pct ? (
-                <p className="text-xs text-destructive">
-                  {errors.low_balance_pct.message}
-                </p>
-              ) : null}
+              <Label htmlFor="fund-approval">{w.approval}</Label>
+              <Input id="fund-approval" maxLength={13} inputMode="decimal" placeholder="3000.00" {...form.register("approval_threshold")} {...field("approval_threshold")} />
+              {under("approval_threshold", w.approvalSay)}
             </div>
+          </div>
 
-            <div className="space-y-2 sm:col-span-2">
-              <Label>Where the ledger is kept</Label>
-              <Controller
-                control={form.control}
-                name="sheet_ledger"
-                render={({ field }) => (
-                  <label className="flex items-start gap-3 text-sm">
-                    <input
-                      type="checkbox"
-                      className="mt-1 size-4"
-                      checked={!field.value}
-                      disabled={fund !== null}
-                      onChange={(event) => field.onChange(!event.target.checked)}
-                    />
-                    <span>
-                      Keep this fund&apos;s ledger in the database only
-                      <span className="block text-xs text-muted-foreground">
-                        {fund
-                          ? "Fixed when a fund is created. A database-only fund is never written to a Google Sheet; its Excel file is made from the app."
-                          : "No Google Sheet and no Grokbot for this fund. Every entry lives in the app, and the Excel file is made from it."}
-                      </span>
-                    </span>
-                  </label>
-                )}
-              />
-            </div>
-
-            {!keepsSheet ? (
-              <div className="space-y-2 sm:col-span-2">
-                <Label htmlFor="fund-tags">Expense tags (one per line)</Label>
-                <textarea
-                  id="fund-tags"
-                  rows={6}
-                  className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
-                  placeholder={"MEALS\nFUEL\nTRANSPORTATION"}
-                  {...form.register("expense_tags")}
-                />
-                <p className="text-xs text-muted-foreground">
-                  The custodian picks one of these for each expense when reviewing receipts.
-                </p>
-                {errors.expense_tags ? (
-                  <p className="text-xs text-destructive">{errors.expense_tags.message}</p>
-                ) : null}
-              </div>
-            ) : null}
-
-            <div className="space-y-2 sm:col-span-2">
-              <Label>Custodians</Label>
-              <Controller
-                control={form.control}
-                name="custodian_ids"
-                render={({ field }) => (
-                  <ul className="max-h-40 space-y-1 overflow-y-auto rounded-lg border border-border p-2">
-                    {custodians.length === 0 ? (
-                      <li className="px-1 text-sm text-muted-foreground">
-                        No active custodians yet. Create one under Admin → Users.
+          <fieldset className="space-y-2">
+            <legend className="mb-2 text-sm leading-none font-medium">{w.custodians}</legend>
+            <Controller
+              control={form.control}
+              name="custodian_ids"
+              render={({ field: chosen }) => (
+                <ul className="max-h-52 space-y-1.5 overflow-y-auto">
+                  {custodians.length === 0 ? <li className="text-sm text-muted-foreground">{w.custodiansNone}</li> : null}
+                  {custodians.map((custodian) => {
+                    const ticked = chosen.value.includes(custodian.id);
+                    return (
+                      <li key={custodian.id}>
+                        <label className={cn("flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl px-3.5 py-2 text-[15px] font-medium", ticked ? "bg-brand-soft" : "bg-background hover:bg-accent")}>
+                          <input
+                            type="checkbox"
+                            className={cn(tick, "mt-0")}
+                            checked={ticked}
+                            onChange={(event) => chosen.onChange(event.target.checked ? [...chosen.value, custodian.id] : chosen.value.filter((id) => id !== custodian.id))}
+                          />
+                          <span className="min-w-0 [overflow-wrap:anywhere]">{custodian.full_name}</span>
+                        </label>
                       </li>
-                    ) : (
-                      custodians.map((custodian) => (
-                        <li key={custodian.id}>
-                          <label className="flex cursor-pointer items-center gap-3 rounded-md px-1 py-1.5 text-sm hover:bg-muted/50">
-                            <input
-                              type="checkbox"
-                              className="size-4 accent-primary"
-                              checked={field.value.includes(custodian.id)}
-                              onChange={(event) =>
-                                field.onChange(
-                                  event.target.checked
-                                    ? [...field.value, custodian.id]
-                                    : field.value.filter((id) => id !== custodian.id),
-                                )
-                              }
-                            />
-                            {custodian.full_name}
-                          </label>
-                        </li>
-                      ))
-                    )}
-                  </ul>
-                )}
-              />
-              <p className="text-xs text-muted-foreground">
-                Every ticked custodian can prepare and release their own vouchers for
-                this fund, count its cash and request replenishments.
-              </p>
-              {errors.custodian_ids ? (
-                <p className="text-xs text-destructive">
-                  {errors.custodian_ids.message}
-                </p>
-              ) : null}
-            </div>
+                    );
+                  })}
+                </ul>
+              )}
+            />
+            {under("custodian_ids", w.custodiansSay)}
+          </fieldset>
+
+          <div className="space-y-2">
+            <p className="text-sm leading-none font-medium">{w.ledger}</p>
+            <Controller
+              control={form.control}
+              name="sheet_ledger"
+              render={({ field: ledger }) => (
+                <label className="flex items-start gap-3 rounded-2xl bg-background p-3.5 text-[15px] leading-snug">
+                  <input type="checkbox" className={tick} checked={!ledger.value} disabled={fund !== null} onChange={(event) => ledger.onChange(!event.target.checked)} />
+                  <span>
+                    {w.databaseOnly}
+                    <span className="mt-0.5 block text-[13px] text-muted-foreground">{fund ? w.databaseFixed : w.databaseNew}</span>
+                  </span>
+                </label>
+              )}
+            />
           </div>
+
+          {!keepsSheet ? (
+            <div className="space-y-2">
+              <Label htmlFor="fund-tags">{w.tags}</Label>
+              <textarea
+                id="fund-tags"
+                rows={6}
+                className="w-full rounded-xl border border-input bg-card px-3 py-2 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-[15px]"
+                placeholder={"MEALS\nFUEL\nTRANSPORTATION"}
+                {...form.register("expense_tags")}
+              />
+              {under("expense_tags", w.tagsSay)}
+            </div>
+          ) : null}
 
           {serverError ? (
             <Alert variant="destructive">
@@ -311,19 +228,11 @@ export function FundFormDialog({
             </Alert>
           ) : null}
 
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-              disabled={submitting}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" disabled={submitting}>
-              {submitting ? "Saving..." : fund ? "Save changes" : "Create fund"}
-            </Button>
-          </DialogFooter>
+          {/* always in view: the form is longer than a phone */}
+          <div className="sticky bottom-[calc(-1rem-env(safe-area-inset-bottom))] z-10 -mx-4 -mb-[calc(1rem+env(safe-area-inset-bottom))] flex gap-2 border-t bg-popover p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:justify-end">
+            <Button type="button" variant="outline" className="h-12 px-5 text-[15px]" onClick={() => onOpenChange(false)} disabled={submitting}>{w.cancel}</Button>
+            <Button type="submit" className="h-12 px-6 text-[15px] max-sm:flex-1" disabled={submitting}>{submitting ? w.saving : fund ? w.save : w.create}</Button>
+          </div>
         </form>
       </ResponsiveDialog>
 
@@ -333,13 +242,9 @@ export function FundFormDialog({
           setConfirmOpen(next);
           if (!next) setPendingValues(null);
         }}
-        title="Change the fund amount?"
-        description={
-          fund && pendingValues
-            ? `Expected cash will be recalculated from ${formatPHP(fund.amount)} to ${formatPHP(pendingValues.amount)}. Voucher balances change with it.`
-            : "Expected cash will be recalculated for this fund."
-        }
-        confirmLabel="Change amount"
+        title={w.changeTitle}
+        description={fund && pendingValues ? w.changeSay(formatPHP(fund.amount), formatPHP(pendingValues.amount)) : w.editSay}
+        confirmLabel={w.changeConfirm}
         pending={submitting}
         onConfirm={() => {
           setConfirmOpen(false);

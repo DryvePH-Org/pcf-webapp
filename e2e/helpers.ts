@@ -1,5 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 const PRODUCTION_REFS = ["ltkzkgkvxztjxwqtnklj", "zrnutmybqvmbzxvcdqza"];
@@ -102,4 +102,13 @@ export async function fillBudgetRequest(page: Page, amount: string, purpose: str
 export async function sendBudgetRequest(page: Page) {
   await page.getByRole("button", { name: "Review request" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Send request" }).click();
+}
+
+/** Settings > Users: one line per person; opens it so its buttons can be used. */
+export async function openPerson(page: Page, text: string | RegExp) {
+  const person = page.locator("main li", { hasText: text }).filter({ has: page.locator("details") }).first();
+  const details = person.locator("details").first();
+  if (!(await details.evaluate((element) => (element as HTMLDetailsElement).open))) await details.locator("summary").first().click();
+  await expect(details).toHaveAttribute("open", "");
+  return person;
 }

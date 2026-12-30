@@ -65,7 +65,7 @@ export function RequestAmountCorrection({ id, requestNo, amount }: { id: string;
   const blocked = (preview?.blockers.length ?? 0) > 0;
   const ready = Boolean(preview) && !blocked && reason.trim().length >= 5 && password.length > 0 && Number(value) > 0;
   return (
-    <Card className="print:hidden border-amber-300 dark:border-amber-800">
+    <Card className="print:hidden border-amber-300 dark:border-wait/35">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
           <ShieldAlert aria-hidden className="size-4" />

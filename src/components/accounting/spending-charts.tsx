@@ -24,6 +24,7 @@ const workbookColors: Record<string, string> = {
   docs: "bg-rose-500",
   admin_bank: "bg-sky-500",
 };
+/** The charts of the printed report. */
 export function SpendingCharts({
   report,
   books,
@@ -45,7 +46,6 @@ export function SpendingCharts({
   );
   return (
     <section
-      id="breakdowns"
       aria-label="Workbook spending charts"
       className="grid scroll-mt-20 gap-4 xl:grid-cols-3"
     >
@@ -130,13 +130,7 @@ export function SpendingCharts({
                     x = 12 + index * slot;
                   return (
                     <g key={item.month}>
-                      <title>
-                        {formatMonth(item.month)} · PHP{" "}
-                        {Number(item.amount).toLocaleString("en-PH", {
-                          minimumFractionDigits: 2,
-                        })}{" "}
-                        · {item.count} entries
-                      </title>
+                      <title>{`${formatMonth(item.month)} · PHP ${Number(item.amount).toLocaleString("en-PH", { minimumFractionDigits: 2 })} · ${item.count} entries`}</title>
                       {months.length <= 6 || index % 2 === 0 ? (
                         <text
                           x={x + slot * 0.5}
@@ -210,7 +204,7 @@ export function SpendingCharts({
       <Card className="min-w-0 border-t-4 border-t-emerald-500">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Tags className="size-4 text-emerald-600 dark:text-emerald-400" />
+            <Tags className="size-4 text-emerald-600 dark:text-good" />
             Top expense tags
           </CardTitle>
           <CardDescription>

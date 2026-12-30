@@ -107,7 +107,7 @@ export function MoneyTrailPanel({ trail, m = en.dashboard.trail }: { trail: Mone
                   {trail.sheet.syncedAt ? <span className="text-muted-foreground"> ({formatDateTime(trail.sheet.syncedAt)})</span> : null}
                 </p>
                 {trail.sheetUnexplained === 0 ? (
-                  <p className="text-emerald-700 dark:text-emerald-400">{m.matches}</p>
+                  <p className="text-emerald-700 dark:text-good">{m.matches}</p>
                 ) : (
                   <p className="font-medium text-destructive">
                     {m.differsBy} <MoneyText value={Math.abs(trail.sheetUnexplained ?? 0)} />{" "}

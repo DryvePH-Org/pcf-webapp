@@ -9,6 +9,7 @@ import { createBudgetRequest } from "@/actions/budget-requests";
 import { RequestModeChoice } from "@/components/requests/request-mode-choice";
 import { VoiceRecorder, type HeardRequest } from "@/components/requests/voice-recorder";
 import { ActionBar } from "@/components/shared/action-bar";
+import { mainButton, rowClass } from "@/components/shared/glance";
 import { ResponsiveDialog } from "@/components/shared/responsive-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -80,7 +81,7 @@ export function RequestFlow({
   if (!mode) {
     return (
       <section className="space-y-4">
-        <h2 className="text-lg font-semibold">{words.choose.title}</h2>
+        <h2 className="text-lg font-bold tracking-tight">{words.choose.title}</h2>
         <RequestModeChoice onChoose={switchTo} />
       </section>
     );
@@ -133,8 +134,8 @@ export function RequestFlow({
 
   const heading = (title: string) => (
     <div className="flex items-center justify-between gap-3">
-      <h2 className="font-semibold">{title}</h2>
-      <Button variant="link" className="px-0 underline" disabled={pending} onClick={() => switchTo(byVoice ? "form" : "voice")}>
+      <h2 className="min-w-0 text-lg leading-snug font-bold tracking-tight">{title}</h2>
+      <Button variant="outline" className="h-11 shrink-0 px-4" disabled={pending} onClick={() => switchTo(byVoice ? "form" : "voice")}>
         {byVoice ? words.choose.useForm : words.choose.useVoice}
       </Button>
     </div>
@@ -176,8 +177,9 @@ export function RequestFlow({
             setPickingFund(false);
           }}
           className={cn(
-            "min-h-14 rounded-xl border bg-card px-4 py-2 text-left transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring",
-            item.id === fundId && "border-primary ring-2 ring-primary/20",
+            rowClass,
+            "min-h-14 flex-col items-start gap-0 px-4",
+            item.id === fundId && "bg-brand-soft ring-2 ring-brand ring-inset hover:bg-brand-soft",
           )}
         >
           <span className="block font-semibold">{item.name}</span>
@@ -188,12 +190,13 @@ export function RequestFlow({
   );
 
   const fundField = fund ? (
-    <div className={cn("flex items-center justify-between gap-3", !byVoice && "border-t pt-4")}>
+    <div className={cn("flex items-center justify-between gap-3", "rounded-2xl bg-background p-3.5")}>
       <div className="min-w-0">
-        <p><span className="text-sm text-muted-foreground">{m.from}</span> <span className="font-semibold">{fund.name}</span></p>
-        <p className="text-sm text-muted-foreground">{reviewLine(fund)}</p>
+        <p className="text-[13px] text-muted-foreground">{m.from}</p>
+        <p className="text-[17px] leading-snug font-bold">{fund.name}</p>
+        <p className="text-[13px] leading-snug text-muted-foreground">{reviewLine(fund)}</p>
       </div>
-      {funds.length > 1 ? <Button variant="link" className="px-0 underline" disabled={pending} onClick={() => setPickingFund(true)}>{m.change}</Button> : null}
+      {funds.length > 1 ? <Button variant="outline" className="h-11 shrink-0 px-4" disabled={pending} onClick={() => setPickingFund(true)}>{m.change}</Button> : null}
     </div>
   ) : (
     <div ref={fundRef} role="group" aria-labelledby="request-fund-label" className="space-y-2">
@@ -208,14 +211,14 @@ export function RequestFlow({
       {heading(byVoice ? words.voice.check : words.choose.formName)}
 
       {byVoice && heard ? (
-        <div className="rounded-xl bg-muted px-4 py-3">
-          <p className="text-sm text-muted-foreground">{words.voice.heard}</p>
-          <p className="break-words">“{heard.transcript}”</p>
+        <div className="rounded-2xl bg-brand-soft px-4 py-3">
+          <p className="text-[13px] text-muted-foreground">{words.voice.heard}</p>
+          <p className="text-[17px] leading-snug font-semibold break-words">“{heard.transcript}”</p>
           <Button variant="link" className="px-0 underline" disabled={pending} onClick={() => { setHeard(null); setError(null); }}>{words.voice.again}</Button>
         </div>
       ) : past.length ? (
         <div className="space-y-2">
-          <p className="text-sm text-muted-foreground">{m.again}</p>
+          <p className="text-[13px] font-semibold text-muted-foreground">{m.again}</p>
           <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
             {past.map((item) => (
               <button
@@ -228,9 +231,9 @@ export function RequestFlow({
                   setFundId(item.fund_id);
                   setTried(false);
                 }}
-                className="w-40 shrink-0 rounded-xl border bg-card px-3 py-2.5 text-left transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring"
+                className="w-40 shrink-0 rounded-2xl bg-card px-3.5 py-3 text-left ring-1 ring-foreground/10 outline-none ring-inset hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
               >
-                <span className="block font-semibold tabular-nums">{formatPHP(item.amount)}</span>
+                <span className="block text-[17px] font-bold tabular-nums">{formatPHP(item.amount)}</span>
                 <span className="block truncate text-sm text-muted-foreground">{item.purpose}</span>
               </button>
             ))}
@@ -240,7 +243,7 @@ export function RequestFlow({
 
       <form
         noValidate
-        className="space-y-5"
+        className="space-y-5 rounded-[1.25rem] bg-card p-4 shadow-[0_1px_2px_#0000000a] ring-1 ring-foreground/[0.03] sm:p-6 dark:ring-foreground/10"
         // A plain submit handler (not a form action) so the "Sending..." state shows the instant the button is clicked.
         onSubmit={(event) => {
           event.preventDefault();
@@ -251,7 +254,7 @@ export function RequestFlow({
         <div className="space-y-2">
           <Label htmlFor="request-amount" className="text-base font-semibold">{m.howMuch}</Label>
           <div className="relative">
-            <span aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-2xl text-muted-foreground">₱</span>
+            <span aria-hidden className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[28px] text-muted-foreground">₱</span>
             <Input
               ref={amountRef}
               id="request-amount"
@@ -264,7 +267,7 @@ export function RequestFlow({
               disabled={pending}
               aria-invalid={Boolean(amountError)}
               aria-describedby={amountError ? "request-amount-error" : undefined}
-              className="h-16 rounded-xl pl-11 text-3xl font-semibold tabular-nums md:text-3xl"
+              className="h-18 rounded-2xl pl-12 text-[34px] font-bold tracking-tight tabular-nums md:text-[34px]"
             />
           </div>
           {amountError ? <FieldError id="request-amount-error">{amountError}</FieldError> : null}
@@ -282,7 +285,7 @@ export function RequestFlow({
             disabled={pending}
             aria-invalid={Boolean(purposeError)}
             aria-describedby={purposeError ? "request-purpose-error" : undefined}
-            className="rounded-xl text-base md:text-base"
+            className="rounded-2xl p-3.5 text-[17px] md:text-[17px]"
           />
           {purposeError ? <FieldError id="request-purpose-error">{purposeError}</FieldError> : null}
         </div>
@@ -301,8 +304,8 @@ export function RequestFlow({
           </Alert>
         ) : null}
 
-        <ActionBar className="p-2.5 sm:p-2.5">
-          <Button type="submit" size="lg" className="h-13 w-full text-base font-semibold" disabled={pending}>
+        <ActionBar className="-mx-2 rounded-[2rem] border-0 bg-card p-2 shadow-[0_-8px_16px_var(--card)] backdrop-blur-none sm:p-2">
+          <Button type="submit" className={cn(mainButton, "min-h-13 w-full text-lg sm:min-h-15")} disabled={pending}>
             {byVoice ? (pending ? m.sending : m.send) : <>{m.review}<ArrowRight /></>}
           </Button>
         </ActionBar>
@@ -314,14 +317,14 @@ export function RequestFlow({
 
       <ResponsiveDialog open={confirming} onOpenChange={(open) => !pending && setConfirming(open)} title={m.confirmTitle}>
         <div className="space-y-2">
-          <p className="text-3xl font-semibold tabular-nums">{amountOk ? formatPHP(plain(amount)) : null}</p>
-          <p className="text-base break-words">{purpose}</p>
+          <p className="text-[40px] leading-none font-bold tracking-[-0.04em] tabular-nums">{amountOk ? formatPHP(plain(amount)) : null}</p>
+          <p className="text-[17px] leading-snug break-words">{purpose}</p>
           {fund ? <p className="text-sm text-muted-foreground">{m.from} <span className="font-semibold text-foreground">{fund.name}</span> · {reviewLine(fund)}</p> : null}
           <p className="text-sm text-muted-foreground">{m.noCashYet}</p>
         </div>
         <div className="grid grid-cols-[auto_1fr] gap-2">
-          <Button size="lg" variant="outline" className="h-12" disabled={pending} onClick={() => setConfirming(false)}>{m.edit}</Button>
-          <Button size="lg" className="h-12 text-base font-semibold" disabled={pending} onClick={() => void send()}>{pending ? m.sending : m.send}</Button>
+          <Button variant="outline" className="h-13 px-6 text-base" disabled={pending} onClick={() => setConfirming(false)}>{m.edit}</Button>
+          <Button className="h-13 text-base font-bold" disabled={pending} onClick={() => void send()}>{pending ? m.sending : m.send}</Button>
         </div>
       </ResponsiveDialog>
     </div>

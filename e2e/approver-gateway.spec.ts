@@ -52,25 +52,19 @@ for (const selfApproval of [false, true]) {
       await admin.rpc("configure_sheet_workbook", { p_id: "dryve", p_custodian: null, p_fund: null, p_sheet: 1251133408, p_enabled: false });
     });
 
-    test("the approver approves the request and can prepare its voucher", async ({ browser, baseURL }) => {
+    test("the approver approves the request and releases the cash", async ({ browser, baseURL }) => {
       const page = await pageAs(browser, "approver", baseURL!);
       await page.goto(`/requests/${requestId}`);
-      await expect(page.getByText("This request needs your review")).toBeVisible();
-      await page.getByRole("button", { name: "Approve request" }).click();
+      await expect(page.getByRole("heading", { name: /^Approve ₱[\d,]+ for .+\?$/ })).toBeVisible();
+      await page.getByRole("button", { name: "Approve and release cash" }).click();
       await page.getByRole("dialog").getByRole("button", { name: /^Approve/ }).click();
-      await expect(page.getByText(/Approved\. Next: create the voucher/)).toBeVisible();
-      await expect(page.getByRole("button", { name: "Create linked voucher" })).toBeVisible();
+      // one tap: the voucher is made by itself and opens
+      await page.waitForURL(/\/vouchers\/[0-9a-f-]{36}/);
+      const voucherId = page.url().split("/").pop()!.slice(0, 36);
 
-      // She prepares and releases the voucher, and the custodian files her liquidation.
-      const approver = await clientFor("approver");
-      const voucher = await approver.rpc("save_workflow_voucher", {
-        p_id: null, p_fund: fundId, p_request: requestId, p_payee: "Custodian", p_date: new Date().toISOString().slice(0, 10),
-        p_items: [{ particulars: "Supplies", amount: 900 }], p_number_mode: "none", p_number: null,
-      });
-      expect(voucher.error).toBeNull();
-      expect((await approver.rpc("release_voucher", { p_id: voucher.data })).error).toBeNull();
+      // The custodian files her liquidation.
       const custodian = await clientFor("custodian");
-      const liquidation = await custodian.rpc("create_liquidation", { p_voucher_id: voucher.data });
+      const liquidation = await custodian.rpc("create_liquidation", { p_voucher_id: voucherId });
       expect(liquidation.error).toBeNull();
       liquidationId = liquidation.data as string;
       const filing = (await adminClient().from("liquidations").select("filing_date").eq("id", liquidationId).single()).data!.filing_date;

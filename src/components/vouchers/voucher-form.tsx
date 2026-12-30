@@ -2,25 +2,23 @@
 import { useSingleFlight } from "@/lib/use-single-flight";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Plus, Trash2 } from "lucide-react";
+import { Banknote, Hash, ListPlus, Plus, ReceiptText, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   createVoucher,
   updateVoucher,
   releaseVoucher,
-  submitVoucher,
   suggestVoucherNumber,
 } from "@/actions/vouchers";
 import type { FundOption } from "@/components/vouchers/types";
 import { OptionSelect } from "@/components/shared/option-select";
-import { ActionBar } from "@/components/shared/action-bar";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { MoneyText } from "@/components/shared/money-text";
+import { GlanceCard, mainButton, sideButton } from "@/components/shared/glance";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -30,8 +28,11 @@ import {
   MAX_VOUCHER_LINES,
   type CreateVoucherValues,
 } from "@/lib/validators/voucher";
-import { parseMoney } from "@/lib/money";
+import { useMessages } from "@/i18n/client";
 import { todayInAppTz } from "@/lib/dates";
+import { formatPHP, parseMoney } from "@/lib/money";
+import { cn } from "@/lib/utils";
+import { barPlace, stepAside } from "@/components/shared/action-bar";
 
 type EditVoucher = {
   id: string;
@@ -58,6 +59,7 @@ export function VoucherForm({
   };
   edit?: EditVoucher;
 }) {
+  const w = useMessages().vouchers;
   const router = useRouter();
   const { pending, run, hold } = useSingleFlight();
   const [error, setError] = useState("");
@@ -86,10 +88,12 @@ export function VoucherForm({
     0,
   );
   const selectedFund = funds.find((fund) => fund.id === fundId);
-  const needsApproval =
+  const limit = parseMoney(selectedFund?.per_txn_limit ?? "");
+  // The server takes a voucher above the limit only from a request an approver approved, so it is not offered here.
+  const tooLarge =
     !request?.approver_cleared &&
-    // phase 71: only above the fund's per-transaction limit does the approver come first
-    total > (parseMoney(selectedFund?.per_txn_limit ?? "") ?? Infinity);
+    total > (limit ?? Infinity);
+  const numberLater = w.numberLater;
   useEffect(() => {
     let active = true;
     if (fundId && !edit)
@@ -105,13 +109,13 @@ export function VoucherForm({
           if (active)
             setSuggestion({
               fund: fundId,
-              value: "Number will be assigned when saved.",
+              value: numberLater,
             });
         });
     return () => {
       active = false;
     };
-  }, [fundId, edit]);
+  }, [fundId, edit, numberLater]);
 
   async function save(advance: boolean) {
     await run(() => saveNow(advance));
@@ -119,8 +123,8 @@ export function VoucherForm({
 
   async function saveNow(advance: boolean) {
     setError("");
-    const valid = await form.trigger();
-    if (!valid) return;
+    const valid = await form.trigger(undefined, { shouldFocus: true });
+    if (!valid || tooLarge) return;
     const values = form.getValues();
     if (advance && !confirm) {
       setConfirm(true);
@@ -133,7 +137,7 @@ export function VoucherForm({
           setError(result.error);
           return;
         }
-        toast.success("Voucher updated");
+        toast.success(w.updated);
         hold();
         router.push(`/vouchers/${edit.id}`);
         router.refresh();
@@ -145,212 +149,145 @@ export function VoucherForm({
         return;
       }
       if (advance) {
-        const result = needsApproval
-          ? await submitVoucher(created.id)
-          : await releaseVoucher(created.id);
-        if (!result.ok) toast.error(`Voucher saved as draft. ${result.error}`);
-        else
-          toast.success(
-            needsApproval ? "Sent to approver" : "Cash release recorded",
-          );
-      } else toast.success("Voucher draft saved");
+        const result = await releaseVoucher(created.id);
+        if (!result.ok) toast.error(w.onlyDraft(result.error));
+        else toast.success(w.released);
+      } else toast.success(w.draftSaved);
       hold();
       router.push(`/vouchers/${created.id}`);
       router.refresh();
     } catch {
-      setError("Could not save the voucher. Check its status before retrying.");
+      setError(w.failed);
     } finally {
       setConfirm(false);
     }
   }
   const errors = form.formState.errors;
+  const say = (message?: string) => (message ? <p className="text-[13px] leading-snug text-destructive">{w.errors[message] ?? message}</p> : null);
+  const field = "min-w-0 space-y-1.5 [&_input]:h-12 [&_input]:text-base md:[&_input]:text-[15px]";
+  const share = limit ? Math.min(100, (total / limit) * 100) : 0;
   return (
-    <Card className="overflow-visible">
-      <CardHeader>
-        <CardTitle>{edit ? "Edit voucher" : "Create cash voucher"}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <form
-          className="space-y-6"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void save(false);
-          }}
-          noValidate
-        >
-          {error ? (
-            <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          ) : null}
-          <fieldset disabled={pending} className="space-y-5">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label>Voucher number</Label>
-                <p role="status" className="rounded-md border bg-muted/40 px-3 py-2 text-sm font-medium">
-                  {edit
-                    ? (edit.paper_pcv_number ?? "")
-                    : suggestion.fund === fundId
-                      ? suggestion.value
-                      : "Loading…"}
-                </p>
-                {edit ? null : (
-                  <p className="text-xs text-muted-foreground">
-                    The next number of this fund. Write it on the paper voucher; the same number goes in the Google Sheet.
-                  </p>
-                )}
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="voucher-fund">Fund</Label>
+    <form
+      className="@container"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save(false);
+      }}
+      noValidate
+    >
+      <div className="flex flex-col gap-3 @xl:gap-4 @4xl:grid @4xl:grid-cols-12 @4xl:items-start">
+        <fieldset disabled={pending} className="flex min-w-0 flex-col gap-3 @xl:gap-4 @4xl:col-span-7">
+          <GlanceCard icon={Hash} title={w.number} hint={edit ? w.numberKept : w.numberSay} width="all">
+            <p role="status" className="text-[30px] leading-none font-bold tracking-[-0.03em] tabular-nums [overflow-wrap:anywhere]">
+              {edit ? (edit.paper_pcv_number ?? "") : suggestion.fund === fundId ? suggestion.value : w.loading}
+            </p>
+          </GlanceCard>
+          <GlanceCard icon={ReceiptText} title={w.who} hint={request ? w.fromRequest : w.whoSay} width="all">
+            <div className="grid grid-cols-1 gap-4 @lg:grid-cols-2">
+              <div className={field}>
+                <Label htmlFor="voucher-fund">{w.fund}</Label>
                 <OptionSelect
                   id="voucher-fund"
                   value={fundId}
                   disabled={pending || Boolean(request) || Boolean(edit)}
                   onValueChange={(value) => form.setValue("fund_id", value)}
-                  options={funds.map((fund) => ({
-                    value: fund.id,
-                    label: fund.name,
-                  }))}
+                  options={funds.map((fund) => ({ value: fund.id, label: fund.name }))}
                 />
-                {errors.fund_id ? (
-                  <p className="text-xs text-destructive">
-                    {errors.fund_id.message}
-                  </p>
-                ) : null}
+                {say(errors.fund_id?.message)}
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="voucher-date">Voucher date</Label>
-                <Input
-                  id="voucher-date"
-                  type="date"
-                  {...form.register("voucher_date")}
-                  aria-invalid={Boolean(errors.voucher_date)}
-                />
+              <div className={field}>
+                <Label htmlFor="voucher-date">{w.date}</Label>
+                <Input id="voucher-date" type="date" {...form.register("voucher_date")} aria-invalid={Boolean(errors.voucher_date)} />
+                {say(errors.voucher_date?.message)}
               </div>
-              <div className="space-y-2 sm:col-span-2">
-                <Label htmlFor="voucher-payee">Payee</Label>
-                <Input
-                  id="voucher-payee"
-                  maxLength={120}
-                  readOnly={Boolean(request)}
-                  {...form.register("payee")}
-                  aria-invalid={Boolean(errors.payee)}
-                />
-                {errors.payee ? (
-                  <p className="text-xs text-destructive">
-                    {errors.payee.message}
-                  </p>
-                ) : null}
+              <div className={cn(field, "@lg:col-span-2")}>
+                <Label htmlFor="voucher-payee">{w.payee}</Label>
+                <Input id="voucher-payee" maxLength={120} readOnly={Boolean(request)} className="read-only:bg-muted" {...form.register("payee")} aria-invalid={Boolean(errors.payee)} />
+                {say(errors.payee?.message)}
               </div>
             </div>
-            {fields.fields.map((field, index) => (
-              <div key={field.id} className="space-y-4 rounded-lg border p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-medium">Particular {index + 1}</h3>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={fields.fields.length === 1}
-                    onClick={() => fields.remove(index)}
-                  >
-                    <Trash2 />
-                    Remove
-                  </Button>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor={`voucher-particulars-${index}`}>
-                    Particulars
-                  </Label>
-                  <Textarea
-                    id={`voucher-particulars-${index}`}
-                    maxLength={300}
-                    {...form.register(`items.${index}.particulars`)}
-                    aria-invalid={Boolean(errors.items?.[index]?.particulars)}
-                  />
-                  {errors.items?.[index]?.particulars ? (
-                    <p className="text-xs text-destructive">
-                      {errors.items[index]?.particulars?.message}
-                    </p>
-                  ) : null}
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor={`voucher-amount-${index}`}>Amount (₱)</Label>
-                  <Input
-                    id={`voucher-amount-${index}`}
-                    inputMode="decimal"
-                    maxLength={13}
-                    className="text-right tabular-nums"
-                    {...form.register(`items.${index}.amount`)}
-                    aria-invalid={Boolean(errors.items?.[index]?.amount)}
-                  />
-                  {errors.items?.[index]?.amount ? (
-                    <p className="text-xs text-destructive">
-                      {errors.items[index]?.amount?.message}
-                    </p>
-                  ) : null}
-                </div>
-              </div>
-            ))}
-            <Button
-              type="button"
-              variant="outline"
-              disabled={fields.fields.length >= MAX_VOUCHER_LINES}
-              onClick={() => fields.append({ particulars: "", amount: "" })}
-            >
+          </GlanceCard>
+          <GlanceCard icon={ListPlus} title={w.particulars} hint={w.particularsSay} value={String(fields.fields.length)} unit={w.lines(fields.fields.length)} width="all">
+            <ol className="grid gap-2">
+              {fields.fields.map((line, index) => (
+                <li key={line.id} className="space-y-3 rounded-2xl bg-background p-3.5">
+                  <div className="flex min-h-9 items-center justify-between gap-2">
+                    <h3 className="text-[15px] font-semibold">{w.line(index + 1)}</h3>
+                    {fields.fields.length > 1 ? (
+                      <Button type="button" variant="ghost" size="sm" className="pointer-coarse:min-h-11" onClick={() => fields.remove(index)}>
+                        <Trash2 />
+                        {w.remove}
+                      </Button>
+                    ) : null}
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 @lg:grid-cols-[minmax(0,1fr)_11rem]">
+                    <div className={field}>
+                      <Label htmlFor={`voucher-particulars-${index}`}>{w.particulars}</Label>
+                      <Textarea id={`voucher-particulars-${index}`} rows={2} maxLength={300} placeholder={w.example} className="min-h-12 bg-card text-base md:text-[15px]" {...form.register(`items.${index}.particulars`)} aria-invalid={Boolean(errors.items?.[index]?.particulars)} />
+                      {say(errors.items?.[index]?.particulars?.message)}
+                    </div>
+                    <div className={field}>
+                      <Label htmlFor={`voucher-amount-${index}`}>{w.amount}</Label>
+                      <Input id={`voucher-amount-${index}`} inputMode="decimal" autoComplete="off" placeholder="0.00" maxLength={13} className="text-right font-semibold tabular-nums" {...form.register(`items.${index}.amount`)} aria-invalid={Boolean(errors.items?.[index]?.amount)} />
+                      {say(errors.items?.[index]?.amount?.message)}
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ol>
+            <Button type="button" variant="outline" className="h-12 px-5 text-[15px] sm:self-start" disabled={fields.fields.length >= MAX_VOUCHER_LINES} onClick={() => fields.append({ particulars: "", amount: "" })}>
               <Plus />
-              Add particular
+              {w.add}
             </Button>
-          </fieldset>
-          <ActionBar className="space-y-3">
-            <div className="flex flex-wrap justify-between gap-2">
-              <strong>
-                Total <MoneyText value={total / 100} />
-              </strong>
-              <p className="text-sm text-muted-foreground">
-                {needsApproval
-                  ? "Approver approval required before release"
-                  : "Custodian can release after confirmation"}
-              </p>
+          </GlanceCard>
+        </fieldset>
+
+        {/* the total and the buttons: beside the form on a computer, above the bottom menu on a phone; always in sight */}
+        <section ref={stepAside} aria-label={w.total} className={cn(barPlace, "flex min-w-0 flex-col gap-2 rounded-[1.25rem] bg-card p-3 shadow-[0_4px_24px_#0000001f] ring-1 ring-foreground/5 sm:gap-3 sm:p-5 @4xl:top-6 @4xl:bottom-auto @4xl:col-span-5 @4xl:gap-4 @4xl:p-6 @4xl:shadow-[0_1px_2px_#0000000a] dark:ring-foreground/10")}>
+          <div className="flex items-baseline justify-between gap-3 @4xl:flex-col @4xl:gap-1">
+            <p className="flex items-center gap-2 text-[15px] font-semibold"><Banknote className="size-4.5 text-brand-text" aria-hidden />{w.total}</p>
+            <p className="text-[22px] leading-none sm:text-[26px] font-bold tracking-[-0.04em] tabular-nums @4xl:text-[40px]">{formatPHP(total / 100)}</p>
+          </div>
+          {limit !== null ? (
+            <div className="space-y-1.5">
+              <div aria-hidden className="h-1.5 sm:h-2.5 overflow-hidden rounded-full bg-muted"><span className={cn("block h-full rounded-full transition-[width]", tooLarge ? "bg-[#d99a2b]" : "bg-brand")} style={{ width: `${share}%` }} /></div>
+              <p className="text-[13px] text-muted-foreground max-sm:hidden">{w.limit(formatPHP(limit / 100))}</p>
+              <p className={cn("text-[13px] leading-snug @4xl:text-[15px]", tooLarge ? "font-semibold text-wait" : "text-muted-foreground max-sm:sr-only")}>{request?.approver_cleared ? w.cleared : tooLarge ? w.above : w.within}</p>
             </div>
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button type="submit" variant="outline" disabled={pending}>
-                {pending ? "Saving…" : edit ? "Save changes" : "Save draft"}
+          ) : null}
+          {/* beside the buttons, so it is seen on a phone too */}
+          {error ? (
+            <Alert variant="destructive">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          ) : null}
+          <div className="flex gap-2 max-sm:flex-row-reverse @4xl:flex-col">
+            {tooLarge ? (
+              <Button className={cn(mainButton, "max-sm:min-h-12 max-sm:w-auto max-sm:min-w-0 max-sm:flex-1 max-sm:px-3 max-sm:py-1 max-sm:text-[15px] max-sm:leading-tight max-[359px]:px-2 max-[359px]:text-[14px] pointer-coarse:max-sm:min-h-12 @4xl:w-full")} nativeButton={false} render={<Link href="/requests/new" />}>
+                {w.requestFirst}
               </Button>
-              {!edit ? (
-                <Button
-                  type="button"
-                  disabled={pending}
-                  onClick={() => void save(true)}
-                >
-                  {needsApproval
-                    ? "Save and submit for approval"
-                    : "Save and release cash"}
-                </Button>
-              ) : null}
-            </div>
-          </ActionBar>
-          <ConfirmDialog
-            open={confirm}
-            onOpenChange={setConfirm}
-            title={
-              needsApproval
-                ? "Submit voucher for approval?"
-                : "Record cash released?"
-            }
-            description={
-              needsApproval
-                ? "The approver must approve this voucher before cash can be released."
-                : "Confirm that this cash has been handed to the requester. This reduces the fund balance."
-            }
-            confirmLabel={
-              needsApproval ? "Submit for approval" : "Confirm release"
-            }
-            pending={pending}
-            onConfirm={() => void save(true)}
-          />
-        </form>
-      </CardContent>
-    </Card>
+            ) : !edit ? (
+              <Button type="button" className={cn(mainButton, "max-sm:min-h-12 max-sm:w-auto max-sm:min-w-0 max-sm:flex-1 max-sm:px-3 max-sm:py-1 max-sm:text-[15px] max-sm:leading-tight max-[359px]:px-2 max-[359px]:text-[14px] pointer-coarse:max-sm:min-h-12 @4xl:w-full")} disabled={pending} onClick={() => void save(true)}>
+                {w.saveRelease}
+              </Button>
+            ) : null}
+            <Button type="submit" variant={edit && !tooLarge ? "default" : "outline"} className={edit && !tooLarge ? cn(mainButton, "@4xl:w-full") : cn(sideButton, "h-13 max-sm:h-12 max-sm:flex-none max-sm:max-w-[38%] max-[359px]:max-w-[46%] max-sm:min-w-0 max-sm:shrink-0 max-sm:px-3 max-sm:text-[14px] max-sm:leading-tight max-sm:whitespace-normal max-[359px]:px-2 max-[359px]:text-[13px] @4xl:h-12 @4xl:w-full")} disabled={pending || tooLarge}>
+              {pending ? w.saving : edit ? w.saveChanges : w.saveDraft}
+            </Button>
+          </div>
+        </section>
+      </div>
+      <ConfirmDialog
+        open={confirm}
+        onOpenChange={setConfirm}
+        title={w.releaseQ}
+        description={w.releaseBody}
+        confirmLabel={w.releaseYes}
+        pending={pending}
+        onConfirm={() => void save(true)}
+      >
+        <p className="text-[30px] leading-none font-bold tracking-[-0.03em] tabular-nums">{formatPHP(total / 100)}</p>
+      </ConfirmDialog>
+    </form>
   );
 }
